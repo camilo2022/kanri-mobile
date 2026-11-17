@@ -1,0 +1,186 @@
+import { useCallback, useMemo } from 'react'
+import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native'
+import Spinner from '../../components/Spinner'
+import { useRouter } from 'expo-router'
+import Feather from '@expo/vector-icons/Feather'
+import { useAuth } from '../../context/AuthContext'
+import { usePageAction } from '../../context/ChromeContext'
+import { useStyles, useTheme } from '../../theme/ThemeContext'
+import { font } from '../../theme/fonts'
+import { cardShadow, radius, NAV_SPACE } from '../../theme/layout'
+import FilterChips from '../../components/FilterChips'
+import Pagination from '../../components/Pagination'
+import SearchInput from '../../components/SearchInput'
+import StatusPill from '../../components/StatusPill'
+import useCrudList from '../../hooks/useCrudList'
+import { open } from '../../navigation/params'
+import MovementsService from '../../services/movements.service'
+import { movementRow, movementTone } from './movementModel'
+import ErrorState from '../../components/ErrorState'
+
+/**
+ * Listado de movimientos (/movements, igual que movements/List.js de la web): buscador, orden, paginación del servidor
+ * y tarjetas. La web muestra 15 columnas en una tabla; aquí cada movimiento es una tarjeta con su referencia, sus
+ * datos y las cantidades (lote, aprobado, inventario, pendiente). Al tocarla se abre /movements/{id}.
+ *
+ * Filtros: el backend no filtra por estado, así que las fichas ordenan por fecha. Solo se piden columnas que el
+ * backend acepta (id, created_at, updated_at, name, description, deleted_at): la web también ordena por marca,
+ * estado o referencia, y el backend responde 422 a esas columnas.
+ */
+const SORTS = [
+  { value: 'recent', label: 'Recientes', column: 'created_at', dir: 'desc' },
+  { value: 'oldest', label: 'Antiguos', column: 'created_at', dir: 'asc' },
+  { value: 'updated', label: 'Actualizados', column: 'updated_at', dir: 'desc' },
+]
+
+const makeStyles = (t) => ({
+  scroll: { paddingHorizontal: 12, paddingBottom: 40 + NAV_SPACE, gap: 12 },
+  count: { fontFamily: font.inter, fontSize: 12, color: t.textMuted },
+  card: { backgroundColor: t.surface, borderRadius: radius.card, padding: 14, gap: 8, ...cardShadow },
+  top: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  id: { flex: 1, fontFamily: font.inter, fontSize: 12, color: t.textMuted },
+  reference: { fontFamily: font.montserratBold, fontSize: 16, color: t.textEmphasis },
+  line: { fontFamily: font.inter, fontSize: 13, color: t.gray600 },
+  lineStrong: { fontFamily: font.interSemi, color: t.gray700 },
+  stats: { flexDirection: 'row', gap: 8, marginTop: 4 },
+  stat: { flex: 1, borderRadius: 12, backgroundColor: t.tertiaryBg, paddingVertical: 8, paddingHorizontal: 6, alignItems: 'center' },
+  statLabel: { fontFamily: font.interBold, fontSize: 9, letterSpacing: 0.6, color: t.gray500 },
+  statValue: { fontFamily: font.montserratBold, fontSize: 15, color: t.textEmphasis, marginTop: 2 },
+  statWarn: { color: t.warningDark },
+  center: { alignItems: 'center', paddingVertical: 48, gap: 10 },
+  centerText: { fontFamily: font.montserratBold, fontSize: 11, letterSpacing: 1.5, color: t.gray500 },
+  emptyText: { fontFamily: font.inter, fontSize: 14, color: t.textMuted },
+  denied: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
+})
+
+const Stat = ({ label, value, warn = false }) => {
+  const styles = useStyles(makeStyles)
+  return (
+    <View style={styles.stat}>
+      <Text style={styles.statLabel}>{label}</Text>
+      <Text style={[styles.statValue, warn && styles.statWarn]}>{value}</Text>
+    </View>
+  )
+}
+
+const MovementCard = ({ movement, onOpen }) => {
+  const styles = useStyles(makeStyles)
+  const { theme } = useTheme()
+  const row = useMemo(() => movementRow(movement), [movement])
+  return (
+    <Pressable
+      style={styles.card}
+      onPress={() => onOpen(row.id)}
+      accessibilityRole="button"
+      accessibilityLabel={`Abrir movimiento ${row.reference}`}
+    >
+      <View style={styles.top}>
+        <Text style={styles.id}>#{row.id}</Text>
+        <StatusPill label={row.status} tone={movementTone(row.status)} />
+        <Feather name="chevron-right" size={20} color={theme.gray400} />
+      </View>
+      <Text style={styles.reference} numberOfLines={1}>
+        {row.reference}
+      </Text>
+      <Text style={styles.line} numberOfLines={2}>
+        <Text style={styles.lineStrong}>{row.trademark}</Text> · {row.collection}
+      </Text>
+      <Text style={styles.line} numberOfLines={2}>
+        {row.garmentType} · {row.category}
+      </Text>
+      <Text style={styles.line} numberOfLines={2}>
+        {row.color} · {row.process} → {row.destination}
+      </Text>
+      <View style={styles.stats}>
+        <Stat label="LOTE" value={row.batch} />
+        <Stat label="CANTIDAD" value={row.approved} />
+        <Stat label="INVENTARIO" value={row.inventory} />
+        <Stat label="PENDIENTE" value={row.pending} warn={row.pending > 0} />
+      </View>
+    </Pressable>
+  )
+}
+
+const MovementList = () => {
+  const router = useRouter()
+  const styles = useStyles(makeStyles)
+  const { theme } = useTheme()
+  const { can } = useAuth()
+  const allowed = can('movements.all')
+
+  usePageAction('Listar Movimientos')
+
+  // La búsqueda va en mayúsculas, como en la web (los códigos y marcas se guardan así)
+  const fetcher = useCallback(
+    (params) => MovementsService.all({ ...params, search: (params.search ?? '').toUpperCase() }),
+    [],
+  )
+  const list = useCrudList(fetcher, 'movements', undefined, { column: 'created_at', dir: 'desc' })
+  const { rows, pagination, params, loading, refreshing } = list
+
+  const activeSort = useMemo(
+    () => SORTS.find((sort) => sort.column === params.column && sort.dir === params.dir)?.value ?? null,
+    [params.column, params.dir],
+  )
+
+  if (!allowed) {
+    return (
+      <View style={styles.denied}>
+        <Text style={styles.emptyText}>No tienes permiso para ver los movimientos.</Text>
+      </View>
+    )
+  }
+
+  const changeSort = (value) => {
+    const sort = SORTS.find((item) => item.value === value)
+    if (sort) list.setSort(sort.column, sort.dir)
+  }
+
+  return (
+    <ScrollView
+      contentContainerStyle={styles.scroll}
+      keyboardShouldPersistTaps="handled"
+      showsVerticalScrollIndicator={false}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={list.refresh} />}
+    >
+      <SearchInput placeholder="Buscar por referencia, marca, colección..." onSearch={list.setSearch} />
+      <FilterChips options={SORTS} value={activeSort} onChange={changeSort} />
+
+      {!loading ? (
+        <Text style={styles.count}>
+          {pagination.total} {pagination.total === 1 ? 'movimiento' : 'movimientos'}
+        </Text>
+      ) : null}
+
+      {loading ? (
+        <View style={styles.center}>
+          <Spinner screen>
+            <Text style={styles.centerText}>CARGANDO DATOS...</Text>
+          </Spinner>
+        </View>
+      ) : list.error && rows.length === 0 ? (
+        <ErrorState error={list.error} onRetry={list.reload} />
+      ) : rows.length === 0 ? (
+        <View style={styles.center}>
+          <Feather name="inbox" size={40} color={theme.gray400} />
+          <Text style={styles.emptyText}>No hay movimientos para mostrar</Text>
+        </View>
+      ) : (
+        rows.map((movement) => (
+          <MovementCard key={movement.id} movement={movement} onOpen={(id) => open(router, '/movements/view', { id })} />
+        ))
+      )}
+
+      <Pagination
+        current={pagination.current_page}
+        last={pagination.total_pages}
+        perPage={params.per_page}
+        total={pagination.total}
+        onPage={list.setPage}
+        onPerPage={list.setPerPage}
+      />
+    </ScrollView>
+  )
+}
+
+export default MovementList

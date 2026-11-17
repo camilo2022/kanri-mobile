@@ -1,0 +1,630 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native'
+import Spinner from '../../components/Spinner'
+import Feather from '@expo/vector-icons/Feather'
+import { useAuth } from '../../context/AuthContext'
+import { usePageAction } from '../../context/ChromeContext'
+import { useConfirm } from '../../context/ConfirmContext'
+import { useToast } from '../../context/ToastContext'
+import { useStyles, useTheme } from '../../theme/ThemeContext'
+import { font } from '../../theme/fonts'
+import { cardShadow, radius, NAV_SPACE } from '../../theme/layout'
+import Button from '../../components/Button'
+import InfoLine from '../../components/InfoLine'
+import PageCard from '../../components/PageCard'
+import StatusPill from '../../components/StatusPill'
+import { useRouteParams } from '../../navigation/params'
+import MovementsService from '../../services/movements.service'
+import MovementProductivity from '../productivity/MovementProductivity'
+import MovementDecisionSheet from './MovementDecisionSheet'
+import MovementTransfer from './MovementTransfer'
+import {
+  curveBySize,
+  decisionPayload,
+  detailTone,
+  formatDate,
+  formatDateTime,
+  groupTotals,
+  movementTone,
+  personName,
+  quantityForSize,
+  quantityOf,
+  sumValues,
+  withProductivityOrigins,
+  PENDING,
+} from './movementModel'
+import Appear from '../../components/Appear'
+
+/**
+ * Detalle de un movimiento (/movements/{id}, como Show.js de la web). Arriba la referencia y sus datos; luego la curva
+ * por talla en tarjetas (la web usa una tabla ancha de tallas); el traslado de unidades; y los ingresos y las salidas
+ * agrupados por estado (Pendiente, Aprobado, Rechazado, Cancelado), con sus totales por talla y quién los registró.
+ *
+ * Acciones (mismos permisos y regla de proceso asignado que SummaryMovementSection.js de la web):
+ * - una a una: aprobar o rechazar un ingreso pendiente, cancelar una salida pendiente (hoja de confirmación);
+ * - masivas, en la cabecera del grupo "Pendiente": "Aprobar todo", "Rechazar todo" y "Cancelar todo". Se confirman
+ *   como en la web y se envían una por una; al final se avisa cuántas salieron bien y cuántas fallaron, y se recarga.
+ *   Mientras corre una masiva, el resto de acciones queda bloqueado (`bulkActionLoading` de la web).
+ */
+
+// Textos de las confirmaciones masivas (SummaryMovementSection.js: handleConfirmAllApprove / Decline / Cancel)
+const BULK = {
+  approve: { title: 'Aprobar Traslados', verb: 'aprobar', status: 'APROBADO', noun: 'aprobado', confirm: 'Sí, aprobar', done: 'aprobados', one: 'traslado aprobado', many: 'traslados aprobados', fail: 'No fue posible aprobar los traslados' },
+  decline: { title: 'Rechazar Traslados', verb: 'rechazar', status: 'RECHAZADO', noun: 'rechazo', confirm: 'Sí, rechazar', done: 'rechazados', one: 'traslado rechazado', many: 'traslados rechazados', fail: 'No fue posible rechazar los traslados' },
+  cancel: { title: 'Cancelar Traslados', verb: 'cancelar', status: 'CANCELADO', noun: 'cancelado', confirm: 'Sí, cancelar', done: 'cancelados', one: 'traslado cancelado', many: 'traslados cancelados', fail: 'No fue posible cancelar los traslados' },
+}
+const makeStyles = (t) => ({
+  scroll: { paddingHorizontal: 12, paddingBottom: 40 + NAV_SPACE, gap: 16 },
+  center: { alignItems: 'center', paddingVertical: 48, gap: 12, paddingHorizontal: 24 },
+  centerText: { fontFamily: font.montserratBold, fontSize: 11, letterSpacing: 1.5, color: t.gray500 },
+  emptyText: { fontFamily: font.inter, fontSize: 14, color: t.textMuted, textAlign: 'center' },
+  hero: { backgroundColor: t.surface, borderRadius: radius.card, padding: 16, flexDirection: 'row', gap: 12, alignItems: 'center', ...cardShadow },
+  heroIcon: { width: 48, height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: t.navy },
+  heroBody: { flex: 1, gap: 4 },
+  heroReference: { fontFamily: font.montserratBold, fontSize: 19, color: t.textEmphasis },
+  heroText: { fontFamily: font.inter, fontSize: 13, color: t.gray600 },
+  totals: { flexDirection: 'row', gap: 8 },
+  total: { flex: 1, borderRadius: 12, backgroundColor: t.tertiaryBg, paddingVertical: 10, alignItems: 'center' },
+  totalLabel: { fontFamily: font.interBold, fontSize: 9, letterSpacing: 0.6, color: t.gray500 },
+  totalValue: { fontFamily: font.montserratBold, fontSize: 16, color: t.textEmphasis, marginTop: 2 },
+  sizes: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 12 },
+  size: { width: '48%', flexGrow: 1, borderRadius: 14, borderWidth: 1, borderColor: t.border, padding: 12, gap: 6 },
+  sizeName: { fontFamily: font.montserratBold, fontSize: 16, color: t.textEmphasis, marginBottom: 2 },
+  sizeRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  sizeLabel: { fontFamily: font.inter, fontSize: 12, color: t.textMuted },
+  sizeValue: { fontFamily: font.interSemi, fontSize: 14, color: t.gray700 },
+  sizeSaldo: { marginTop: 4, paddingTop: 8, borderTopWidth: 1, borderTopColor: t.border },
+  sizeSaldoValue: { fontFamily: font.montserratBold, fontSize: 16, color: t.blueAccent },
+  sectionTitle: { fontFamily: font.montserratBold, fontSize: 14, color: t.textEmphasis, marginTop: 14, marginBottom: 8 },
+  group: { borderTopWidth: 1, borderTopColor: t.border, paddingTop: 10, marginTop: 6 },
+  groupHead: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6 },
+  groupCount: { flex: 1, fontFamily: font.inter, fontSize: 13, color: t.textMuted },
+  groupTotal: { fontFamily: font.montserratBold, fontSize: 15, color: t.textEmphasis },
+  groupSizes: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4, marginBottom: 4 },
+  groupSize: { borderRadius: 999, backgroundColor: t.tertiaryBg, paddingHorizontal: 10, paddingVertical: 4 },
+  groupSizeText: { fontFamily: font.interSemi, fontSize: 12, color: t.gray700 },
+  bulk: { flexDirection: 'row', gap: 8, marginTop: 6, marginBottom: 4 },
+  bulkButton: { flex: 1, minHeight: 44 },
+  detail: { backgroundColor: t.tertiaryBg, borderRadius: 12, padding: 12, gap: 6, marginTop: 8 },
+  actions: { flexDirection: 'row', gap: 8, marginTop: 6 },
+  action: { flex: 1, minHeight: 44 },
+  detailTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  detailKind: { flex: 1, fontFamily: font.interBold, fontSize: 10, letterSpacing: 0.8, color: t.gray500 },
+  detailName: { fontFamily: font.montserratBold, fontSize: 15, color: t.textEmphasis },
+  detailRef: { fontFamily: font.inter, fontSize: 13, color: t.gray600 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 2 },
+  chip: { borderRadius: 999, backgroundColor: t.surface, borderWidth: 1, borderColor: t.border, paddingHorizontal: 10, paddingVertical: 4 },
+  chipText: { fontFamily: font.interSemi, fontSize: 12, color: t.gray700 },
+  chipTotal: { backgroundColor: t.navy, borderColor: t.navy },
+  chipTotalText: { color: t.onBrand },
+  note: { fontFamily: font.inter, fontSize: 12, color: t.gray600 },
+  meta: { fontFamily: font.inter, fontSize: 11, color: t.textMuted, marginTop: 2 },
+  denied: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
+  notice: { borderRadius: 12, backgroundColor: t.infoSoft, padding: 14, gap: 6, alignItems: 'center' },
+  noticeTitle: { fontFamily: font.montserratBold, fontSize: 15, color: t.blueAccent, textAlign: 'center' },
+  noticeText: { fontFamily: font.inter, fontSize: 13, lineHeight: 19, color: t.gray600, textAlign: 'center' },
+})
+
+const Total = ({ label, value }) => {
+  const styles = useStyles(makeStyles)
+  return (
+    <View style={styles.total}>
+      <Text style={styles.totalLabel}>{label}</Text>
+      <Text style={styles.totalValue}>{value}</Text>
+    </View>
+  )
+}
+
+// Curva por talla en tarjetas: curva, ingreso, salida y saldo (lo que queda para trasladar)
+const CurveGrid = ({ sizes, curve }) => {
+  const styles = useStyles(makeStyles)
+  const totals = {
+    original: sumValues(curve.original),
+    ingreso: sumValues(curve.ingreso),
+    salida: sumValues(curve.salida),
+    saldo: sumValues(curve.saldo),
+  }
+  return (
+    <>
+      <View style={styles.totals}>
+        <Total label="CURVA" value={totals.original} />
+        <Total label="INGRESO" value={totals.ingreso} />
+        <Total label="SALIDA" value={totals.salida} />
+        <Total label="SALDO" value={totals.saldo} />
+      </View>
+      <View style={styles.sizes}>
+        {sizes.map((size) => (
+          <View key={size.id} style={styles.size}>
+            <Text style={styles.sizeName}>{size.name}</Text>
+            <View style={styles.sizeRow}>
+              <Text style={styles.sizeLabel}>Curva</Text>
+              <Text style={styles.sizeValue}>{curve.original[size.id] ?? 0}</Text>
+            </View>
+            <View style={styles.sizeRow}>
+              <Text style={styles.sizeLabel}>Ingreso</Text>
+              <Text style={styles.sizeValue}>{curve.ingreso[size.id] ?? 0}</Text>
+            </View>
+            <View style={styles.sizeRow}>
+              <Text style={styles.sizeLabel}>Salida</Text>
+              <Text style={styles.sizeValue}>{curve.salida[size.id] ?? 0}</Text>
+            </View>
+            <View style={[styles.sizeRow, styles.sizeSaldo]}>
+              <Text style={styles.sizeLabel}>Saldo</Text>
+              <Text style={styles.sizeSaldoValue}>{curve.saldo[size.id] ?? 0}</Text>
+            </View>
+          </View>
+        ))}
+      </View>
+    </>
+  )
+}
+
+// Un ingreso o una salida: origen/destino, cantidades por talla, redistribuciones y quién lo registró.
+// Ingreso: el otro proceso es `model` (el origen). Salida: el otro proceso es `movement` (el destino), porque la salida
+// es un detalle del movimiento destino que apunta a este movimiento como origen.
+const DetailCard = ({ detail, kind, sizeNames, actions = [], onAction, actionsDisabled = false }) => {
+  const styles = useStyles(makeStyles)
+  const target = kind === 'input' ? detail.model : detail.movement
+  const order = target?.production_order_detail
+  // Marca y colección: la web las toma siempre del origen del detalle (`model`), en ingresos y en salidas
+  const originOrder = detail.model?.production_order_detail
+  const trademark = originOrder?.model?.trademark?.name
+  const originDestination = originOrder?.destination
+  const collection = originOrder?.production_order?.technical_sheet?.collection
+  const total = quantityOf(detail)
+  const shown = Object.keys(sizeNames).filter((sizeId) => quantityForSize(detail, sizeId) > 0)
+  const updater = personName(detail.user_updated)
+
+  return (
+    <View style={styles.detail}>
+      <View style={styles.detailTop}>
+        <Text style={styles.detailKind}>{kind === 'input' ? 'INGRESO · DESDE' : 'SALIDA · HACIA'}</Text>
+        <StatusPill label={detail.status ?? PENDING} tone={detailTone(detail.status)} />
+      </View>
+      <Text style={styles.detailName}>{target?.model?.name ?? '—'}</Text>
+      <Text style={styles.detailRef}>
+        {`${order?.model?.code ?? '-'}-${order?.production_order?.cut ?? '-'} | ${order?.destination ?? '-'}`}
+      </Text>
+      {trademark || collection || originDestination ? (
+        <Text style={styles.note}>
+          {[
+            trademark,
+            collection ? `${collection.settings?.code ?? 'N/A'}-${collection.name ?? ''}` : null,
+            originDestination ? `Destino ${originDestination}` : null,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        </Text>
+      ) : null}
+
+      <View style={styles.chips}>
+        {shown.map((sizeId) => (
+          <View key={sizeId} style={styles.chip}>
+            <Text style={styles.chipText}>
+              {sizeNames[sizeId]} · {quantityForSize(detail, sizeId)}
+            </Text>
+          </View>
+        ))}
+        <View style={[styles.chip, styles.chipTotal]}>
+          <Text style={[styles.chipText, styles.chipTotalText]}>Total {total}</Text>
+        </View>
+      </View>
+
+      {(detail.movement_detail_redistributions ?? []).map((item) => (
+        <Text key={item.id ?? `${item.input_size_id}-${item.output_size_id}`} style={styles.note}>
+          Redistribución: de talla {sizeNames[item.output_size_id] ?? '—'} a talla {sizeNames[item.input_size_id] ?? '—'},{' '}
+          {item.quantity}
+        </Text>
+      ))}
+
+      {detail.observation ? <Text style={styles.note}>Observación: {detail.observation}</Text> : null}
+
+      {actions.length > 0 ? (
+        <View style={styles.actions}>
+          {actions.map((action) => (
+            <Button
+              key={action.key}
+              title={action.label}
+              icon={action.icon}
+              variant={action.variant}
+              style={styles.action}
+              disabled={actionsDisabled}
+              onPress={() => onAction(action.key, detail)}
+            />
+          ))}
+        </View>
+      ) : null}
+
+      <Text style={styles.meta}>
+        Registró {personName(detail.user_created)} · {formatDateTime(detail.created_at)}
+      </Text>
+      {updater !== '—' ? (
+        <Text style={styles.meta}>
+          Actualizó {updater} · {formatDateTime(detail.updated_at)}
+        </Text>
+      ) : null}
+    </View>
+  )
+}
+
+// Grupo de detalles de un mismo estado; empieza plegado, como en la web. La cabecera trae el total del grupo y, al
+// abrirlo, las unidades por talla (la fila "TOTAL <ESTADO>" de la web). En "Pendiente" van las acciones masivas.
+const StatusGroup = ({ status, items, kind, sizes, sizeNames, actionsFor, onAction, bulkActions = [], onBulk, bulkLoading }) => {
+  const styles = useStyles(makeStyles)
+  const { theme } = useTheme()
+  const [open, setOpen] = useState(false)
+  const totals = groupTotals(items, sizes)
+  return (
+    <View style={styles.group}>
+      <Pressable style={styles.groupHead} onPress={() => setOpen((value) => !value)} accessibilityRole="button">
+        <StatusPill label={status} tone={detailTone(status)} />
+        <Text style={styles.groupCount}>
+          {items.length} {items.length === 1 ? 'detalle' : 'detalles'}
+        </Text>
+        <Text style={styles.groupTotal}>{totals.total.toLocaleString('es-CO')} und</Text>
+        <Feather name={open ? 'chevron-down' : 'chevron-right'} size={18} color={theme.gray500} />
+      </Pressable>
+        <Appear visible={open}>
+          <View style={styles.groupSizes}>
+            {sizes.map((size) => (
+              <View key={size.id} style={styles.groupSize}>
+                <Text style={styles.groupSizeText}>
+                  {size.name} · {(totals.bySize[size.id] ?? 0).toLocaleString('es-CO')}
+                </Text>
+              </View>
+            ))}
+          </View>
+          {bulkActions.length > 0 ? (
+            <View style={styles.bulk}>
+              {bulkActions.map((action) => (
+                <Button
+                  key={action.key}
+                  title={action.label}
+                  icon={action.icon}
+                  variant={action.variant}
+                  size="sm"
+                  style={styles.bulkButton}
+                  loading={bulkLoading === action.key}
+                  disabled={bulkLoading !== null}
+                  onPress={() => onBulk(action.key, items)}
+                />
+              ))}
+            </View>
+          ) : null}
+          {items.map((detail) => (
+            <DetailCard
+              key={detail.id}
+              detail={detail}
+              kind={kind}
+              sizeNames={sizeNames}
+              actions={actionsFor(kind, detail)}
+              actionsDisabled={bulkLoading !== null}
+              onAction={onAction}
+            />
+          ))}
+        </Appear>
+    </View>
+  )
+}
+
+// Los detalles de un tipo (ingresos o salidas) agrupados por los estados que devuelve el backend
+const DetailGroups = ({ details, statuses, kind, sizes, sizeNames, actionsFor, bulkActionsFor, onAction, onBulk, bulkLoading }) => {
+  const styles = useStyles(makeStyles)
+  const groups = statuses
+    .map((status) => ({ status, items: details.filter((item) => (item.status ?? PENDING) === status) }))
+    .filter((group) => group.items.length > 0)
+
+  if (groups.length === 0) {
+    return (
+      <Text style={styles.emptyText}>
+        {kind === 'input' ? 'No hay ingresos registrados.' : 'Aún no hay movimientos de salida. Los que se registren aparecerán aquí.'}
+      </Text>
+    )
+  }
+  return groups.map((group) => (
+    <StatusGroup
+      key={group.status}
+      status={group.status}
+      items={group.items}
+      kind={kind}
+      sizes={sizes}
+      sizeNames={sizeNames}
+      actionsFor={actionsFor}
+      bulkActions={group.status === PENDING ? bulkActionsFor(kind) : []}
+      onAction={onAction}
+      onBulk={onBulk}
+      bulkLoading={bulkLoading}
+    />
+  ))
+}
+
+const MovementDetailScreen = () => {
+  const { id } = useRouteParams(['id'])
+  const styles = useStyles(makeStyles)
+  const { theme } = useTheme()
+  const toast = useToast()
+  const confirm = useConfirm()
+  const { can, user } = useAuth()
+  const allowed = can('movements.find')
+
+  const [movement, setMovement] = useState(null)
+  const [statuses, setStatuses] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [refreshing, setRefreshing] = useState(false)
+  // Acción elegida sobre un detalle (aprobar, rechazar o cancelar); abre la hoja de confirmación
+  const [decision, setDecision] = useState(null)
+  // Acción masiva en curso ('approve' | 'decline' | 'cancel'); mientras corre se bloquean las demás acciones
+  const [bulkLoading, setBulkLoading] = useState(null)
+
+  usePageAction('Visualizar Movimiento')
+
+  // Recargar = subir el contador: el efecto de abajo vuelve a pedir el movimiento (sirve para reintentar y refrescar)
+  const [version, setVersion] = useState(0)
+  const reload = useCallback(() => setVersion((value) => value + 1), [])
+
+  useEffect(() => {
+    if (!allowed) return undefined
+    let active = true
+    const run = async () => {
+      try {
+        const response = await MovementsService.find(id)
+        if (!active) return
+        setMovement(withProductivityOrigins(response.data.movement))
+        setStatuses(response.data.statuses ?? [])
+      } catch (error) {
+        if (!active) return
+        setMovement(null)
+        toast.error(error?.error?.message ?? error?.message ?? 'No se pudo cargar el movimiento')
+      } finally {
+        if (active) {
+          setLoading(false)
+          setRefreshing(false)
+        }
+      }
+    }
+    run()
+    // Si se sale de la pantalla antes de que llegue la respuesta, no se pinta nada
+    return () => {
+      active = false
+    }
+  }, [allowed, id, toast, version])
+
+  const sizes = useMemo(() => movement?.production_order_detail?.model?.trademark?.sizes ?? [], [movement])
+  const sizeNames = useMemo(() => Object.fromEntries(sizes.map((size) => [size.id, size.name])), [sizes])
+  const curve = useMemo(() => (movement ? curveBySize(movement, sizes) : null), [movement, sizes])
+
+  if (!allowed) {
+    return (
+      <View style={styles.denied}>
+        <Text style={styles.emptyText}>No tienes permiso para ver este movimiento.</Text>
+      </View>
+    )
+  }
+
+  if (loading) {
+    return (
+      <View style={styles.center}>
+        <Spinner screen>
+          <Text style={styles.centerText}>CARGANDO DATOS...</Text>
+        </Spinner>
+      </View>
+    )
+  }
+
+  if (!movement) {
+    return (
+      <View style={styles.center}>
+        <Feather name="alert-circle" size={40} color={theme.gray400} />
+        <Text style={styles.emptyText}>No se pudo cargar el movimiento.</Text>
+        <Button
+          title="Reintentar"
+          icon="refresh-cw"
+          onPress={() => {
+            setLoading(true)
+            reload()
+          }}
+        />
+      </View>
+    )
+  }
+
+  // Acciones de un detalle pendiente. Misma regla que la web: el permiso y que el usuario tenga asignado el proceso de
+  // este movimiento (movement.model_id). Ingresos: aprobar o rechazar. Salidas: cancelar.
+  const processOk = (user?.processes ?? []).some((item) => Number(item.id) === Number(movement.model_id))
+  const actionsFor = (kind, item) => {
+    if (item.status !== PENDING || !processOk) return []
+    if (kind === 'output') {
+      return can('movements.cancel') ? [{ key: 'cancel', label: 'Cancelar', icon: 'slash', variant: 'danger' }] : []
+    }
+    return [
+      can('movements.approve') ? { key: 'approve', label: 'Aprobar', icon: 'check', variant: 'success' } : null,
+      can('movements.decline') ? { key: 'decline', label: 'Rechazar', icon: 'x', variant: 'danger' } : null,
+    ].filter(Boolean)
+  }
+  const onAction = (key, item) => setDecision({ kind: key, detail: item })
+
+  // Acciones masivas del grupo "Pendiente" (mismos permisos que las de una en una): ingresos → rechazar y aprobar
+  // todo; salidas → cancelar todo
+  const bulkActionsFor = (kind) => {
+    if (!processOk) return []
+    if (kind === 'output') {
+      return can('movements.cancel') ? [{ key: 'cancel', label: 'Cancelar todo', icon: 'slash', variant: 'danger' }] : []
+    }
+    return [
+      can('movements.decline') ? { key: 'decline', label: 'Rechazar todo', icon: 'x', variant: 'danger' } : null,
+      can('movements.approve') ? { key: 'approve', label: 'Aprobar todo', icon: 'check', variant: 'success' } : null,
+    ].filter(Boolean)
+  }
+
+  // Igual que la web: se confirma una vez, se envía cada traslado por separado (aprobar con las cantidades
+  // registradas) y al final se informa cuántos salieron bien y cuántos fallaron; luego se recarga el movimiento
+  const onBulk = async (kind, items) => {
+    const texts = BULK[kind]
+    const ok = await confirm({
+      icon: 'warning',
+      title: texts.title,
+      message: `Estás a punto de ${texts.verb} ${items.length} ${items.length === 1 ? 'TRASLADO' : 'TRASLADOS'} pendientes. Esta acción cambiará el estado de los traslados seleccionados a ${texts.status}.`,
+      question: `¿Deseas continuar con el ${texts.noun} masivo?`,
+      confirmText: texts.confirm,
+      cancelText: 'Cancelar',
+      danger: kind !== 'approve',
+      success: kind === 'approve',
+    })
+    if (!ok) {
+      toast.error('Acción cancelada')
+      return
+    }
+    if (bulkLoading) return
+    setBulkLoading(kind)
+    let successful = 0
+    const failed = []
+    for (const item of items) {
+      try {
+        await MovementsService[kind](decisionPayload({ kind, detail: item, movement }))
+        successful += 1
+      } catch {
+        failed.push(item.id)
+      }
+    }
+    setBulkLoading(null)
+    if (successful > 0 && failed.length === 0) {
+      toast.success(`${successful} ${successful === 1 ? texts.one : texts.many} correctamente`)
+    } else if (successful > 0) {
+      toast.warning(`${successful} ${texts.done} y ${failed.length} con error`)
+    } else {
+      toast.error(texts.fail)
+    }
+    reload()
+  }
+
+  const detail = movement.production_order_detail ?? {}
+  const model = detail.model ?? {}
+  const sheet = model.technical_sheet ?? detail.production_order?.technical_sheet ?? {}
+  const reference = `${model.code ?? '-'}-${detail.production_order?.cut ?? '-'}`
+
+  return (
+    <ScrollView
+      contentContainerStyle={styles.scroll}
+      showsVerticalScrollIndicator={false}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={() => {
+            setRefreshing(true)
+            reload()
+          }}
+        />
+      }
+    >
+      <View style={styles.hero}>
+        <View style={styles.heroIcon}>
+          <Feather name="repeat" size={22} color={theme.onBrand} />
+        </View>
+        <View style={styles.heroBody}>
+          <Text style={styles.heroReference}>{reference}</Text>
+          <Text style={styles.heroText}>
+            Movimiento #{movement.id} · registrado {formatDateTime(movement.created_at)}
+          </Text>
+          <View>
+            <StatusPill label={movement.status ?? '-'} tone={movementTone(movement.status)} />
+          </View>
+        </View>
+      </View>
+
+      <PageCard title="Información del movimiento">
+        <InfoLine first icon="tag" label="Marca" value={model.trademark?.name} />
+        <InfoLine icon="folder" label="Colección" value={`${sheet.collection?.settings?.code ?? 'N/A'} - ${sheet.collection?.name ?? ''}`} />
+        <InfoLine icon="scissors" label="Tipo de prenda" value={sheet.garment_type?.name} />
+        <InfoLine icon="layers" label="Proceso" value={movement.model?.name} />
+        <InfoLine icon="map-pin" label="Destino" value={detail.destination} />
+        <InfoLine icon="hash" label="Referencia" value={reference} />
+        <InfoLine icon="calendar" label="Fecha de registro" value={formatDate(movement.created_at)} />
+      </PageCard>
+
+      <PageCard title="Curva por talla">
+        {sizes.length > 0 && curve ? (
+          <CurveGrid sizes={sizes} curve={curve} />
+        ) : (
+          <Text style={styles.emptyText}>Esta referencia no tiene tallas registradas.</Text>
+        )}
+      </PageCard>
+
+      <PageCard title="Traslado de unidades">
+        {curve && sumValues(curve.saldo) === 0 ? (
+          // Igual que la web: si el saldo es cero, las unidades ya salieron o se reasignaron
+          <View style={styles.notice}>
+            <Feather name="info" size={24} color={theme.blueAccent} />
+            <Text style={styles.noticeTitle}>UNIDADES YA TRASLADADAS</Text>
+            <Text style={styles.noticeText}>
+              Los traslados de ingreso registrados ya fueron movidos a un proceso posterior de la misma referencia, o fueron
+              reasignados a otras referencias. Por esta razón, no hay cantidades disponibles para realizar nuevos traslados
+              desde este proceso.
+            </Text>
+          </View>
+        ) : (
+          <MovementTransfer
+            movement={movement}
+            sizes={sizes}
+            saldo={curve?.saldo ?? {}}
+            transferable={movement.transferable ?? null}
+            canSave={can('movements.save')}
+            onSaved={reload}
+          />
+        )}
+      </PageCard>
+
+      <PageCard title="Resumen de movimientos">
+        <Text style={styles.sectionTitle}>Ingresos</Text>
+        <DetailGroups
+          details={movement.movement_details_input ?? []}
+          statuses={statuses}
+          kind="input"
+          sizes={sizes}
+          sizeNames={sizeNames}
+          actionsFor={actionsFor}
+          bulkActionsFor={bulkActionsFor}
+          onAction={onAction}
+          onBulk={onBulk}
+          bulkLoading={bulkLoading}
+        />
+
+        <Text style={styles.sectionTitle}>Salidas</Text>
+        <DetailGroups
+          details={movement.movement_details_output ?? []}
+          statuses={statuses}
+          kind="output"
+          sizes={sizes}
+          sizeNames={sizeNames}
+          actionsFor={actionsFor}
+          bulkActionsFor={bulkActionsFor}
+          onAction={onAction}
+          onBulk={onBulk}
+          bulkLoading={bulkLoading}
+        />
+      </PageCard>
+
+      <MovementProductivity movement={movement} />
+
+      {decision ? (
+        <MovementDecisionSheet
+          key={`${decision.kind}-${decision.detail.id}`}
+          kind={decision.kind}
+          detail={decision.detail}
+          movement={movement}
+          sizes={sizes}
+          onClose={() => setDecision(null)}
+          onDone={() => {
+            setDecision(null)
+            reload()
+          }}
+          onFailed={() => {
+            setDecision(null)
+            reload()
+          }}
+        />
+      ) : null}
+    </ScrollView>
+  )
+}
+
+export default MovementDetailScreen

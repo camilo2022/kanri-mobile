@@ -1,0 +1,298 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native'
+import Spinner from '../../../../components/Spinner'
+import { useFocusEffect, useRouter } from 'expo-router'
+import Feather from '@expo/vector-icons/Feather'
+import { useAuth } from '../../../../context/AuthContext'
+import { useToast } from '../../../../context/ToastContext'
+import { usePageAction } from '../../../../context/ChromeContext'
+import { useStyles, useTheme } from '../../../../theme/ThemeContext'
+import { font } from '../../../../theme/fonts'
+import { cardShadow, radius, NAV_SPACE } from '../../../../theme/layout'
+import FilterChips from '../../../../components/FilterChips'
+import SearchInput from '../../../../components/SearchInput'
+import ProductionManagementService from '../../../../services/productionManagement.service'
+import { processesService } from '../../../../services/processes.service'
+import ProductionSheetCard from '../../../../modules/productionManagement/ProductionSheetCard'
+import ProductionSummaryCard from '../../../../modules/productionManagement/ProductionSummaryCard'
+import ReadyReferencesCard from '../../../../modules/productionManagement/ReadyReferencesCard'
+import { buildBrandTree, ORDER_STATUS, summarize } from '../../../../modules/productionManagement/productionModel'
+import { open, useRouteParams } from '../../../../navigation/params'
+
+/**
+ * Gestión de Producción, paso 2 (/management/production/view): programación de una colección. Arriba la colección
+ * (con "Constructor", la "G. del Constructor" de la web) y el resumen; luego "Por programar", el buscador y los
+ * filtros por marca, categoría y estado (la web navega marca → categoría → subcategoría), y las fichas técnicas
+ * agrupadas por subcategoría con sus órdenes. Con permiso de guardar, cada ficha permite "Agregar orden" y cada orden
+ * "Editar orden" y "Reasignar curva". Al volver de esas pantallas la programación se recarga.
+ */
+const ALL = 'all'
+const STATUS_FILTERS = [
+  { value: ALL, label: 'Todas' },
+  { value: ORDER_STATUS.PENDING, label: 'Pendientes' },
+  { value: ORDER_STATUS.APPROVED, label: 'Aprobadas' },
+  { value: ORDER_STATUS.CANCELLED, label: 'Canceladas' },
+]
+
+const makeStyles = (t) => ({
+  scroll: { paddingHorizontal: 12, paddingBottom: 40 + NAV_SPACE, gap: 14 },
+  hero: { backgroundColor: t.surface, borderRadius: radius.card, padding: 16, gap: 4, ...cardShadow, borderLeftWidth: 4, borderLeftColor: t.navy },
+  heroLabel: { fontFamily: font.interBold, fontSize: 11, letterSpacing: 0.6, color: t.gray500 },
+  heroName: { fontFamily: font.montserratBold, fontSize: 19, color: t.textEmphasis },
+  heroText: { fontFamily: font.inter, fontSize: 13, color: t.gray600 },
+  heroActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 },
+  heroButton: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: t.border },
+  heroButtonText: { fontFamily: font.poppinsSemi, fontSize: 12, color: t.navyText },
+  filterLabel: { fontFamily: font.interBold, fontSize: 11, letterSpacing: 0.5, color: t.gray500, marginBottom: -6 },
+  count: { fontFamily: font.inter, fontSize: 12, color: t.textMuted },
+  list: { gap: 12 },
+  group: { gap: 10 },
+  groupTitle: { fontFamily: font.montserratBold, fontSize: 14, color: t.textEmphasis, marginTop: 4 },
+  center: { alignItems: 'center', paddingVertical: 40, gap: 10 },
+  centerText: { fontFamily: font.montserratBold, fontSize: 11, letterSpacing: 1.5, color: t.gray500 },
+  emptyText: { fontFamily: font.inter, fontSize: 14, color: t.textMuted, textAlign: 'center' },
+})
+
+// Códigos de la ficha: el producto y los productos asociados (STARA). La web busca en los dos (find?search=)
+const codesOf = (sheet) => [sheet.product?.code, ...(sheet.products ?? []).map((product) => product.code)].filter(Boolean)
+
+// Texto de búsqueda: referencias, código de ficha, marca, categoría, lote, color, tela o proveedor de la orden
+const matchesQuery = (sheet, text) => {
+  const orders = (sheet.production_orders ?? [])
+    .map((order) => `${order.cut} ${order.color?.[0]?.name ?? ''} ${order.fabric?.model?.name ?? ''} ${order.supplier?.name ?? ''}`)
+    .join(' ')
+  const haystack = `${codesOf(sheet).join(' ')} ${sheet.code ?? ''} ${sheet.product?.trademark?.name ?? ''} ${sheet.product?.subcategory?.name ?? ''} ${orders}`
+  return haystack.toLowerCase().includes(text)
+}
+
+const ProductionScreen = () => {
+  const { id } = useRouteParams(['id'])
+  const router = useRouter()
+  const styles = useStyles(makeStyles)
+  const { theme } = useTheme()
+  const toast = useToast()
+  const { can } = useAuth()
+  const canEdit = can('management.production.save')
+  const canBuilders = can('cache.builders.all')
+  const [data, setData] = useState(null)
+  const [processes, setProcesses] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [refreshing, setRefreshing] = useState(false)
+  const [brandId, setBrandId] = useState(ALL)
+  const [categoryId, setCategoryId] = useState(ALL)
+  const [status, setStatus] = useState(ALL)
+  const [query, setQuery] = useState('')
+  // Referencia elegida en "Por programar": deja solo las fichas con ese código
+  const [pickedCode, setPickedCode] = useState('')
+  // true cuando ya llegó la primera programación (al volver de editar una orden se recarga)
+  const loaded = useRef(false)
+
+  usePageAction(data?.collection?.name ?? 'Producción')
+
+  // Pide la programación; los setState van después del await para no disparar renders dentro del efecto
+  const fetchProgramation = useCallback(() => ProductionManagementService.find(id).then((response) => response.data), [id])
+
+  const reportError = useCallback(
+    (error) => toast.error(error?.error?.message ?? error?.message ?? 'No se pudo cargar la programación'),
+    [toast],
+  )
+
+  useEffect(() => {
+    let active = true
+    fetchProgramation()
+      .then((fresh) => {
+        if (active) {
+          loaded.current = true
+          setData(fresh)
+        }
+      })
+      .catch((error) => {
+        if (active) reportError(error)
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    // Catálogo de procesos de la orden (columnas PROCESOS de la web); si falla, se muestran los guardados en la orden
+    processesService
+      .all({ in_production_order: true })
+      .then((body) => {
+        if (active) setProcesses(body.data?.processes ?? [])
+      })
+      .catch(() => null)
+    return () => {
+      active = false
+    }
+  }, [fetchProgramation, reportError])
+
+  const refresh = useCallback(() => {
+    setRefreshing(true)
+    fetchProgramation()
+      .then(setData)
+      .catch(reportError)
+      .finally(() => setRefreshing(false))
+  }, [fetchProgramation, reportError])
+
+  // Al volver de la edición de una orden se recarga (la primera vez la carga la efecto de arriba)
+  useFocusEffect(
+    useCallback(() => {
+      if (loaded.current) refresh()
+    }, [refresh]),
+  )
+
+  const editOrder = (order) => open(router, '/management/production/orders/edit', { id, orderId: order.id })
+  const addOrder = (sheet) => open(router, '/management/production/orders/edit', { id, sheetId: sheet.id })
+  const reassignOrder = (order) => open(router, '/management/production/reassign', { id, orderId: order.id })
+
+  const sheets = useMemo(() => data?.collection?.technical_sheets ?? [], [data])
+  const levels = useMemo(() => data?.levels ?? [], [data])
+  const unworkedDates = useMemo(() => data?.unworked_dates ?? [], [data])
+  const summary = useMemo(() => summarize(sheets, levels), [sheets, levels])
+  const tree = useMemo(() => buildBrandTree(sheets), [sheets])
+  const brandOptions = [{ value: ALL, label: 'Todas' }, ...tree.map((brand) => ({ value: brand.id, label: brand.name }))]
+  const brand = tree.find((item) => String(item.id) === String(brandId))
+  const categoryOptions = brand ? [{ value: ALL, label: 'Todas' }, ...brand.categories.map((cat) => ({ value: cat.id, label: cat.name }))] : []
+
+  const chooseBrand = (value) => {
+    setBrandId(value)
+    setCategoryId(ALL)
+  }
+
+  // Filtro por marca, categoría, referencia elegida y texto; el estado lo aplica cada ficha
+  const visibleSheets = useMemo(() => {
+    const text = query.trim().toLowerCase()
+    const picked = pickedCode.toLowerCase()
+    return sheets
+      .filter((sheet) => brandId === ALL || String(sheet.product?.trademark?.id) === String(brandId))
+      .filter((sheet) => categoryId === ALL || String(sheet.product?.subcategory?.category?.[0]?.id) === String(categoryId))
+      .filter((sheet) => !picked || codesOf(sheet).some((code) => code.toLowerCase().includes(picked)))
+      .filter((sheet) => !text || matchesQuery(sheet, text))
+      .sort((a, b) => String(a.product?.code ?? '').localeCompare(String(b.product?.code ?? ''), 'es'))
+  }, [sheets, brandId, categoryId, query, pickedCode])
+
+  const shownSheets = useMemo(
+    () =>
+      status === ALL
+        ? visibleSheets
+        : visibleSheets.filter((sheet) => (sheet.production_orders ?? []).some((order) => order.status === status)),
+    [visibleSheets, status],
+  )
+
+  // Agrupadas por subcategoría, como las tarjetas de subcategoría de la web
+  const groups = useMemo(() => {
+    const map = new Map()
+    shownSheets.forEach((sheet) => {
+      const key = sheet.product?.subcategory?.id ?? 'none'
+      if (!map.has(key)) map.set(key, { key, name: sheet.product?.subcategory?.name ?? 'Sin subcategoría', sheets: [] })
+      map.get(key).sheets.push(sheet)
+    })
+    return [...map.values()].sort((a, b) => String(a.name).localeCompare(String(b.name), 'es'))
+  }, [shownSheets])
+
+  if (loading) {
+    return (
+      <View style={styles.center}>
+        <Spinner screen>
+          <Text style={styles.centerText}>CARGANDO DATOS...</Text>
+        </Spinner>
+      </View>
+    )
+  }
+
+  if (!data?.collection) {
+    return (
+      <View style={styles.center}>
+        <Feather name="alert-circle" size={40} color={theme.gray400} />
+        <Text style={styles.emptyText}>No se pudo cargar la programación. Desliza hacia abajo para intentar de nuevo.</Text>
+      </View>
+    )
+  }
+
+  const collection = data.collection
+  return (
+    <ScrollView
+      contentContainerStyle={styles.scroll}
+      keyboardShouldPersistTaps="handled"
+      showsVerticalScrollIndicator={false}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
+    >
+      <View style={styles.hero}>
+        <Text style={styles.heroLabel}>COLECCIÓN ACTIVA</Text>
+        <Text style={styles.heroName}>{collection.name}</Text>
+        {collection.description ? <Text style={styles.heroText}>{collection.description}</Text> : null}
+        <Text style={styles.heroText}>
+          Código · {collection.settings?.code ?? '—'} · Vigencia · {collection.settings?.start_date ?? '—'} — {collection.settings?.end_date ?? '—'}
+        </Text>
+        <View style={styles.heroActions}>
+          <Pressable style={styles.heroButton} onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Cambiar colección">
+            <Feather name="repeat" size={14} color={theme.navyText} />
+            <Text style={styles.heroButtonText}>Cambiar colección</Text>
+          </Pressable>
+          {canBuilders ? (
+            <Pressable style={styles.heroButton} onPress={() => router.push('/management/production/builders')} accessibilityRole="button" accessibilityLabel="Gestión del constructor">
+              <Feather name="sliders" size={14} color={theme.navyText} />
+              <Text style={styles.heroButtonText}>G. del Constructor</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      </View>
+
+      <ProductionSummaryCard summary={summary} levels={levels} />
+
+      <ReadyReferencesCard readyReferences={data.ready_references} search={pickedCode} onPick={setPickedCode} />
+      <ReadyReferencesCard
+        variant="reprogram"
+        readyReferences={data.ready_references}
+        unworkedDates={unworkedDates}
+        search={pickedCode}
+        onPick={setPickedCode}
+      />
+
+      <SearchInput placeholder="Buscar referencia, lote, color, tela…" onSearch={setQuery} />
+      <Text style={styles.filterLabel}>MARCA</Text>
+      <FilterChips options={brandOptions} value={brandId} onChange={chooseBrand} />
+      {brand ? (
+        <>
+          <Text style={styles.filterLabel}>CATEGORÍA</Text>
+          <FilterChips options={categoryOptions} value={categoryId} onChange={setCategoryId} />
+        </>
+      ) : null}
+      <Text style={styles.filterLabel}>ESTADO DE LA ORDEN</Text>
+      <FilterChips options={STATUS_FILTERS} value={status} onChange={setStatus} />
+
+      <Text style={styles.count}>
+        {shownSheets.length} {shownSheets.length === 1 ? 'ficha técnica' : 'fichas técnicas'}
+        {pickedCode ? ` · referencia ${pickedCode} (vuelve a tocarla en "Por programar" o "Por reprogramar" para quitar el filtro)` : ''}
+      </Text>
+
+      {shownSheets.length === 0 ? (
+        <View style={styles.center}>
+          <Feather name="inbox" size={40} color={theme.gray400} />
+          <Text style={styles.emptyText}>No hay fichas con esos filtros</Text>
+        </View>
+      ) : (
+        <View style={styles.list}>
+          {groups.map((group) => (
+            <View key={group.key} style={styles.group}>
+              <Text style={styles.groupTitle}>{group.name}</Text>
+              {group.sheets.map((sheet) => (
+                <ProductionSheetCard
+                  key={sheet.id}
+                  sheet={sheet}
+                  status={status}
+                  levels={levels}
+                  processes={processes}
+                  unworkedDates={unworkedDates}
+                  onEditOrder={canEdit ? editOrder : null}
+                  onReassignOrder={canEdit ? reassignOrder : null}
+                  onAddOrder={canEdit ? () => addOrder(sheet) : null}
+                />
+              ))}
+            </View>
+          ))}
+        </View>
+      )}
+    </ScrollView>
+  )
+}
+
+export default ProductionScreen

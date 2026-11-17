@@ -1,0 +1,89 @@
+import api, { toApiError } from '../api/api'
+
+/**
+ * Servicio del registro de trabajo en un puesto (QR del puesto). Rutas de kanri-backend/routes/api.php bajo
+ * /productivity/details (ProductivityDetailController), permiso productivity.workstation. Replica el servicio de la
+ * web (productivity_details.service.js: workstation, myWorkstations, reference, start, startStop, endStop, plus,
+ * minus, finish) y el de paradas (stops.service.js), pero devuelve { success, data } o { success: false, error }
+ * como los demás servicios de la app, para que las pantallas no tengan que usar try/catch en cada llamada.
+ */
+const BASE = '/productivity/details'
+
+const request = async (method, url, body, params) => {
+  try {
+    const response = method === 'get' ? await api.get(url, params ? { params } : undefined) : await api.post(url, body ?? {})
+    return { success: true, data: response.data.data, message: response.data.message }
+  } catch (error) {
+    return { success: false, error: toApiError(error) }
+  }
+}
+
+// Un puesto programado puede tener varios trabajos en curso (uno por grupo): cada acción dice sobre cuál actúa
+const withDetail = (productivityDetailId, body = {}) => ({
+  ...body,
+  ...(productivityDetailId ? { productivity_detail_id: productivityDetailId } : {}),
+})
+
+const WorkstationService = {
+  /**
+   * Puesto crudo (con sus padres y los turnos de su proceso), el registro en curso si lo tiene y, en los puestos
+   * programados, la lista de trabajos en curso y los lotes que se pueden trabajar
+   * (GET /productivity/details/workstation/{token} → { workstation, productivity_detail, productivity_details,
+   * references }). Con `productivityDetailId` abre ese trabajo en curso.
+   */
+  workstation: (token, productivityDetailId = null) =>
+    request('get', `${BASE}/workstation/${token}`, null, productivityDetailId ? { productivity_detail_id: productivityDetailId } : null),
+
+  /** Puestos del usuario (por su programación o su puesto asignado): { workstations: [{ token, name, path, start }] }. */
+  mine: () => request('get', `${BASE}/workstation/mine`),
+
+  /**
+   * Ficha técnica escaneada en el puesto: orden, referencia, regla, empleados elegibles, secuencia, etc. Si el lote
+   * está programado para varios grupos (`groups`), `group` (id del registro programado) elige el de la tablet.
+   */
+  reference: (token, uuid, group = null) =>
+    request('get', `${BASE}/workstation/${token}/reference/${uuid}`, null, group ? { group } : null),
+
+  /**
+   * Inicia el trabajo con la orden escaneada y los empleados que trabajan (mínimo 1). En lo programado, `replaces`
+   * cambia, uno por uno, a un programado ocupado en otro trabajo por alguien libre: { id del que entra: id del programado }.
+   */
+  start: (token, productionOrder, employees, replaces = {}) =>
+    request('post', `${BASE}/workstation/${token}/start`, { production_order: productionOrder, employees, replaces }),
+
+  /** Registra una parada del catálogo (programada o no programada). */
+  startStop: (token, stopId, productivityDetailId = null) =>
+    request('post', `${BASE}/workstation/${token}/stop`, withDetail(productivityDetailId, { stop_id: stopId })),
+
+  /** Termina la parada en curso. */
+  endStop: (token, productivityDetailId = null) =>
+    request('post', `${BASE}/workstation/${token}/stop_end`, withDetail(productivityDetailId)),
+
+  /** Suma una unidad (+1) en procesos medidos por unidades. */
+  plus: (token, productivityDetailId = null) => request('post', `${BASE}/workstation/${token}/plus`, withDetail(productivityDetailId)),
+
+  /** Quita la última unidad que sumó este registro (−1). */
+  minus: (token, productivityDetailId = null) => request('post', `${BASE}/workstation/${token}/minus`, withDetail(productivityDetailId)),
+
+  /**
+   * Finaliza el trabajo. `quantities` (unidades por destino y talla) solo en el puesto que crea ingresos; `units`
+   * (total hecho) solo en los puestos que digitan el total al finalizar. Los demás no envían nada.
+   */
+  finish: (token, quantities = null, units = null, productivityDetailId = null) =>
+    request(
+      'post',
+      `${BASE}/workstation/${token}/finish`,
+      withDetail(productivityDetailId, {
+        ...(quantities ? { quantities } : {}),
+        ...(units !== null && units !== undefined ? { units } : {}),
+      }),
+    ),
+
+  /**
+   * Catálogo de paradas crudo con su tipo (GET /typification/stop_types/stops/all → { stops }), como StopsService de la
+   * web; el permiso productivity.workstation basta para consultarlo.
+   */
+  stops: () => request('get', '/typification/stop_types/stops/all', null, { with_trashed: false, column: 'name', dir: 'asc' }),
+}
+
+export default WorkstationService

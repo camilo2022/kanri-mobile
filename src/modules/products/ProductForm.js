@@ -1,0 +1,252 @@
+import { useEffect, useState } from 'react'
+import { KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-native'
+import Spinner from '../../components/Spinner'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useRouter } from 'expo-router'
+import { useConfirm } from '../../context/ConfirmContext'
+import { useToast } from '../../context/ToastContext'
+import { usePageAction } from '../../context/ChromeContext'
+import ProductsService from '../../services/products.service'
+import { useStyles } from '../../theme/ThemeContext'
+import { font } from '../../theme/fonts'
+import Button from '../../components/Button'
+import { InputField, SelectField } from '../../components/forms'
+import PageCard from '../../components/PageCard'
+import { NAV_SPACE } from '../../theme/layout'
+
+/**
+ * Crear o editar un producto (Products > Create.js y Edit.js de la web). Se envían `code`, `trademark_id` y
+ * `subcategory_id`. Como en la web, al editar la referencia y la marca no se cambian (el backend no las pide
+ * cambiar); la categoría sirve solo para filtrar las subcategorías.
+ *
+ * @param {string|number} [id] - Si viene, es edición
+ */
+const makeStyles = (t) => ({
+  scroll: { paddingHorizontal: 12, paddingBottom: 130 + NAV_SPACE },
+  footer: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: t.surface, borderTopWidth: 1, borderTopColor: t.border, paddingHorizontal: 12, paddingTop: 12 },
+  loading: { alignItems: 'center', paddingVertical: 48, gap: 12 },
+  loadingText: { fontFamily: font.montserratBold, fontSize: 12, letterSpacing: 1.5, color: t.gray500 },
+  hint: { fontFamily: font.inter, fontSize: 12, color: t.textMuted, marginTop: -10, marginBottom: 14 },
+})
+
+// Las listas llegan con formato de la API; aquí se convierten a opciones { label, value } para los selectores
+const toOptions = (items, labelOf = (item) => item.name) =>
+  (items ?? []).map((item) => ({ label: String(labelOf(item) ?? ''), value: item.id }))
+
+const ProductForm = ({ id }) => {
+  const router = useRouter()
+  const toast = useToast()
+  const confirm = useConfirm()
+  const styles = useStyles(makeStyles)
+  const insets = useSafeAreaInsets()
+  const editing = id !== undefined && id !== null
+  const [values, setValues] = useState({ code: '', trademark_id: null, category_id: null, subcategory_id: null })
+  const [trademarks, setTrademarks] = useState([]) // { label, value, group } (solo al crear)
+  const [categories, setCategories] = useState([])
+  // Guarda la categoría a la que pertenecen, para no mostrar subcategorías de otra categoría mientras carga
+  const [subcategories, setSubcategories] = useState({ categoryId: null, items: [] })
+  const [product, setProduct] = useState(null) // producto que se edita: marca y grupo que no cambian
+  const [errors, setErrors] = useState({})
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+
+  usePageAction(editing ? 'Editar Producto' : 'Crear Producto')
+
+  // Catálogos y, al editar, el producto. Si algo falla no hay nada que llenar: se avisa y se regresa
+  useEffect(() => {
+    let active = true
+    const load = async () => {
+      try {
+        const [categoryData, extra] = await Promise.all([
+          ProductsService.categories(),
+          editing ? ProductsService.find(id) : ProductsService.trademarks(),
+        ])
+        if (!active) return
+        setCategories(toOptions(categoryData.data?.categories))
+        if (editing) {
+          const record = extra.data?.product ?? {}
+          setProduct(record)
+          setValues({
+            code: record.code ?? '',
+            trademark_id: record.trademark_id ?? null,
+            category_id: record.subcategory?.category?.[0]?.id ?? null,
+            subcategory_id: record.subcategory_id ?? null,
+          })
+        } else {
+          setTrademarks(
+            (extra.data?.trademarks ?? []).map((item) => ({
+              label: String(item.name ?? ''),
+              value: item.id,
+              group: item.group?.[0]?.name ?? '',
+            })),
+          )
+        }
+      } catch (error) {
+        if (!active) return
+        toast.error(error?.error?.message ?? error?.message ?? 'No se pudo cargar el formulario')
+        router.back()
+      } finally {
+        if (active) setLoading(false)
+      }
+    }
+    load()
+    return () => {
+      active = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id])
+
+  // Al cambiar de categoría se cargan sus subcategorías (la web hace lo mismo)
+  useEffect(() => {
+    if (!values.category_id) return
+    let active = true
+    const categoryId = values.category_id
+    ProductsService.subcategories(categoryId)
+      .then((response) => {
+        if (active) setSubcategories({ categoryId, items: toOptions(response.data?.subcategories) })
+      })
+      .catch((error) => {
+        if (active) toast.error(error?.error?.message ?? 'No se pudieron cargar las subcategorías')
+      })
+    return () => {
+      active = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [values.category_id])
+
+  const set = (key, value) => {
+    setValues((current) => ({ ...current, [key]: value }))
+    setErrors((current) => ({ ...current, [key]: undefined }))
+  }
+
+  // Una subcategoría pertenece a una sola categoría: al cambiarla se limpia la subcategoría elegida
+  const setCategory = (value) => {
+    setValues((current) => ({ ...current, category_id: value, subcategory_id: null }))
+    setErrors((current) => ({ ...current, subcategory_id: undefined }))
+  }
+
+  const save = async () => {
+    const ok = await confirm({
+      icon: 'question',
+      title: editing ? 'Editar Producto' : 'Crear Producto',
+      message: `Se guardará ${editing ? 'la nueva información' : 'la información'} del producto en el sistema.`,
+      question: '¿Deseas continuar?',
+      confirmText: editing ? 'Sí, actualizar' : 'Sí, crear',
+      cancelText: 'Cancelar',
+    })
+    if (!ok) {
+      toast.error('Acción cancelada')
+      return
+    }
+    setSaving(true)
+    const payload = {
+      code: values.code,
+      trademark_id: values.trademark_id,
+      subcategory_id: values.subcategory_id,
+    }
+    try {
+      const response = await (editing ? ProductsService.update(id, payload) : ProductsService.store(payload))
+      toast.success(response.message ?? 'Guardado')
+      router.back()
+    } catch (error) {
+      if (error.errors) {
+        setErrors(error.errors)
+        toast.error(error.message ?? 'Error de validación.')
+      } else {
+        toast.error(error?.error?.message ?? 'No se pudo guardar')
+      }
+      setSaving(false)
+    }
+  }
+
+  // Grupo de la marca: en edición viene del producto; al crear, de la marca elegida
+  const group = editing ? (product?.trademark?.group?.[0]?.name ?? '') : (trademarks.find((item) => item.value === values.trademark_id)?.group ?? '')
+
+  return (
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+        {loading ? (
+          <View style={styles.loading}>
+            <Spinner screen>
+              <Text style={styles.loadingText}>CARGANDO DATOS...</Text>
+            </Spinner>
+          </View>
+        ) : (
+          <PageCard title="Datos del Producto">
+            <InputField
+              icon="hash"
+              label="Referencia"
+              required
+              upper
+              editable={!editing}
+              value={values.code}
+              onChangeText={(text) => set('code', text)}
+              errors={errors.code}
+              placeholder="Ej: LM1234"
+              autoCorrect={false}
+            />
+            {editing ? null : <Text style={styles.hint}>Debe cumplir el formato de validación de la marca.</Text>}
+
+            {editing ? (
+              <InputField
+                icon="tag"
+                label="Marca"
+                value={product?.trademark?.name ?? ''}
+                editable={false}
+                onChangeText={() => {}}
+              />
+            ) : (
+              <SelectField
+                icon="tag"
+                label="Marca"
+                required
+                options={trademarks}
+                value={values.trademark_id}
+                onChange={(next) => set('trademark_id', next)}
+                errors={errors.trademark_id}
+                placeholder="Seleccione una marca"
+              />
+            )}
+
+            <InputField
+              icon="layers"
+              label="Grupo"
+              value={group}
+              editable={false}
+              onChangeText={() => {}}
+              placeholder="Se llena al elegir la marca"
+            />
+
+            <SelectField
+              icon="folder"
+              label="Categoría"
+              required
+              options={categories}
+              value={values.category_id}
+              onChange={setCategory}
+              placeholder="Seleccione una categoría"
+            />
+
+            <SelectField
+              icon="grid"
+              label="Subcategoría"
+              required
+              options={subcategories.categoryId === values.category_id ? subcategories.items : []}
+              value={values.subcategory_id}
+              onChange={(next) => set('subcategory_id', next)}
+              errors={errors.subcategory_id}
+              placeholder={values.category_id ? 'Seleccione una subcategoría' : 'Primero elija una categoría'}
+            />
+          </PageCard>
+        )}
+      </ScrollView>
+      {loading ? null : (
+        <View style={[styles.footer, { paddingBottom: insets.bottom + NAV_SPACE + 12 }]}>
+          <Button variant="save" icon="save" title="Guardar" loading={saving} onPress={save} />
+        </View>
+      )}
+    </KeyboardAvoidingView>
+  )
+}
+
+export default ProductForm

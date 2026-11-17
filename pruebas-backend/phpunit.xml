@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Pruebas del backend de KANRI. Viven AQUÍ (en kanri-mobile) y no modifican kanri-backend: usan su PHPUnit y su
+  código, y cada prueba corre dentro de una transacción que se deshace.
+
+  Ejecutar (desde cualquier carpeta):
+    php C:/laragon/www/kanri-backend/vendor/bin/phpunit -c C:/laragon/www/kanri-mobile/pruebas-backend/phpunit.xml (y la opción testdox para ver cada prueba)
+-->
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="https://schema.phpunit.de/11.5/phpunit.xsd"
+         bootstrap="bootstrap.php"
+         cacheDirectory=".phpunit.cache"
+         colors="false"
+         failOnWarning="false"
+         displayDetailsOnTestsThatTriggerWarnings="false">
+    <testsuites>
+        <testsuite name="Backend">
+            <directory suffix="Test.php">tests</directory>
+        </testsuite>
+    </testsuites>
+</phpunit>

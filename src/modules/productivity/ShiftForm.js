@@ -1,0 +1,224 @@
+import { useEffect, useState } from 'react'
+import { KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-native'
+import Spinner from '../../components/Spinner'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useRouter } from 'expo-router'
+import Feather from '@expo/vector-icons/Feather'
+import { useConfirm } from '../../context/ConfirmContext'
+import { useToast } from '../../context/ToastContext'
+import { usePageAction } from '../../context/ChromeContext'
+import ProductivityService from '../../services/productivity.service'
+import { processesService } from '../../services/processes.service'
+import { useStyles, useTheme } from '../../theme/ThemeContext'
+import { font } from '../../theme/fonts'
+import { radius, NAV_SPACE } from '../../theme/layout'
+import Button from '../../components/Button'
+import PageCard from '../../components/PageCard'
+import { DateField, InputField } from '../../components/forms'
+import { TimeField } from './TimeField'
+import { IN_PROGRESS, shiftStatus } from './shiftModel'
+
+// Igual que el modelo de la web: el turno cuelga del proceso (App\Models\Process)
+const MODEL_TYPE = 'App\\Models\\Process'
+
+const makeStyles = (t) => ({
+  scroll: { paddingHorizontal: 12, paddingBottom: 130 + NAV_SPACE },
+  center: { alignItems: 'center', paddingVertical: 48, gap: 12 },
+  centerText: { fontFamily: font.montserratBold, fontSize: 12, letterSpacing: 1.5, color: t.gray500 },
+  processCard: { backgroundColor: t.infoSoft, borderRadius: radius.card, padding: 14, gap: 2, marginBottom: 12 },
+  processLabel: { fontFamily: font.inter, fontSize: 12, color: t.gray600 },
+  processName: { fontFamily: font.montserratBold, fontSize: 16, color: t.navyText },
+  alert: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, backgroundColor: t.warningSoft, borderRadius: radius.input, padding: 12, marginBottom: 12 },
+  alertText: { flex: 1, fontFamily: font.inter, fontSize: 13, color: t.warningDark },
+  locked: { opacity: 0.55 },
+  hint: { fontFamily: font.inter, fontSize: 12, color: t.textMuted, marginTop: -6, marginBottom: 4 },
+  footer: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: t.surface, borderTopWidth: 1, borderTopColor: t.border, paddingHorizontal: 12, paddingTop: 12 },
+})
+
+// Bloquea un grupo de campos (solo se puede cambiar la hora de fin de un turno en curso, como en la web)
+const Locked = ({ locked, style, children }) => {
+  const styles = useStyles(makeStyles)
+  return (
+    <View pointerEvents={locked ? 'none' : 'auto'} style={[locked && styles.locked, style]}>
+      {children}
+    </View>
+  )
+}
+
+/**
+ * Programar o editar un turno del proceso (el modal "Programar turno" de la web). Al crear llega `processId`; al
+ * editar se toma el proceso del turno. Un turno en curso solo deja cambiar la hora de fin; uno terminado o
+ * desactivado no se edita (el backend lo rechaza). Solo se piden fecha, horario y, si el proceso se mide por lotes,
+ * la meta por hora: es lo que valida ProductivityStoreRequest / UpdateRequest (settings.goal_hour). Las paradas ya no
+ * son del turno: se registran en cada trabajo desde el puesto.
+ *
+ * @param {string} [id] - Si viene, es edición
+ * @param {string} [processId] - Proceso al que se programa (solo al crear)
+ */
+const ShiftForm = ({ id, processId }) => {
+  const router = useRouter()
+  const toast = useToast()
+  const confirm = useConfirm()
+  const styles = useStyles(makeStyles)
+  const { theme } = useTheme()
+  const insets = useSafeAreaInsets()
+  const editing = id !== undefined && id !== null
+
+  const [form, setForm] = useState({ date: '', goal_hour: '', start_time: '', end_time: '' })
+  const [shift, setShift] = useState(null) // turno guardado, al editar
+  const [process, setProcess] = useState(null)
+  const [errors, setErrors] = useState({})
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+
+  usePageAction(editing ? 'Editar Turno' : 'Programar Turno')
+
+  // Turno (si se edita) y proceso al que pertenece
+  useEffect(() => {
+    let active = true
+    const load = async () => {
+      try {
+        let target = processId
+        if (editing) {
+          const response = await ProductivityService.find(id)
+          const record = response.data?.productivity ?? {}
+          if (!active) return
+          target = record.model_id
+          setShift(record)
+          setForm({
+            date: record.date ?? '',
+            goal_hour: record.settings?.goal_hour ?? '',
+            start_time: String(record.start_time ?? '').slice(0, 5),
+            end_time: String(record.end_time ?? '').slice(0, 5),
+          })
+        }
+        const response = await processesService.find(target)
+        if (active) setProcess(response.data?.process ?? null)
+      } catch (error) {
+        if (!active) return
+        toast.error(error?.error?.message ?? error?.message ?? 'No se pudo cargar el turno')
+        router.back()
+      } finally {
+        if (active) setLoading(false)
+      }
+    }
+    load()
+    return () => {
+      active = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, processId])
+
+  // El backend ya no manda el estado del turno: se calcula con la fecha y el horario (como utils/shiftStatus.js)
+  const onlyEndTime = shiftStatus(shift) === IN_PROGRESS
+  // Medido por lotes: el proceso pide la meta por hora
+  const isLots = process?.settings?.productivity_measurement === 'lots'
+  const modelId = editing ? shift?.model_id : processId
+
+  const setField = (key, value) => {
+    setForm((current) => ({ ...current, [key]: value }))
+    setErrors((current) => ({ ...current, [key]: undefined }))
+  }
+
+  // Igual que la web: no se guarda con algún campo vacío (la meta por hora solo si el proceso es por lotes)
+  const incomplete = Object.entries(form).some(([key, value]) => !value && (key !== 'goal_hour' || isLots))
+
+  const save = async () => {
+    const ok = await confirm({
+      icon: 'question',
+      title: editing ? 'Actualizar Turno' : 'Guardar Turno',
+      message: 'Se guardará la información del turno en el sistema.',
+      question: '¿Deseas continuar?',
+      confirmText: 'Sí, guardar',
+      cancelText: 'Cancelar',
+    })
+    if (!ok) {
+      toast.error('Acción cancelada')
+      return
+    }
+    setSaving(true)
+    const payload = {
+      date: form.date,
+      start_time: form.start_time,
+      end_time: form.end_time,
+      settings: { goal_hour: form.goal_hour ? Number(form.goal_hour) : null },
+      model_type: MODEL_TYPE,
+      model_id: Number(modelId),
+    }
+    try {
+      const response = editing ? await ProductivityService.update(id, payload) : await ProductivityService.store(payload)
+      toast.success(response.message ?? 'Turno guardado')
+      router.back()
+    } catch (error) {
+      setErrors(error?.errors ?? {})
+      toast.error(error?.errors ? (error.message ?? 'Error de validación.') : (error?.error?.message ?? 'No se pudo guardar el turno'))
+      setSaving(false)
+    }
+  }
+
+  if (loading) {
+    return (
+      <View style={styles.center}>
+        <Spinner screen>
+          <Text style={styles.centerText}>CARGANDO DATOS...</Text>
+        </Spinner>
+      </View>
+    )
+  }
+
+  // Errores que no son de un campo concreto (turno inexistente, ya terminado, etc.)
+  const general = [errors.id, errors.model_id].flat().filter(Boolean)
+
+  return (
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+        <View style={styles.processCard}>
+          <Text style={styles.processLabel}>{editing ? 'Turno de' : 'Se creará en'}</Text>
+          <Text style={styles.processName}>{process?.name ?? '—'}</Text>
+        </View>
+
+        {onlyEndTime ? (
+          <View style={styles.alert}>
+            <Feather name="info" size={16} color={theme.warningDark} />
+            <Text style={styles.alertText}>El turno ya está en curso: solo puedes cambiar la hora de fin.</Text>
+          </View>
+        ) : null}
+
+        {general.map((message) => (
+          <View key={message} style={styles.alert}>
+            <Feather name="alert-circle" size={16} color={theme.danger} />
+            <Text style={styles.alertText}>{message}</Text>
+          </View>
+        ))}
+
+        <PageCard title="Horario">
+          <Locked locked={onlyEndTime}>
+            <DateField label="Fecha" required errors={errors.date} value={form.date} onChange={(value) => setField('date', value)} />
+            {isLots ? (
+              <InputField
+                icon="target"
+                label="Meta por hora"
+                required
+                errors={errors['settings.goal_hour']}
+                value={String(form.goal_hour ?? '')}
+                onChangeText={(text) => setField('goal_hour', text.replace(/[^0-9.]/g, ''))}
+                placeholder="Unidades"
+                keyboardType="decimal-pad"
+              />
+            ) : null}
+          </Locked>
+          <Locked locked={onlyEndTime}>
+            <TimeField label="Hora de inicio" required errors={errors.start_time} value={form.start_time} onChange={(value) => setField('start_time', value)} />
+          </Locked>
+          <TimeField label="Hora de fin" required errors={errors.end_time} value={form.end_time} onChange={(value) => setField('end_time', value)} />
+        </PageCard>
+      </ScrollView>
+
+      <View style={[styles.footer, { paddingBottom: insets.bottom + NAV_SPACE + 12 }]}>
+        <Button variant="save" icon="save" title="Guardar" loading={saving} disabled={incomplete} onPress={save} />
+      </View>
+    </KeyboardAvoidingView>
+  )
+}
+
+export default ShiftForm

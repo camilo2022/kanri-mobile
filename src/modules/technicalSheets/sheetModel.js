@@ -1,0 +1,416 @@
+/**
+ * Lógica de la ficha técnica de un producto (kanri-frontend: views/pages/TechnicalSheets.js, Create.js, Edit.js,
+ * processes/Edit.js y los componentes TechnicalSheetDetail*.js y Table*.js). Aquí vive todo lo que no es pantalla:
+ * armar el estado de los procesos, cambiar filas de las tablas, el payload que espera el backend y el mapeo de
+ * errores 422 a cada campo.
+ */
+
+// Tipos de modelo que el backend guarda en technical_sheet_details (model_type)
+export const PROCESS_MODEL = 'App\\Models\\Process'
+export const SUBPROCESS_MODEL = 'App\\Models\\Subprocess'
+export const OPERATION_MODEL = 'App\\Models\\Operation'
+
+// Foto delantera/trasera: tipo 3 y subtipo 9 (los mismos de la web). El backend exige el nombre "<código>-D" o "-T"
+export const PHOTO_TYPE_ID = 3
+export const PHOTO_SUBTYPE_ID = 9
+
+export const DEFAULT_STATUS = 'Pendiente'
+
+// Campos del encabezado que se envían tal cual (la web los copia de technical_sheet al editar)
+export const HEADER_FIELDS = [
+  'code', 'date', 'collection_id', 'subgroup_id', 'garment_type_id', 'wash_tone_id', 'color_id', 'back_type_id',
+  'boot_type_id', 'yoke_type_id', 'waistband_type_id', 'measure_of_waistband', 'physical_sample',
+  'number_of_buttons', 'pattern_maker_id', 'observation', 'description',
+]
+
+export const keyOf = (modelType, modelId) => `${modelType}:${modelId}`
+
+/**
+ * Subproceso automático (utils/technicalSheetStatus.js de la web): el que NO está marcado "en ficha técnica". Entra solo
+ * a la ficha con el estado de su proceso, no se ofrece en "Agregar Subproceso" y se muestra con la etiqueta Automático.
+ */
+export const isAutomatic = (subprocess) => !subprocess?.settings?.in_technical_sheet
+
+const toList = (value) => (Array.isArray(value) ? value : Object.values(value ?? {}))
+
+/**
+ * Cambia el estado de un detalle y lo hereda a lo que tiene dentro (utils/technicalSheetStatus.js de la web): un
+ * proceso pasa su estado a sus subprocesos y operaciones, y un subproceso a sus operaciones, solo a los que ya
+ * existen en los detalles de la ficha.
+ */
+export const inheritStatus = (details, modelType, item, status) => {
+  const next = { ...details, [keyOf(modelType, item.id)]: { ...details[keyOf(modelType, item.id)], status } }
+  const apply = (type, child) => {
+    const key = keyOf(type, child.id)
+    if (next[key]) next[key] = { ...next[key], status }
+  }
+  const applyOperations = (subprocess) => toList(subprocess.operations).forEach((operation) => apply(OPERATION_MODEL, operation))
+  if (modelType === PROCESS_MODEL) {
+    toList(item.subprocesses).forEach((subprocess) => {
+      apply(SUBPROCESS_MODEL, subprocess)
+      applyOperations(subprocess)
+    })
+  } else if (modelType === SUBPROCESS_MODEL) {
+    applyOperations(item)
+  }
+  return next
+}
+
+// Lee rutas tipo 'person.names' o 'settings.code' (igual que dataGet de la web)
+const readPath = (data, path) => {
+  if (!path) return undefined
+  return String(path)
+    .replace(/\[(\w+)\]/g, '.$1')
+    .replace(/^\./, '')
+    .split('.')
+    .reduce((acc, key) => (acc === null || acc === undefined ? undefined : acc[key]), data)
+}
+
+/** Etiqueta de un ítem de catálogo según la ruta `option` de models (una ruta o varias que se unen con espacio) */
+export const readLabel = (item, option) => {
+  if (Array.isArray(option)) {
+    return option
+      .map((path) => readPath(item, path))
+      .filter((value) => value !== undefined && value !== null && value !== '')
+      .join(' ')
+  }
+  const value = readPath(item, option)
+  return value === undefined || value === null ? '' : value
+}
+
+// Etiquetas de los catálogos fijos del encabezado (mismas que la web)
+const codeName = (item) => `${item.settings?.code ?? 'N/A'} - ${item.name ?? 'N/A'}`
+const toOptions = (items, label) => toList(items).map((item) => ({ value: item.id, label: label(item) }))
+
+/** Opciones de los selects del encabezado, por campo */
+export const headerOptions = (catalogs) => ({
+  collection_id: toOptions(catalogs.collections, (item) => `${item.name} - ${item.description}`),
+  subgroup_id: toOptions(catalogs.subgroups, (item) => item.name),
+  garment_type_id: toOptions(catalogs.garmentTypes, codeName),
+  wash_tone_id: toOptions(catalogs.washTones, codeName),
+  color_id: toOptions(catalogs.colors, codeName),
+  back_type_id: toOptions(catalogs.backTypes, codeName),
+  boot_type_id: toOptions(catalogs.bootTypes, codeName),
+  yoke_type_id: toOptions(catalogs.yokeTypes, codeName),
+  waistband_type_id: toOptions(catalogs.waistbandTypes, codeName),
+  pattern_maker_id: toOptions(
+    catalogs.employees,
+    (item) => `${item.person?.names} ${item.person?.last_names} | ${item.person?.document} | ${item.position?.name || '-'}`,
+  ),
+})
+
+/** Tipologías de un proceso: la web solo ofrece las que incluyen ese proceso */
+export const typologyOptions = (typologies, processId) =>
+  toList(typologies)
+    .filter((item) => (item.processes ?? []).some((process) => process.id === processId))
+    .map((item) => ({ value: item.id, label: `${item?.settings?.code ?? ''}-${item?.name ?? ''}` }))
+
+/** Etiqueta de la tipología de un detalle, como la web: "código-nombre" (o solo el nombre si no tiene código) */
+export const typologyLabel = (typology) =>
+  [typology?.settings?.code, typology?.name].filter(Boolean).join('-') || 'Sin tipificación'
+
+/** Color de la etiqueta de estado (los textos son los que devuelve el backend) */
+export const statusTone = (status) => {
+  if (status === 'Aprobado') return 'success'
+  if (status === 'Cancelado') return 'danger'
+  if (status === 'En revision') return 'info'
+  return 'warning'
+}
+
+/** Una tabla tiene estructura si trae encabezado o filas (la web no deja activar una tabla vacía) */
+export const hasStructure = (table) => {
+  if (!table) return false
+  const header = table.header
+  const hasHeader = typeof header === 'string' ? header.length > 0 : !!header && Object.keys(header).length > 0
+  return hasHeader || (table.body?.length ?? 0) > 0
+}
+
+// Las filas de una tabla dinámica se guardan por id (mapa), igual que la web; si no traen id, se numeran desde 1
+export const rowsById = (rows) => {
+  const out = {}
+  let counter = 0
+  toList(rows).forEach((row) => {
+    counter += 1
+    const id = row.id ?? counter
+    out[id] = { ...row, id }
+  })
+  return out
+}
+
+/** Detalle nuevo con el esquema del proceso, subproceso u operación (estado Pendiente, como la web) */
+export const newDetail = (modelType, modelId, schema, withDinamic) => {
+  const settings = { static: { ...(schema?.static ?? {}), insert_values: false, values: {} } }
+  if (withDinamic) settings.dinamic = { ...(schema?.dinamic ?? {}), insert_values: false, values: [] }
+  return { model_id: modelId, model_type: modelType, status: DEFAULT_STATUS, typology: [], settings }
+}
+
+// Detalle guardado: su estructura es la que quedó guardada; el interruptor solo se queda activo si hay tabla
+const savedDetail = (saved, schema, withDinamic) => {
+  const settings = saved.settings ?? {}
+  const fromSaved = (type) => {
+    const table = settings[type] ?? schema?.[type] ?? {}
+    const values = type === 'dinamic' ? rowsById(table.values) : { ...(table.values ?? {}) }
+    return { ...table, insert_values: !!table.insert_values && hasStructure(table), values }
+  }
+  const detail = {
+    model_id: saved.model_id,
+    model_type: saved.model_type,
+    status: saved.status ?? DEFAULT_STATUS,
+    typology: saved.typology ? toList(saved.typology) : [],
+    settings: { static: fromSaved('static') },
+  }
+  if (withDinamic) detail.settings.dinamic = fromSaved('dinamic')
+  return detail
+}
+
+/** Busca el esquema de un subproceso u operación dentro de los procesos */
+export const findSchema = (processes, modelType, id) => {
+  for (const process of processes) {
+    for (const subprocess of toList(process.subprocesses)) {
+      if (modelType === SUBPROCESS_MODEL && subprocess.id === id) return subprocess.settings?.schema
+      const operation = toList(subprocess.operations).find((item) => item.id === id)
+      if (modelType === OPERATION_MODEL && operation) return operation.settings?.schema
+    }
+  }
+  return undefined
+}
+
+/**
+ * Estado inicial de la ficha: un detalle por cada proceso (guardado o nuevo) y después los subprocesos y operaciones
+ * que ya estaban guardados. Las claves llevan tipo e id, así un proceso y un subproceso con el mismo id no se pisan
+ * (la web usa solo el id).
+ */
+export const buildDetails = (processes, savedDetails = [], { autoAdd = true } = {}) => {
+  const details = {}
+  const dinamicValues = {}
+  const staticValues = {}
+  const saved = new Map(savedDetails.map((item) => [keyOf(item.model_type, item.model_id), item]))
+
+  const place = (modelType, id, schema, withDinamic) => {
+    const key = keyOf(modelType, id)
+    const found = saved.get(key)
+    const detail = found ? savedDetail(found, schema, withDinamic) : newDetail(modelType, id, schema, withDinamic)
+    details[key] = detail
+    if (withDinamic) dinamicValues[key] = detail.settings.dinamic.values
+    staticValues[key] = detail.settings.static.values
+  }
+
+  processes.forEach((process) => place(PROCESS_MODEL, process.id, process.settings?.schema, true))
+
+  savedDetails.forEach((item) => {
+    const key = keyOf(item.model_type, item.model_id)
+    if (details[key] || item.model_type === PROCESS_MODEL) return
+    const withDinamic = item.model_type === SUBPROCESS_MODEL
+    place(item.model_type, item.model_id, findSchema(processes, item.model_type, item.model_id), withDinamic)
+  })
+
+  // Como la web (Create y Edit; la edición de un proceso no lo hace): los subprocesos automáticos que aún no están en la
+  // ficha se agregan con el estado de su proceso
+  if (autoAdd) {
+    processes.forEach((process) => {
+      toList(process.subprocesses)
+        .filter(isAutomatic)
+        .forEach((subprocess) => {
+          const key = keyOf(SUBPROCESS_MODEL, subprocess.id)
+          if (details[key]) return
+          place(SUBPROCESS_MODEL, subprocess.id, subprocess.settings?.schema, true)
+          details[key] = { ...details[key], status: details[keyOf(PROCESS_MODEL, process.id)]?.status ?? DEFAULT_STATUS }
+        })
+    })
+  }
+
+  return { details, dinamicValues, staticValues }
+}
+
+/** Subprocesos u operaciones que todavía no están en la ficha (para poder agregarlos) */
+export const availableChildren = (items, details, modelType) =>
+  toList(items).filter((item) => !details[keyOf(modelType, item.id)])
+
+// Filas dinámicas: un campo 'derived' toma su valor del catálogo de su campo `depend`
+const findModel = (models, predicate) => Object.values(models ?? {}).find(predicate)
+
+/** Recalcula los campos derivados de una fila (muta la fila que recibe; úsese sobre una copia) */
+export const deriveRow = (row, body, models, catalogsData) => {
+  body
+    .filter((field) => field.type === 'derived')
+    .forEach((field) => {
+      const modelDepend = findModel(models, (model) => model.field === field.depend)
+      const auxModelDepend = findModel(models, (model) => model.model === modelDepend?.param)
+      const catalogKey = modelDepend?.param ? `${modelDepend.model}_${row[auxModelDepend?.field]}` : modelDepend?.model
+      const column = String(field.column ?? '').replace(/_id$/, '')
+      const value = catalogsData[catalogKey]?.[row[field.depend]]?.[column]
+      if (!Array.isArray(value)) row[field.field] = value ?? null
+    })
+  return row
+}
+
+/** Al cambiar un campo se vacían los que dependen de él, en cascada (sin repetir campos para evitar ciclos) */
+export const clearChildren = (row, body, models, parentField, seen = new Set()) => {
+  if (seen.has(parentField)) return row
+  seen.add(parentField)
+  body.forEach((item) => {
+    const modelParam = item.param ? findModel(models, (model) => model.model === item.param)?.field : undefined
+    const depends = (item.param && modelParam === parentField) || item.depend === parentField
+    if (depends) {
+      row[item.field] = null
+      clearChildren(row, body, models, item.field, seen)
+    }
+  })
+  return row
+}
+
+/** Devuelve una fila nueva con `field` cambiado, sus derivados recalculados y sus hijos vaciados */
+export const changeRow = (row, body, models, catalogsData, field, value) => {
+  const next = { ...row, [field]: value }
+  deriveRow(next, body, models, catalogsData)
+  return clearChildren(next, body, models, field)
+}
+
+/** Opciones de un select, o de un selectdinamic (su catálogo, o el dependiente de `param` según la fila) */
+export const selectOptions = (field, catalogsData, models, row) => {
+  if (field.type === 'select') {
+    return toList(field.options).map((option) => ({ value: String(option).trim(), label: String(option).trim() }))
+  }
+  const optionPath = findModel(models, (model) => model.model === field.model)?.option
+  let items
+  if (field.param) {
+    const modelParam = findModel(models, (model) => model.model === field.param)?.field
+    items = catalogsData[`${field.model}_${row?.[modelParam]}`]
+  } else {
+    items = catalogsData[field.model]
+  }
+  return toList(items).map((item) => ({ value: item.id, label: readLabel(item, optionPath) }))
+}
+
+/** Catálogo que falta para un selectdinamic con `param` (el valor del padre en la fila), o null si no hace falta */
+export const dependentCatalog = (field, row, models) => {
+  if (!field.param) return null
+  const modelParam = findModel(models, (model) => model.model === field.param)?.field
+  const value = row?.[modelParam]
+  return value ? { model: field.model, modelParam, value } : null
+}
+
+// Errores 422: los detalles van en el array de la petición, así que la clave usa su posición (index), no su id
+export const detailIndex = (details, key) => Object.keys(details).indexOf(key)
+
+/** true si hay algún error dentro de ese detalle (el punto final evita que el 1 coincida con el 10) */
+export const hasDetailErrors = (errors, index) =>
+  Object.keys(errors ?? {}).some(
+    (path) => path === `technical_sheet_details.${index}` || path.startsWith(`technical_sheet_details.${index}.`),
+  )
+
+/**
+ * Errores del detalle completo, que la web muestra como "No se puede guardar": el de secuencia que el backend indexa por
+ * ID del subproceso u operación (`technical_sheet_details.<id>`, sheetSequenceErrors) y los de lo retirado de la ficha
+ * (`removed_details.<n>`, n = posición en la lista enviada) bajo el padre del retirado (`parentKey`).
+ */
+export const itemErrors = (errors, modelId, removedDetails = [], parentKey = null) => {
+  const own = errors?.[`technical_sheet_details.${modelId}`]
+  const list = Array.isArray(own) ? [...own] : own ? [own] : []
+  // `removedDetails` ya viene filtrado con pendingRemovals: el índice coincide con el de la petición
+  removedDetails.forEach((item, position) => {
+    if (parentKey && item.parent_key === parentKey) {
+      const value = errors?.[`removed_details.${position}`]
+      if (value) list.push(...(Array.isArray(value) ? value : [value]))
+    }
+  })
+  return list
+}
+
+export const rowErrors = (errors, index, rowId, field) =>
+  errors?.[`technical_sheet_details.${index}.settings.dinamic.values.${rowId}.${field}`]
+
+export const cellErrors = (errors, index, field) =>
+  errors?.[`technical_sheet_details.${index}.settings.static.values.${field}`]
+
+export const tableErrors = (errors, index, type) => errors?.[`technical_sheet_details.${index}.settings.${type}.values`]
+
+/** Mensajes únicos de todo lo que falló dentro de un detalle (celdas, tablas y el propio detalle), para su icono de error */
+export const detailMessages = (errors, modelId) => {
+  const prefix = `technical_sheet_details.${modelId}`
+  const found = Object.entries(errors ?? {})
+    .filter(([key]) => key === prefix || key.startsWith(`${prefix}.`))
+    .flatMap(([, messages]) => (Array.isArray(messages) ? messages : [messages]))
+  return [...new Set(found.map(String))]
+}
+
+/**
+ * Un check sin tocar es "No": los booleanos que faltan viajan como false (el servidor exige el campo). Solo en tablas que
+ * reciben información: el servidor valida los valores de una tabla en cuanto vienen, así que a una tabla apagada no se le
+ * agrega nada (como la web, que envía solo lo que hay).
+ */
+const withBooleans = (values, fields) => {
+  const out = { ...values }
+  fields.forEach((field) => {
+    if (field.type === 'boolean' && (out[field.field] === undefined || out[field.field] === null || out[field.field] === '')) out[field.field] = false
+  })
+  return out
+}
+
+/** Mensajes de un campo como lista */
+export const fieldMessages = (errors, field) => {
+  const value = errors?.[field]
+  return Array.isArray(value) ? value : value ? [value] : []
+}
+
+/** Foto nueva con el nombre que exige el backend: "<código>-D" o "-T", con la extensión del archivo */
+export const renamePhoto = (file, code, suffix) => {
+  const ext = (file.name?.split('.').pop() || (file.type === 'image/png' ? 'png' : 'jpg')).toLowerCase()
+  return { ...file, name: `${code}-${suffix}.${ext}` }
+}
+
+/**
+ * Payload de guardar (crear, editar o cambiar estado), como buildPayload de Edit.js: encabezado, fotos, detalles
+ * (procesos, subprocesos y operaciones con sus valores) e insumos (un id por tipo). Las operaciones no llevan
+ * `dinamic`, igual que en la web. La tipología va como id.
+ */
+export const buildPayload = ({ form, details, dinamicValues, staticValues, supplies, photoD, photoT, removedDetails }) => {
+  const payload = {}
+  HEADER_FIELDS.forEach((field) => {
+    payload[field] = form[field]
+  })
+  // El backend exige la fecha como AAAA-MM-DD (date_format:Y-m-d); se recorta por si llega con hora
+  payload.date = String(form.date ?? '').slice(0, 10) || null
+  payload.product_id = form.product_id
+  if (form.status !== undefined) payload.status = form.status
+  payload.photo_d = photoD
+  payload.photo_t = photoT
+  payload.technical_sheet_details = Object.entries(details).map(([key, detail]) => {
+    const staticFields = (detail.settings.static?.body ?? []).flat()
+    const settings = { static: { ...detail.settings.static, values: detail.settings.static?.insert_values ? withBooleans(staticValues[key] ?? {}, staticFields) : staticValues[key] ?? {} } }
+    if (detail.model_type !== OPERATION_MODEL) {
+      settings.dinamic = { ...detail.settings.dinamic, values: Object.values(dinamicValues[key] ?? {}).map((row) => (detail.settings.dinamic?.insert_values ? withBooleans(row, detail.settings.dinamic?.body ?? []) : row)) }
+    }
+    return {
+      model_id: detail.model_id,
+      model_type: detail.model_type,
+      status: detail.status,
+      typology: detail.typology?.[0]?.id,
+      settings,
+    }
+  })
+  payload.supplies = Object.values(supplies).map((item) => item?.id).filter(Boolean)
+  // Solo al editar (el guardado de crear no lo recibe): los retiros pendientes, sin los que se volvieron a agregar
+  if (removedDetails) {
+    payload.removed_details = pendingRemovals(removedDetails, details).map(({ model_type, model_id }) => ({ model_type, model_id }))
+  }
+  return payload
+}
+
+/** Retiros de la ficha por enviar: se descartan los que el usuario volvió a agregar (igual que Edit.js de la web) */
+export const pendingRemovals = (removedDetails, details) =>
+  (removedDetails ?? []).filter((item) => !details[keyOf(item.model_type, item.model_id)])
+
+/** true si la estructura guardada ya no coincide con el esquema actual (la web avisa "versión más reciente") */
+export const structureChanged = (current, schema) =>
+  JSON.stringify({ header: current?.header ?? null, body: current?.body ?? null }) !==
+  JSON.stringify({ header: schema?.header ?? null, body: schema?.body ?? null })
+
+/** Actualizar estructura: toma body y header del esquema y conserva valores e interruptor */
+export const applyStructure = (detail, type, schema) => ({
+  ...detail,
+  settings: {
+    ...detail.settings,
+    [type]: { ...detail.settings[type], body: schema?.[type]?.body ?? [], header: schema?.[type]?.header },
+  },
+})

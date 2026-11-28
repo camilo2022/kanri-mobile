@@ -39,6 +39,7 @@ const makeStyles = (t) => ({
   card: { backgroundColor: t.surface, borderRadius: radius.card, padding: 14, gap: 8, ...cardShadow },
   top: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   id: { flex: 1, fontFamily: font.inter, fontSize: 12, color: t.textMuted },
+  history: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: t.tertiaryBg },
   reference: { fontFamily: font.montserratBold, fontSize: 16, color: t.textEmphasis },
   line: { fontFamily: font.inter, fontSize: 13, color: t.gray600 },
   lineStrong: { fontFamily: font.interSemi, color: t.gray700 },
@@ -63,7 +64,7 @@ const Stat = ({ label, value, warn = false }) => {
   )
 }
 
-const MovementCard = ({ movement, onOpen }) => {
+const MovementCard = ({ movement, onOpen, onHistory }) => {
   const styles = useStyles(makeStyles)
   const { theme } = useTheme()
   const row = useMemo(() => movementRow(movement), [movement])
@@ -77,6 +78,17 @@ const MovementCard = ({ movement, onOpen }) => {
       <View style={styles.top}>
         <Text style={styles.id}>#{row.id}</Text>
         <StatusPill label={row.status} tone={movementTone(row.status)} />
+        {onHistory ? (
+          <Pressable
+            style={styles.history}
+            onPress={onHistory}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={`Ver historial del movimiento ${row.reference}`}
+          >
+            <Feather name="clock" size={18} color={theme.blueAccent} />
+          </Pressable>
+        ) : null}
         <Feather name="chevron-right" size={20} color={theme.gray400} />
       </View>
       <Text style={styles.reference} numberOfLines={1}>
@@ -115,7 +127,7 @@ const MovementList = () => {
     (params) => MovementsService.all({ ...params, search: (params.search ?? '').toUpperCase() }),
     [],
   )
-  const list = useCrudList(fetcher, 'movements', undefined, { column: 'created_at', dir: 'desc' })
+  const list = useCrudList(fetcher, 'movements', undefined, { column: 'created_at', dir: 'desc', with_stock: true })
   const { rows, pagination, params, loading, refreshing } = list
 
   const activeSort = useMemo(
@@ -145,6 +157,14 @@ const MovementList = () => {
     >
       <SearchInput placeholder="Buscar por referencia, marca, colección..." onSearch={list.setSearch} />
       <FilterChips options={SORTS} value={activeSort} onChange={changeSort} />
+      <FilterChips
+        options={[
+          { value: true, label: 'Solo con inventario', icon: 'package' },
+          { value: false, label: 'Todos los movimientos', icon: 'layers' },
+        ]}
+        value={params.with_stock}
+        onChange={(with_stock) => list.setFilter({ with_stock })}
+      />
 
       {!loading ? (
         <Text style={styles.count}>
@@ -167,7 +187,16 @@ const MovementList = () => {
         </View>
       ) : (
         rows.map((movement) => (
-          <MovementCard key={movement.id} movement={movement} onOpen={(id) => open(router, '/movements/view', { id })} />
+          <MovementCard
+            key={movement.id}
+            movement={movement}
+            onOpen={(id) => open(router, '/movements/view', { id })}
+            onHistory={
+              movement.has_audits && can('movements.audit')
+                ? () => open(router, '/audit_timeline', { path: '/movements', permission: 'movements.audit', id: movement.id, title: movementRow(movement).reference })
+                : null
+            }
+          />
         ))
       )}
 

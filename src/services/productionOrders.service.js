@@ -7,7 +7,7 @@ import api, { toApiError } from '../api/api'
  *   órdenes cuelgan de la ficha, así que la pantalla la busca primero, igual que la web.
  * - GET /technical_sheets/production_orders/all/{technical_sheet_id} (permiso technical_sheets.production_orders.all)
  * - GET /technical_sheets/production_orders/find/{id} (permiso technical_sheets.production_orders.find)
- * - Los PDF (GET …/download_pdf/{uuid}, con token) están en services/pdf.service.js.
+ * - Los PDF se abren con las direcciones firmadas de la lista (pdf_url y technical_sheet_pdf_url): ver services/pdf.service.js.
  *
  * Los errores salen como en toApiError, para mostrar el mensaje del backend.
  */
@@ -39,7 +39,7 @@ const ProductionOrdersService = {
   /** Una orden con sus curvas, telas, rollos y piezas. Devuelve { production_order, status_production_order }. */
   find: (id) => request(() => api.get(`/technical_sheets/production_orders/find/${id}`)),
 
-  // Los PDF de la orden y de su ficha técnica se piden con el token: ver services/pdf.service.js (PDF_PATHS)
+  // Los PDF de la orden y de su ficha técnica salen de la lista (pdf_url, technical_sheet_pdf_url): ver services/pdf.service.js
 }
 
 export default ProductionOrdersService

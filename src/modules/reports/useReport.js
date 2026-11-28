@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import ReportsService from '../../services/reports.service'
-import { buildContextFields, buildPayload, dataGet, formatLabel } from './reportUtils'
+import { buildContextFields, buildPayload, dataGet } from './reportUtils'
 
 /**
  * Estado completo de un reporte, igual que la pantalla Show.js de la web (sin la parte visual):
@@ -92,7 +92,7 @@ const useReport = (reportId) => {
           if (!active) return
           const items = body.data?.[groupKey] ?? body?.[groupKey] ?? []
           const fields = (Array.isArray(items) ? items : []).reduce((acc, item) => {
-            const label = formatLabel(item.name)
+            const label = String(item.settings?.code || item.name).toLocaleUpperCase('es-ES')
             acc[item.id] = {
               label,
               value: item.id,

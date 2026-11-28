@@ -1,10 +1,13 @@
 import { useState } from 'react'
 import { Modal, Pressable, ScrollView, Text, View } from 'react-native'
+import * as Clipboard from 'expo-clipboard'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Feather from '@expo/vector-icons/Feather'
 import { useAuth } from '../../../context/AuthContext'
 import { useToast } from '../../../context/ToastContext'
+import { useConfirm } from '../../../context/ConfirmContext'
 import api, { toApiError } from '../../../api/api'
+import AssistantService from '../../../services/assistant.service'
 import { useStyles, useTheme } from '../../../theme/ThemeContext'
 import { font } from '../../../theme/fonts'
 import { radius, NAV_SPACE } from '../../../theme/layout'
@@ -17,6 +20,7 @@ import PageCard from '../../../components/PageCard'
 import PressableScale from '../../../components/PressableScale'
 import Reveal from '../../../components/Reveal'
 import Spinner from '../../../components/Spinner'
+import StatusPill from '../../../components/StatusPill'
 import StatTile from '../../../components/StatTile'
 import TabHeader from '../../../components/TabHeader'
 import { fileUrl } from '../../../modules/trademarks/fileUrl'
@@ -64,6 +68,10 @@ const makeStyles = (t) => ({
   sheetList: { paddingHorizontal: 20, paddingBottom: 12 },
   sheetLoading: { paddingVertical: 32 },
   logout: { marginTop: 4 },
+  keyBox: { borderWidth: 1.5, borderColor: t.border, borderRadius: radius.input, backgroundColor: t.surfaceAlt, padding: 12 },
+  keyText: { fontFamily: font.inter, fontSize: 13, color: t.text },
+  keyActions: { flexDirection: 'row', gap: 8, marginTop: 12 },
+  keyAction: { flex: 1 },
 })
 
 const first = (value) => (Array.isArray(value) ? value[0] : value)
@@ -78,12 +86,16 @@ const date = (value) => (value ? String(value).slice(0, 10).split('-').reverse()
 const Profile = () => {
   const styles = useStyles(makeStyles)
   const toast = useToast()
+  const confirm = useConfirm()
   const { user, signOut } = useAuth()
   const { theme } = useTheme()
   const insets = useSafeAreaInsets()
   const [selected, setSelected] = useState(null)
   const [rolePermissions, setRolePermissions] = useState([])
   const [loading, setLoading] = useState(false)
+  const [assistantKey, setAssistantKey] = useState(null)
+  const [keyVisible, setKeyVisible] = useState(false)
+  const [keySaving, setKeySaving] = useState(false)
 
   const employee = user?.employee
   const person = employee?.person
@@ -109,6 +121,49 @@ const Profile = () => {
       setLoading(false)
     }
   }
+
+  const generateAssistantKey = async () => {
+    setKeySaving(true)
+    try {
+      const response = await AssistantService.storeKey()
+      setAssistantKey(response.data)
+      setKeyVisible(false)
+      toast.success(response.message)
+    } catch (error) {
+      toast.error(error?.error?.message ?? error?.message ?? 'No se pudo generar la llave de IA')
+    } finally {
+      setKeySaving(false)
+    }
+  }
+
+  const revokeAssistantKey = async () => {
+    const ok = await confirm({
+      icon: 'warning',
+      title: 'Revocar llave de IA',
+      message: 'Estás a punto de revocar tu',
+      emphasis: 'llave de IA',
+      question: 'El asistente dejará de poder consultar con ella. ¿Deseas continuar?',
+      confirmText: 'Sí, revocar',
+      cancelText: 'No, cancelar',
+      danger: true,
+    })
+    if (!ok) return
+    setKeySaving(true)
+    try {
+      const response = await AssistantService.deleteKey()
+      setAssistantKey(null)
+      toast.success(response.message)
+    } catch (error) {
+      toast.error(error?.error?.message ?? error?.message ?? 'No se pudo revocar la llave de IA')
+    } finally {
+      setKeySaving(false)
+    }
+  }
+
+  const copyAssistantKey = () =>
+    Clipboard.setStringAsync(assistantKey.key)
+      .then(() => toast.success('Llave de IA copiada'))
+      .catch(() => toast.error('No se pudo copiar la llave de IA'))
 
   const chipIcon = (name) => <Feather name={name} size={13} color={theme.onBrand} />
 
@@ -145,30 +200,35 @@ const Profile = () => {
         <Reveal index={2}>
           <PageCard title="Datos personales">
             <InfoLine first icon="credit-card" label="Documento" value={person?.document} />
+            <InfoLine icon="phone" label="Teléfono" value={person?.phone ? [person?.phone_country?.phone_code ? `+${person.phone_country.phone_code}` : null, person.phone].filter(Boolean).join(' ') : null} />
+            <InfoLine icon="at-sign" label="Usuario" value={user?.username ? `@${user.username}` : null} />
             <InfoLine icon="mail" label="Correo" value={person?.email} />
-            <InfoLine icon="phone" label="Teléfono" value={person?.phone} />
             <InfoLine icon="map-pin" label="Dirección" value={person?.address} />
-            <InfoLine icon="calendar" label="Fecha de nacimiento" value={date(person?.birth_date)} />
             <InfoLine icon="users" label="Género" value={genderLabel(person?.gender)} />
+            <InfoLine icon="calendar" label="Nacimiento" value={date(person?.birth_date)} />
             <InfoLine icon="droplet" label="Tipo de sangre" value={person?.blood_type?.name} tone={person?.blood_type?.name ? 'danger' : undefined} />
           </PageCard>
         </Reveal>
 
         <Reveal index={3}>
-          <PageCard title="Información laboral">
-            <InfoLine first icon="briefcase" label="Cargo" value={position?.name} />
-            <InfoLine icon="layers" label="Área" value={area?.name} />
-            <InfoLine icon="map" label="Centro de operación" value={employee?.operation_center} />
-            <InfoLine icon="log-in" label="Fecha de ingreso" value={date(employee?.start_date)} />
-            <InfoLine icon="log-out" label="Fecha de retiro" value={date(employee?.end_date)} />
-            <InfoLine icon="shield" label="ARL" value={employee?.risk_manager?.name} />
-            <InfoLine icon="heart" label="EPS" value={employee?.health_entity?.name} />
-            <InfoLine icon="database" label="Fondo de pensión" value={employee?.pension_fund?.name} />
-            <InfoLine icon="home" label="Caja de compensación" value={employee?.compensation_fund?.name} />
+          <PageCard title="Salud">
+            <InfoLine first icon="shield" label="Riesgos (ARL)" value={employee?.risk_manager?.name} />
+            <InfoLine icon="heart" label="Salud (EPS)" value={employee?.health_entity?.name} />
+            <InfoLine icon="database" label="Pensión" value={employee?.pension_fund?.name} />
+            <InfoLine icon="home" label="Compensación" value={employee?.compensation_fund?.name} />
           </PageCard>
         </Reveal>
 
         <Reveal index={4}>
+          <PageCard title="Datos de contratación">
+            <InfoLine first icon="briefcase" label="Cargo" value={position?.name} />
+            <InfoLine icon="layers" label="Área" value={area?.name} />
+            <InfoLine icon="log-in" label="Fecha de inicio" value={date(employee?.start_date)} />
+            <InfoLine icon="log-out" label="Fecha de fin" value={date(employee?.end_date)} />
+          </PageCard>
+        </Reveal>
+
+        <Reveal index={5}>
           <PageCard title="Roles y permisos">
             {roles.length === 0 ? (
               <Text style={styles.muted}>No tienes roles asignados.</Text>
@@ -191,7 +251,41 @@ const Profile = () => {
           </PageCard>
         </Reveal>
 
-        <Reveal index={5}>
+        {own.has('assistant.connect') ? (
+          <Reveal index={6}>
+            <PageCard title="Llave de IA" aside={<StatusPill label={assistantKey ? 'Activa' : 'Sin generar'} tone={assistantKey ? 'success' : 'gray'} />}>
+              {assistantKey ? (
+                <>
+                  <View style={styles.keyBox}>
+                    <Text style={styles.keyText} selectable={keyVisible} numberOfLines={keyVisible ? undefined : 1}>
+                      {keyVisible ? assistantKey.key : '•'.repeat(24)}
+                    </Text>
+                  </View>
+                  <Text style={[styles.muted, { marginTop: 10 }]}>
+                    Vence el {date(assistantKey.expires_at)} {String(assistantKey.expires_at ?? '').slice(11, 16)} o a los {assistantKey.inactivity_minutes ?? 30} min sin uso.
+                  </Text>
+                  <View style={styles.keyActions}>
+                    <Button variant="light" size="sm" icon={keyVisible ? 'eye-off' : 'eye'} title={keyVisible ? 'Ocultar' : 'Mostrar'} onPress={() => setKeyVisible(!keyVisible)} style={styles.keyAction} />
+                    <Button variant="light" size="sm" icon="copy" title="Copiar" onPress={copyAssistantKey} style={styles.keyAction} />
+                  </View>
+                  <View style={styles.keyActions}>
+                    <Button variant="light" size="sm" icon="refresh-cw" title="Generar otra" loading={keySaving} onPress={generateAssistantKey} style={styles.keyAction} />
+                    <Button variant="outline-danger" size="sm" icon="trash-2" title="Revocar" disabled={keySaving} onPress={revokeAssistantKey} style={styles.keyAction} />
+                  </View>
+                </>
+              ) : (
+                <>
+                  <Text style={[styles.muted, { marginBottom: 12 }]}>
+                    Genera una llave de IA y pégala en el chat del asistente de IA. Vence a los 30 minutos sin uso o a las 4 horas como máximo, y deja de servir al cerrar sesión.
+                  </Text>
+                  <Button variant="add" icon="key" title="Generar llave de IA" loading={keySaving} onPress={generateAssistantKey} />
+                </>
+              )}
+            </PageCard>
+          </Reveal>
+        ) : null}
+
+        <Reveal index={7}>
           <Button
             variant="outline-danger"
             icon="log-out"

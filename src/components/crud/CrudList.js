@@ -158,11 +158,11 @@ const CrudList = ({ config, basePath, parentId, onChildren, subtitle }) => {
     const inactive = !!row.deleted_at
     const actions = [
       {
-        // AuditTimelineButton de la web: GET <base>/audit/{id}; solo si el registro tiene cambios y con audits.all
+        // AuditTimelineButton de la web: GET <base>/audit/{id}; solo si el registro tiene cambios y con el permiso audit
         icon: 'clock',
         label: 'Ver historial de cambios',
-        disabled: !row.has_audits || !can('audits.all'),
-        onPress: () => open(router, '/audit_timeline', { path: config.base, id: row.id, title: row.name }),
+        disabled: !row.has_audits || !can(`${config.perm}audit`),
+        onPress: () => open(router, '/audit_timeline', { path: config.base, permission: `${config.perm}audit`, id: row.id, title: row.name }),
       },
       {
         icon: 'edit-2',

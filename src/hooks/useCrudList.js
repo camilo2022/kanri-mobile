@@ -82,6 +82,7 @@ const useCrudList = (fetcher, listKey, extraParams, initial) => {
     setPerPage: (per_page) => update({ per_page, page: 1 }),
     setSort: (column, dir) => update({ column, dir, page: 1 }),
     setTrashed: (with_trashed) => update({ with_trashed, page: 1 }),
+    setFilter: (patch) => update({ ...patch, page: 1 }),
     // Estable y siempre con los filtros actuales: sirve desde un useFocusEffect que se creó antes de buscar u ordenar
     reload,
     refresh: () => {

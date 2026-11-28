@@ -152,7 +152,6 @@ const EmployeeShow = ({ id }) => {
         <SectionTitle icon="briefcase" title="Datos de contratación" />
         <InfoLine first icon={inactive ? 'user-x' : 'user-check'} label="Estado del empleado" value={inactive ? 'Inactivo' : 'Activo'} tone={inactive ? 'danger' : 'success'} />
         <InfoLine icon="git-branch" label="Puesto de trabajo" value={employee.workstation?.name || 'No aplica'} />
-        <InfoLine icon="home" label="Centro de operación" value={employee.operation_center || 'No aplica'} />
         <InfoLine icon="shield" label="Administradora de Riesgos" value={employee.risk_manager?.name || 'No aplica'} />
         <InfoLine icon="heart" label="Entidad de Salud" value={employee.health_entity?.name || 'No aplica'} />
         <InfoLine icon="database" label="Fondo de Pensión" value={employee.pension_fund?.name || 'No aplica'} />

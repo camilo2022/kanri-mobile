@@ -188,7 +188,7 @@ const ProductionOrderForm = ({ productId, orderId = null }) => {
         const [orderBody, productBody, typesBody, supplierTypesBody, ordersBody, piecesBody] = await Promise.all([
           editing ? ProductionOrdersService.find(orderId) : null,
           ProductsService.find(sheet.product_id),
-          supplyTypesService.all(),
+          supplyTypesService.all({ without_supplies: true }),
           SupplierTypesService.all({ in_production_order: 'true' }),
           // Como la web, el lote cuenta también las órdenes en papelera; las piezas del lote A salen de esta página
           editing

@@ -170,7 +170,7 @@ const RuleList = () => {
   const actionsFor = (row) => {
     const inactive = !!row.deleted_at
     return [
-      { icon: 'clock', label: 'Ver historial de cambios', disabled: !row.has_audits || !can('audits.all'), onPress: () => open(router, '/audit_timeline', { path: '/rules', id: row.id, title: row.name }) },
+      { icon: 'clock', label: 'Ver historial de cambios', disabled: !row.has_audits || !can('rules.audit'), onPress: () => open(router, '/audit_timeline', { path: '/rules', permission: 'rules.audit', id: row.id, title: row.name }) },
       {
         icon: 'edit-2',
         label: 'Editar',

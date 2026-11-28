@@ -69,6 +69,7 @@ const Modules = () => {
         .map((module, index) => ({
           ...module,
           index, // posición original: el tinte coincide con el del acceso rápido del Inicio
+          single: (module.submodules ?? []).length === 1, // un solo submódulo: enlace directo, como el menú de la web
           submodules: (module.submodules ?? []).filter(
             (item) => !text || norm(item.name).includes(text) || norm(module.name).includes(text),
           ),
@@ -100,6 +101,23 @@ const Modules = () => {
         ) : null}
         {groups.map((module, position) => {
           const open = isOpen(module.id)
+          if (module.single) {
+            const submodule = module.submodules[0]
+            const available = !!resolveRoute(submodule.url)
+            return (
+              <Reveal key={module.id} index={position}>
+                <View style={styles.group}>
+                  <PressableScale scaleTo={0.985} style={styles.head} onPress={() => go(submodule)} accessibilityRole="button">
+                    <IconBadge icon={submodule.icon ?? module.icon} family="nav" index={module.index} size={46} style={{ opacity: available ? 1 : 0.55 }} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={[styles.name, !available && { opacity: 0.5 }]}>{submodule.name}</Text>
+                    </View>
+                    {available ? <Feather name="chevron-right" size={18} color={theme.gray400} /> : <StatusPill label="Pronto" tone="warning" />}
+                  </PressableScale>
+                </View>
+              </Reveal>
+            )
+          }
           return (
             <Reveal key={module.id} index={position}>
               <View style={styles.group}>

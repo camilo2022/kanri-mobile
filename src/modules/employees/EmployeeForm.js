@@ -12,7 +12,7 @@ import useOptions from '../../hooks/useOptions'
 import EmployeesService from '../../services/employees.service'
 import Avatar from '../../components/Avatar'
 import Button from '../../components/Button'
-import { DateField, FieldLabel, InputField, SelectField } from '../../components/forms'
+import { DateField, FieldLabel, SelectField } from '../../components/forms'
 import { useStyles, useTheme } from '../../theme/ThemeContext'
 import { font } from '../../theme/fonts'
 import { cardShadow, radius, NAV_SPACE } from '../../theme/layout'
@@ -76,7 +76,6 @@ const EMPTY = {
   end_date: '',
   area_id: null,
   position_id: null,
-  operation_center: '',
   risk_manager_id: null,
   health_entity_id: null,
   pension_fund_id: null,
@@ -123,7 +122,6 @@ const EmployeeFormContent = ({ id }) => {
           end_date: employee.end_date ? String(employee.end_date).slice(0, 10) : '',
           area_id: employee.position?.area?.[0]?.id ?? null,
           position_id: employee.position_id ?? employee.position?.id ?? null,
-          operation_center: employee.operation_center ?? '',
           risk_manager_id: employee.risk_manager_id ?? null,
           health_entity_id: employee.health_entity_id ?? null,
           pension_fund_id: employee.pension_fund_id ?? null,
@@ -200,11 +198,10 @@ const EmployeeFormContent = ({ id }) => {
     }
     setSaving(true)
     try {
-      // area_id es solo de la interfaz; el centro de operación y la fecha de fin son opcionales (null si están vacíos)
+      // area_id es solo de la interfaz; la fecha de fin es opcional (null si están vacíos)
       const { area_id: _area, ...rest } = values
       const payload = {
         ...rest,
-        operation_center: rest.operation_center.trim() || null,
         end_date: rest.end_date || null,
         workstation_id: rest.workstation_id ? Number(rest.workstation_id) : null,
       }
@@ -294,15 +291,6 @@ const EmployeeFormContent = ({ id }) => {
                 onChange={(next) => set('workstation_id', next)}
                 errors={errors.workstation_id}
                 placeholder="Seleccione el puesto (opcional)"
-              />
-              <InputField
-                icon="home"
-                label="Centro de Operación"
-                value={values.operation_center}
-                onChangeText={(text) => set('operation_center', text)}
-                errors={errors.operation_center}
-                autoCapitalize="characters"
-                placeholder="Opcional"
               />
             </View>
 

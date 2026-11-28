@@ -67,7 +67,7 @@ const loadSupplierOptions = async () => {
 
 /** Telas: insumos del tipo de la sección "fabric" (como fetchFabrics de la web), con sus colores en `data`. */
 const loadFabricOptions = async () => {
-  const types = await supplyTypesService.all({ in_production_order: 'true' })
+  const types = await supplyTypesService.all({ in_production_order: 'true', without_supplies: true })
   const type = (types.data?.supply_types ?? []).find((item) => item.settings?.paragraph === 'fabric')
   if (!type) return []
   const response = await suppliesService.all(undefined, type.id)

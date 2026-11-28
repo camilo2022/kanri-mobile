@@ -149,7 +149,7 @@ const SupplyList = ({ supplyTypeId, typeName }) => {
   const actionsFor = (row) => {
     const inactive = !!row.deleted_at
     return [
-      { icon: 'clock', label: 'Ver historial de cambios', disabled: !row.has_audits || !can('audits.all'), onPress: () => open(router, '/audit_timeline', { path: '/typification/supply_types/supplies', id: row.id, title: row.name }) },
+      { icon: 'clock', label: 'Ver historial de cambios', disabled: !row.has_audits || !can('typification.supply_types.supplies.audit'), onPress: () => open(router, '/audit_timeline', { path: '/typification/supply_types/supplies', permission: 'typification.supply_types.supplies.audit', id: row.id, title: row.name }) },
       { icon: 'edit-2', label: 'Editar', disabled: inactive || !can(`${PERM}find`) || !can(`${PERM}update`), onPress: () => open(router, `${base}/edit`, { id: supplyTypeId, childId: row.id }) },
       inactive
         ? { icon: 'rotate-ccw', label: 'Activar insumo', success: true, disabled: !can(`${PERM}restore`), onPress: () => toggleActive(row) }

@@ -216,6 +216,13 @@ const ProductivityHome = () => {
   const actionsFor = (row) => {
     const inactive = !!row.deleted_at
     return [
+      // Historial de cambios del turno (el botón del reloj de la web, con el permiso productivity.audit)
+      {
+        icon: 'clock',
+        label: 'Ver historial de cambios',
+        disabled: !row.has_audits || !can('productivity.audit'),
+        onPress: () => open(router, '/audit_timeline', { path: '/productivity', permission: 'productivity.audit', id: row.id, title: `Turno #${row.id}` }),
+      },
       // Tablero del turno: solo si el turno ya tiene registros, programados o iniciados (como el botón de la web)
       ...((row.productivity_details ?? []).length > 0
         ? [

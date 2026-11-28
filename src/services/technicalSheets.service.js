@@ -43,9 +43,9 @@ const TechnicalSheetsService = {
    * Catálogo que pide un selectdinamic de la estructura (la url viene de `model_types` del producto, con {param}
    * ya reemplazado por quien llama). Devuelve el cuerpo tal cual: { data: { <clave>: [...] } }.
    */
-  catalog: (url) => call(() => api.get(url)),
+  catalog: (url, params) => call(() => api.get(url, { params })),
 
-  // La ficha de procesos en PDF se pide con el token (download_process_pdf): ver services/pdf.service.js
+  // La ficha de procesos en PDF sale de la lista de productos (process_pdf_url): ver services/pdf.service.js
 }
 
 /**

@@ -120,7 +120,7 @@ const TrademarkList = () => {
   const actionsFor = (row) => {
     const inactive = !!row.deleted_at
     return [
-      { icon: 'clock', label: 'Ver historial de cambios', disabled: !row.has_audits || !can('audits.all'), onPress: () => open(router, '/audit_timeline', { path: '/trademarks', id: row.id, title: row.name }) },
+      { icon: 'clock', label: 'Ver historial de cambios', disabled: !row.has_audits || !can('trademarks.audit'), onPress: () => open(router, '/audit_timeline', { path: '/trademarks', permission: 'trademarks.audit', id: row.id, title: row.name }) },
       {
         icon: 'edit-2',
         label: 'Editar',

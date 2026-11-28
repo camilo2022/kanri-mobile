@@ -17,7 +17,6 @@ import SearchInput from '../../components/SearchInput'
 import StatusPill from '../../components/StatusPill'
 import useCrudList from '../../hooks/useCrudList'
 import ProductionOrdersService from '../../services/productionOrders.service'
-import { PDF_PATHS } from '../../services/pdf.service'
 import useOpenPdf from '../../hooks/useOpenPdf'
 import { DESTINATIONS, curveDetail, referenceOf, statusTone, totalOf } from './productionOrderModel'
 import ErrorState from '../../components/ErrorState'
@@ -111,15 +110,15 @@ const OrderCard = ({ order, onOpen, onPdf, onSheetPdf, onEdit, onHistory, onProd
         <Stat label="CANTIDAD" value={totalOf(order)} />
         <Stat label="DESTINOS" value={`${destinations}/${DESTINATIONS.length}`} />
       </View>
-      {/* Como la web: editar, los dos PDF y la productividad solo con la orden activa (los PDF, además, con uuid) */}
-      {!order.deleted_at && (onEdit || onProductivity || (order.uuid && (onPdf || onSheetPdf))) ? (
+      {/* Como la web: editar, los dos PDF y la productividad solo con la orden activa */}
+      {!order.deleted_at && (onEdit || onProductivity || onPdf || onSheetPdf) ? (
         <View style={styles.actions}>
           {onEdit ? <Button variant="light" size="sm" icon="edit-2" title="Editar" onPress={onEdit} style={styles.action} /> : null}
-          {order.uuid && onPdf ? (
-            <Button variant="light" size="sm" icon="scissors" title="PDF orden" onPress={() => onPdf(order.uuid)} style={styles.action} />
+          {onPdf ? (
+            <Button variant="light" size="sm" icon="scissors" title="PDF orden" onPress={onPdf} style={styles.action} />
           ) : null}
-          {order.uuid && onSheetPdf ? (
-            <Button variant="light" size="sm" icon="file-text" title="PDF ficha" onPress={() => onSheetPdf(order.uuid)} style={styles.action} />
+          {onSheetPdf ? (
+            <Button variant="light" size="sm" icon="file-text" title="PDF ficha" onPress={onSheetPdf} style={styles.action} />
           ) : null}
           {onProductivity ? (
             <Button variant="light" size="sm" icon="activity" title="Productividad" onPress={onProductivity} style={styles.action} />
@@ -202,15 +201,15 @@ const OrderListBody = ({ sheet, productId }) => {
             order={order}
             onOpen={(id) => open(router, '/products/orders/view', { id: productId, orderId: id })}
             onHistory={
-              can('audits.all')
-                ? () => open(router, '/audit_timeline', { path: '/technical_sheets/production_orders', id: order.id, title: order.consecutive ?? referenceOf(order) })
+              can('technical_sheets.production_orders.audit')
+                ? () => open(router, '/audit_timeline', { path: '/technical_sheets/production_orders', permission: 'technical_sheets.production_orders.audit', id: order.id, title: order.consecutive ?? referenceOf(order) })
                 : null
             }
             // Editar y PDF: la web los habilita con products.find y products.update
             onEdit={canEditOrders ? () => open(router, '/products/orders/edit', { id: productId, orderId: order.id }) : null}
-            // Los PDF se piden con el token (rutas download_* del backend), como openPdf de la web
-            onPdf={canEditOrders ? (uuid) => openPdf(PDF_PATHS.productionOrder(uuid), `OP-${referenceOf(order)}-${order.cut ?? ''}`) : null}
-            onSheetPdf={canEditOrders ? (uuid) => openPdf(PDF_PATHS.technicalSheet(uuid), `TS-${referenceOf(order)}-${order.cut ?? ''}`) : null}
+            // Los PDF se abren con las direcciones firmadas que envía el backend, como openPdf de la web
+            onPdf={canEditOrders && order.pdf_url ? () => openPdf(order.pdf_url) : null}
+            onSheetPdf={canEditOrders && order.technical_sheet_pdf_url ? () => openPdf(order.technical_sheet_pdf_url) : null}
             // "Ver productividad" de la orden (web: permiso products.find): la productividad de la ficha filtrada al lote
             onProductivity={
               can('products.find')

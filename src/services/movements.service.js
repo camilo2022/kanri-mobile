@@ -17,7 +17,7 @@ const request = async (call) => {
 }
 
 const MovementsService = {
-  /** Lista paginada (permiso movements.all): search, per_page, page, column, dir, with_trashed. */
+  /** Lista paginada (permiso movements.all): search, per_page, page, column, dir, with_trashed, with_stock (solo con inventario). */
   all: (params) => request(() => api.get('/movements/all', { params })),
 
   /**

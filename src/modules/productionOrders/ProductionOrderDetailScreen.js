@@ -15,8 +15,6 @@ import InfoLine from '../../components/InfoLine'
 import PageCard from '../../components/PageCard'
 import StatusPill from '../../components/StatusPill'
 import ProductionOrdersService from '../../services/productionOrders.service'
-import { PDF_PATHS } from '../../services/pdf.service'
-import useOpenPdf from '../../hooks/useOpenPdf'
 import {
   DESTINATION_LABELS,
   DESTINATIONS,
@@ -41,8 +39,6 @@ import {
 const makeStyles = (t) => ({
   scroll: { paddingHorizontal: 12, paddingBottom: 40 + NAV_SPACE, gap: 4 },
   editButton: { marginBottom: 16 },
-  pdfRow: { flexDirection: 'row', gap: 8, marginBottom: 16 },
-  pdfButton: { flex: 1 },
   center: { alignItems: 'center', paddingVertical: 48, gap: 12, paddingHorizontal: 24 },
   centerText: { fontFamily: font.montserratBold, fontSize: 11, letterSpacing: 1.5, color: t.gray500 },
   emptyText: { fontFamily: font.inter, fontSize: 13, color: t.textMuted },
@@ -134,7 +130,6 @@ const ProductionOrderDetailScreen = () => {
   const toast = useToast()
   const { can } = useAuth()
   const allowed = can('technical_sheets.production_orders.find')
-  const openPdf = useOpenPdf()
   const [order, setOrder] = useState(null)
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
@@ -233,28 +228,6 @@ const ProductionOrderDetailScreen = () => {
           onPress={() => open(router, '/products/orders/edit', { id: productId, orderId })}
           style={styles.editButton}
         />
-      ) : null}
-
-      {/* Los mismos PDF de la lista de la web (permisos products.find y products.update) */}
-      {order.uuid && !order.deleted_at && can('products.find') && can('products.update') ? (
-        <View style={styles.pdfRow}>
-          <View style={styles.pdfButton}>
-            <Button
-              variant="light"
-              icon="scissors"
-              title="PDF orden"
-              onPress={() => openPdf(PDF_PATHS.productionOrder(order.uuid), `OP-${referenceOf(order)}-${order.cut ?? ''}`)}
-            />
-          </View>
-          <View style={styles.pdfButton}>
-            <Button
-              variant="light"
-              icon="file-text"
-              title="PDF ficha"
-              onPress={() => openPdf(PDF_PATHS.technicalSheet(order.uuid), `TS-${referenceOf(order)}-${order.cut ?? ''}`)}
-            />
-          </View>
-        </View>
       ) : null}
 
       <PageCard title="Datos de la orden">

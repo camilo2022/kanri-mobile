@@ -68,7 +68,7 @@ const PersonList = () => {
     const inactive = !!person.deleted_at;
     const name = personFullName(person);
     return [
-      { icon: "clock", label: "Ver historial de cambios", disabled: !person.has_audits || !can("audits.all"), onPress: () => open(router, "/audit_timeline", { path: "/people", id: person.id, title: name }) },
+      { icon: "clock", label: "Ver historial de cambios", disabled: !person.has_audits || !can("people.audit"), onPress: () => open(router, "/audit_timeline", { path: "/people", permission: "people.audit", id: person.id, title: name }) },
       {
         icon: "edit-2",
         label: "Editar",

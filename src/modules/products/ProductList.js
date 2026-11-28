@@ -7,7 +7,6 @@ import { useAuth } from '../../context/AuthContext'
 import { usePageAction } from '../../context/ChromeContext'
 import useCrudList from '../../hooks/useCrudList'
 import ProductsService from '../../services/products.service'
-import { PDF_PATHS } from '../../services/pdf.service'
 import useOpenPdf from '../../hooks/useOpenPdf'
 import { useStyles, useTheme } from '../../theme/ThemeContext'
 import { font } from '../../theme/fonts'
@@ -208,8 +207,8 @@ const ProductList = () => {
           icon: 'download',
           label: 'Descargar ficha de procesos',
           disabled: !can('products.find'),
-          // Con el token (download_process_pdf), como openPdf de la web
-          onPress: () => openPdf(PDF_PATHS.processSheet(sheet.uuid), `FP-${row.code ?? 'SIN-CODIGO'}`),
+          // Dirección firmada que envía el backend en la fila, como openPdf de la web
+          onPress: () => openPdf(row.process_pdf_url),
         })
       }
       // Productividad de la referencia (la web: botón "Ver productividad"; producto activo con ficha y products.find)
@@ -229,13 +228,23 @@ const ProductList = () => {
         onPress: () => open(router, '/products/technical-sheet/create', { id: row.id }),
       })
     }
-    // Historial de cambios del producto (la web lo muestra con el botón del reloj; pide audits.all)
+    // Historial de cambios del producto (la web lo muestra con el botón del reloj; pide products.audit)
+    // Un producto original con ficha ofrece dos historiales: el del producto y el de la ficha técnica
+    const withSheetHistory = row.original && sheet
     actions.push({
       icon: 'clock',
-      label: 'Ver historial de cambios',
-      disabled: !can('audits.all'),
-      onPress: () => open(router, '/audit_timeline', { path: '/products', id: row.id, title: row.code }),
+      label: withSheetHistory ? 'Historial del producto' : 'Ver historial de cambios',
+      disabled: !row.has_audits || !can('products.audit'),
+      onPress: () => open(router, '/audit_timeline', { path: '/products', permission: 'products.audit', id: row.id, title: row.code }),
     })
+    if (withSheetHistory) {
+      actions.push({
+        icon: 'clock',
+        label: 'Historial de la ficha técnica',
+        disabled: !row.technical_sheet_has_audits || !can('products.audit'),
+        onPress: () => open(router, '/audit_timeline', { path: '/technical_sheets', permission: 'products.audit', id: sheet.id, title: row.code }),
+      })
+    }
     return actions
   }
 

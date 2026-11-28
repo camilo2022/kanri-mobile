@@ -73,7 +73,7 @@ const SupplyTypeList = () => {
   const [sortMenu, setSortMenu] = useState(false)
   const [selected, setSelected] = useState(null)
 
-  const fetcher = useCallback((params) => supplyTypesService.all(params), [])
+  const fetcher = useCallback((params) => supplyTypesService.all({ ...params, without_supplies: true }), [])
   const list = useCrudList(fetcher, 'supply_types')
   const { params, rows, pagination, loading, refreshing } = list
   const excel = useExcelTransfer(list.reload)
@@ -126,7 +126,7 @@ const SupplyTypeList = () => {
     const settings = row.settings ?? {}
     const canManage = !inactive && can(`${PERM}find`) && can(`${PERM}update`)
     return [
-      { icon: 'clock', label: 'Ver historial de cambios', disabled: !row.has_audits || !can('audits.all'), onPress: () => open(router, '/audit_timeline', { path: '/typification/supply_types', id: row.id, title: row.name }) },
+      { icon: 'clock', label: 'Ver historial de cambios', disabled: !row.has_audits || !can('typification.supply_types.audit'), onPress: () => open(router, '/audit_timeline', { path: '/typification/supply_types', permission: 'typification.supply_types.audit', id: row.id, title: row.name }) },
       { icon: 'edit-2', label: 'Editar', disabled: !canManage, onPress: () => open(router, '/supply_types/edit', { id: row.id }) },
       {
         icon: 'package',

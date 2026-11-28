@@ -14,7 +14,7 @@ import { fileUrl } from "../trademarks/fileUrl";
 /**
  * Listado de empleados (Employees.js + employees/List.js de la web): foto, documento, nombre, área y cargo.
  * La tarjeta abre la hoja con Editar, Visualizar y Desactivar o Activar.
- * El backend permite ordenar por id, start_date, end_date, operation_center... (EmployeeAllRequest).
+ * El backend permite ordenar por id, start_date, end_date... (EmployeeAllRequest).
  */
 const SORTS = [
   { column: "id", label: "ID" },
@@ -67,7 +67,7 @@ const EmployeeList = () => {
     const inactive = !!employee.deleted_at;
     const name = personFullName(employee.person);
     return [
-      { icon: "clock", label: "Ver historial de cambios", disabled: !employee.has_audits || !can("audits.all"), onPress: () => open(router, "/audit_timeline", { path: "/employees", id: employee.id, title: name }) },
+      { icon: "clock", label: "Ver historial de cambios", disabled: !employee.has_audits || !can("employees.audit"), onPress: () => open(router, "/audit_timeline", { path: "/employees", permission: "employees.audit", id: employee.id, title: name }) },
       {
         icon: "edit-2",
         label: "Editar",

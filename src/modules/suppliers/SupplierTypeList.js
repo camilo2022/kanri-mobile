@@ -118,7 +118,7 @@ const SupplierTypeList = () => {
   const actionsFor = (row) => {
     const inactive = !!row.deleted_at
     return [
-      { icon: 'clock', label: 'Ver historial de cambios', disabled: !row.has_audits || !can('audits.all'), onPress: () => open(router, '/audit_timeline', { path: '/typification/supplier_types', id: row.id, title: row.name }) },
+      { icon: 'clock', label: 'Ver historial de cambios', disabled: !row.has_audits || !can('typification.supplier_types.audit'), onPress: () => open(router, '/audit_timeline', { path: '/typification/supplier_types', permission: 'typification.supplier_types.audit', id: row.id, title: row.name }) },
       {
         icon: 'edit-2',
         label: 'Editar',

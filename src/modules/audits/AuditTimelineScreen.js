@@ -13,15 +13,16 @@ import EmptyState from '../../components/EmptyState'
 import IconBadge from '../../components/IconBadge'
 import NotAvailable from '../../components/NotAvailable'
 import Spinner from '../../components/Spinner'
+import StatusPill from '../../components/StatusPill'
 
 /**
  * Historial de cambios de un registro (views/pages/logs/Timeline.js y components/AuditTimelineButton.js de la web):
  * GET <path>/audit/{id}?page&per_page → { audits, meta.pagination } (AuditTimelineRequest ya no acepta `part` ni la
  * respuesta trae `parts`). Los eventos se agrupan por día, cada uno con su ícono, "quién hizo qué" (parte y registro),
  * la hora (un rango si son clics de +1/−1 seguidos), los cambios y el IP, dispositivo y ruta.
- * Necesita el permiso audits.all, igual que el botón de la web.
+ * Necesita el permiso de auditoría de la pantalla que lo abre (`permission`, p. ej. products.audit), igual que el botón de la web.
  *
- * Lo abre cualquier listado con `open(router, '/audit_timeline', { path: '/users', id: 5, title: 'correo' })`.
+ * Lo abre cualquier listado con `open(router, '/audit_timeline', { path: '/users', permission: 'users.audit', id: 5, title: 'correo' })`.
  * Rutas con historial en el backend: /users, /products, /technical_sheets/production_orders y la de órdenes de producción.
  */
 const EVENTS = {
@@ -33,6 +34,16 @@ const EVENTS = {
   detach: { label: 'Quitó', icon: 'link-2', tone: 'gray' },
   sync: { label: 'Sincronizó', icon: 'refresh-cw', tone: 'gray' },
   units: { label: 'Registró unidades', icon: 'hash', tone: 'purple' },
+}
+
+// Desde dónde se hizo el cambio (la etiqueta de origen de la línea de tiempo de la web)
+const ORIGINS = {
+  web: { label: 'Web', tone: 'info' },
+  mobile: { label: 'Móvil', tone: 'success' },
+  ai: { label: 'IA', tone: 'purple' },
+  mcp: { label: 'IA', tone: 'purple' },
+  api: { label: 'API', tone: 'gray' },
+  system: { label: 'Sistema', tone: 'gray' },
 }
 
 const PER_PAGE = 20
@@ -83,6 +94,7 @@ const routeOf = (url) => (url ? url.replace(/^https?:\/\/[^/]+/, '') : null)
 const Item = ({ audit, styles }) => {
   const event = EVENTS[audit.event] ?? EVENTS.updated
   const hasChanges = changedFields(audit).length > 0
+  const origin = ORIGINS[audit.origin]
   return (
     <View style={styles.card}>
       <View style={styles.head}>
@@ -98,6 +110,7 @@ const Item = ({ audit, styles }) => {
             {timeLabel(audit.created_at)}
           </Text>
         </View>
+        {origin ? <StatusPill label={origin.label} tone={origin.tone} dot={false} /> : null}
       </View>
       {audit.clicks ? (
         <Text style={styles.clicks}>
@@ -123,7 +136,7 @@ const Item = ({ audit, styles }) => {
   )
 }
 
-const AuditTimelineScreen = ({ path, id, title }) => {
+const AuditTimelineScreen = ({ path, permission, id, title }) => {
   const styles = useStyles(makeStyles)
   const { theme } = useTheme()
   const { can } = useAuth()
@@ -183,7 +196,7 @@ const AuditTimelineScreen = ({ path, id, title }) => {
 
   const hasMore = pagination && pagination.current_page < pagination.total_pages
 
-  if (!can('audits.all')) return <NotAvailable />
+  if (!can(permission)) return <NotAvailable />
 
   return (
     <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}>

@@ -53,11 +53,11 @@ const UserList = () => {
     const inactive = !!user.deleted_at
     return [
       {
-        // AuditTimelineButton de la web: GET /users/audit/{id}, con el permiso audits.all
+        // AuditTimelineButton de la web: GET /users/audit/{id}, con el permiso users.audit
         icon: 'clock',
         label: 'Ver historial de cambios',
-        disabled: !can('audits.all'),
-        onPress: () => open(router, '/audit_timeline', { path: '/users', id: user.id, title: user.email }),
+        disabled: !can('users.audit'),
+        onPress: () => open(router, '/audit_timeline', { path: '/users', permission: 'users.audit', id: user.id, title: user.email }),
       },
       {
         icon: 'edit-2',

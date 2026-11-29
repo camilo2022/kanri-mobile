@@ -191,7 +191,7 @@ const DetailBlock = ({ kind, item, modelType, detailKey, ctx, nested, hasNested 
       danger: true,
     })
     if (!ok) {
-      toast.error('Acción cancelada')
+      toast.info('Acción cancelada')
       return
     }
     updateDetail((current) => applyStructure(current, type, schema))
@@ -219,7 +219,7 @@ const DetailBlock = ({ kind, item, modelType, detailKey, ctx, nested, hasNested 
       danger: true,
     })
     if (!ok) {
-      toast.error('Acción cancelada')
+      toast.info('Acción cancelada')
       return
     }
     setRows((rows) => {

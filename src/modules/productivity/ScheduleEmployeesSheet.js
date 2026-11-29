@@ -4,7 +4,7 @@ import Feather from '@expo/vector-icons/Feather'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useStyles, useTheme } from '../../theme/ThemeContext'
 import { font } from '../../theme/fonts'
-import { radius } from '../../theme/layout'
+import { radius, navInsetOf } from '../../theme/layout'
 import Avatar from '../../components/Avatar'
 import Button from '../../components/Button'
 import PressableScale from '../../components/PressableScale'
@@ -146,7 +146,7 @@ const ScheduleEmployeesSheet = ({ staffing, context, onToggle, onBorrow, onClose
   return (
     <Modal visible={!!staffing} transparent animationType="slide" onRequestClose={close}>
       <Pressable style={styles.backdrop} onPress={close}>
-        <Pressable style={[styles.sheet, { paddingBottom: insets.bottom + 12 }]} onPress={() => {}}>
+        <Pressable style={[styles.sheet, { paddingBottom: navInsetOf(insets) + 12 }]} onPress={() => {}}>
           <View style={styles.handle} />
           <View style={styles.head}>
             <Text style={styles.title}>Gestionar empleados</Text>

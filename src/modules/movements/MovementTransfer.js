@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Feather from '@expo/vector-icons/Feather'
 import { useToast } from '../../context/ToastContext'
@@ -8,6 +8,7 @@ import { font } from '../../theme/fonts'
 import Button from '../../components/Button'
 import { SelectField } from '../../components/forms'
 import ProductionOrderDetailsService from '../../services/productionOrderDetails.service'
+import { NETWORK_MESSAGE } from '../../api/api'
 import MovementsService from '../../services/movements.service'
 import TransferDistributionSheet from './TransferDistributionSheet'
 import {
@@ -17,6 +18,9 @@ import {
   pruneDistribution,
   reconcileDistribution,
 } from './transferModel'
+import FormScreen, { FormScroll } from '../../components/FormScreen'
+import useKeyboard from '../../hooks/useKeyboard'
+import { navInsetOf } from '../../theme/layout'
 
 /**
  * Traslado de unidades por talla (la sección "Traslado de Unidades" de Show.js y UnitTransferSection.js de la web).
@@ -107,6 +111,7 @@ const MovementTransfer = ({ movement, sizes, saldo, transferable = null, canSave
   const { theme } = useTheme()
   const toast = useToast()
   const insets = useSafeAreaInsets()
+  const keyboard = useKeyboard()
 
   const current = movement.model ?? {}
   const before = current.before_processes ?? []
@@ -126,18 +131,28 @@ const MovementTransfer = ({ movement, sizes, saldo, transferable = null, canSave
   useEffect(() => {
     if (!canSave) return undefined
     let active = true
-    ProductionOrderDetailsService.all({
-      has_destination: true,
-      production_order_detail_id: movement.production_order_detail_id,
-    })
-      .then((response) => {
-        if (active) setOptions(referenceOptions(response.data?.production_order_details ?? []))
-      })
-      .catch((error) => {
-        if (active) toast.error(error?.error?.message ?? 'No se pudieron cargar las referencias')
-      })
+    let timer = null
+    // Petición secundaria (opciones de reasignar): si falla la red se reintenta en silencio; un fallo de red o de tiempo
+    // NO muestra el aviso "No hay conexión" (M-28: salía con la red activa al bajar en Visualizar Movimiento)
+    const params = { has_destination: true, production_order_detail_id: movement.production_order_detail_id }
+    const isNetwork = (error) => !!error?.error?.timeout || !!error?.error?.canceled || error?.error?.message === NETWORK_MESSAGE
+    const load = (attempt) =>
+      ProductionOrderDetailsService.all(params)
+        .then((response) => {
+          if (active) setOptions(referenceOptions(response.data?.production_order_details ?? []))
+        })
+        .catch((error) => {
+          if (!active) return
+          if (isNetwork(error)) {
+            if (attempt < 2) timer = setTimeout(() => load(attempt + 1), 1500 * (attempt + 1))
+            return
+          }
+          toast.error(error?.error?.message ?? 'No se pudieron cargar las referencias')
+        })
+    load(0)
     return () => {
       active = false
+      clearTimeout(timer)
     }
   }, [canSave, movement.production_order_detail_id, toast])
 
@@ -409,11 +424,11 @@ const MovementTransfer = ({ movement, sizes, saldo, transferable = null, canSave
 
       {/* Confirmación del traslado */}
       <Modal visible={chosen !== null} transparent animationType="slide" onRequestClose={() => setChosen(null)} statusBarTranslucent>
-        <KeyboardAvoidingView style={styles.backdrop} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <FormScreen sheet contentStyle={styles.backdrop}>
           <Pressable style={StyleSheet.absoluteFill} onPress={() => !saving && setChosen(null)} />
-          <View style={[styles.sheet, { paddingBottom: insets.bottom + 12 }]}>
+          <View style={[styles.sheet, { paddingBottom: keyboard.open ? 12 : navInsetOf(insets) + 12 }]}>
             <View style={styles.grabber} />
-            <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+            <FormScroll keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
               <Text style={styles.title}>Trasladar Unidades</Text>
               <Text style={styles.body}>
                 {reassigning && reference ? (
@@ -454,9 +469,9 @@ const MovementTransfer = ({ movement, sizes, saldo, transferable = null, canSave
                 <Button title="Cancelar" variant="light" style={styles.button} disabled={saving} onPress={() => setChosen(null)} />
                 <Button title="Sí, trasladar" variant="save" style={styles.button} loading={saving} onPress={submit} />
               </View>
-            </ScrollView>
+            </FormScroll>
           </View>
-        </KeyboardAvoidingView>
+        </FormScreen>
       </Modal>
 
       {targetSize ? (

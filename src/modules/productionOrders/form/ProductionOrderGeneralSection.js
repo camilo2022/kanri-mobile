@@ -73,7 +73,7 @@ const SheetPhoto = ({ label, uri, onZoom }) => {
       <Text style={styles.photoLabel}>{label}</Text>
       {uri ? (
         <Pressable onPress={() => onZoom(uri)} accessibilityRole="imagebutton" accessibilityLabel={`Ampliar ${label}`}>
-          <Image source={{ uri }} style={styles.photo} resizeMode="contain" />
+          <Image source={{ uri }} style={styles.photo} resizeMode="contain" resizeMethod="resize" />
           <View style={styles.photoZoom}>
             <Feather name="zoom-in" size={14} color={theme.onBrand} />
           </View>
@@ -281,7 +281,7 @@ const ProductionOrderGeneralSection = ({
       {/* Ampliar la foto (la lupa de la web) */}
       <Modal visible={!!zoomed} transparent animationType="fade" onRequestClose={() => setZoomed(null)}>
         <Pressable style={styles.zoomBackdrop} onPress={() => setZoomed(null)}>
-          {zoomed ? <Image source={{ uri: zoomed }} style={styles.zoomImage} resizeMode="contain" /> : null}
+          {zoomed ? <Image source={{ uri: zoomed }} style={styles.zoomImage} resizeMode="contain" resizeMethod="resize" /> : null}
           <Pressable style={styles.zoomClose} onPress={() => setZoomed(null)} hitSlop={10} accessibilityLabel="Cerrar foto">
             <Feather name="x" size={22} color={theme.onBrand} />
           </Pressable>

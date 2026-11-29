@@ -10,7 +10,7 @@ import QrCodeView, { parseQr, qrToBmp } from '../../components/QrCodeView'
 import Button from '../../components/Button'
 import { useStyles, useTheme } from '../../theme/ThemeContext'
 import { font } from '../../theme/fonts'
-import { radius } from '../../theme/layout'
+import { radius, navInsetOf } from '../../theme/layout'
 
 /**
  * Hoja con el QR del puesto de trabajo (proceso, subproceso u operación), como ModalQrWorkstation de la web.
@@ -72,7 +72,7 @@ const QrModal = ({ visible, loading, data, onClose }) => {
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
       <Pressable style={styles.backdrop} onPress={onClose}>
-        <Pressable style={[styles.sheet, { paddingBottom: insets.bottom + 8 }]}>
+        <Pressable style={[styles.sheet, { paddingBottom: navInsetOf(insets) + 8 }]}>
           <View style={styles.grabber} />
           <ScrollView showsVerticalScrollIndicator={false} bounces={false}>
             <Text style={styles.title}>Código QR del puesto</Text>

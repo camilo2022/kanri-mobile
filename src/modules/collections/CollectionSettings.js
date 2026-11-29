@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
-import { KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { Text, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import api, { toApiError } from '../../api/api'
 import { useConfirm } from '../../context/ConfirmContext'
@@ -13,6 +12,8 @@ import Button from '../../components/Button'
 import ErrorState from '../../components/ErrorState'
 import { InputField } from '../../components/forms'
 import Spinner from '../../components/Spinner'
+import FormScreen, { FormFooter, FormScroll } from '../../components/FormScreen'
+import { useDirty } from '../../hooks/useDiscardGuard'
 
 /**
  * Configurar colecciones (collections/Settings.js de la web, permiso collections.settings): el formato que deben cumplir
@@ -49,12 +50,13 @@ const CollectionSettings = ({ base = '/collections', title = 'Configurar Colecci
   const router = useRouter()
   const toast = useToast()
   const confirm = useConfirm()
-  const insets = useSafeAreaInsets()
   const styles = useStyles(makeStyles)
   const [state, setState] = useState({ loading: true, error: null, item: null })
   const [form, setForm] = useState(() => toForm(null))
   const [errors, setErrors] = useState({})
   const [saving, setSaving] = useState(false)
+  // Salir con cambios sin guardar pide confirmación
+  const dirty = useDirty(form, !state.loading)
 
   usePageAction(title)
 
@@ -124,8 +126,8 @@ const CollectionSettings = ({ base = '/collections', title = 'Configurar Colecci
     )
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+    <FormScreen dirty={dirty && !saving}>
+      <FormScroll contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         {state.loading ? (
           <View style={styles.center}>
             <Spinner screen>
@@ -159,14 +161,14 @@ const CollectionSettings = ({ base = '/collections', title = 'Configurar Colecci
             ))}
           </>
         )}
-      </ScrollView>
+      </FormScroll>
 
       {state.loading ? null : (
-        <View style={[styles.footer, { paddingBottom: insets.bottom + NAV_SPACE + 12 }]}>
+        <FormFooter style={styles.footer}>
           <Button variant="save" icon="save" title="Guardar" loading={saving} disabled={saving} onPress={save} />
-        </View>
+        </FormFooter>
       )}
-    </KeyboardAvoidingView>
+    </FormScreen>
   )
 }
 

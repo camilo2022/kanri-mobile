@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native'
+import { Pressable, Text, View } from 'react-native'
 import Spinner from '../../components/Spinner'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useRouter } from 'expo-router'
 import { useConfirm } from '../../context/ConfirmContext'
 import { useToast } from '../../context/ToastContext'
@@ -32,6 +31,8 @@ import {
   toOptions,
 } from './ruleModel'
 import { NAV_SPACE } from '../../theme/layout'
+import FormScreen, { FormFooter, FormScroll } from '../../components/FormScreen'
+import { useDirty } from '../../hooks/useDiscardGuard'
 
 /**
  * Crear o editar una regla (Rules > Create.js y Edit.js de la web). La regla se arma con tres bloques: dónde aplica
@@ -83,7 +84,6 @@ const RuleForm = ({ id }) => {
   const confirm = useConfirm()
   const styles = useStyles(makeStyles)
   const { theme } = useTheme()
-  const insets = useSafeAreaInsets()
   const editing = id !== undefined && id !== null
 
   const catalog = useRuleCatalog()
@@ -100,6 +100,8 @@ const RuleForm = ({ id }) => {
   const [catalogs, setCatalogs] = useState({})
   const [errors, setErrors] = useState({})
   const [saving, setSaving] = useState(false)
+  // Salir con datos sin guardar pide confirmación (flecha, Atrás de Android y menú inferior)
+  const dirty = useDirty({ values, capacities, scope, product }, initialized && !loadingRule)
 
   usePageAction(editing ? 'Editar Regla' : 'Crear Regla')
 
@@ -269,7 +271,7 @@ const RuleForm = ({ id }) => {
       cancelText: 'Cancelar',
     })
     if (!ok) {
-      toast.error('Acción cancelada')
+      toast.info('Acción cancelada')
       return
     }
 
@@ -322,8 +324,8 @@ const RuleForm = ({ id }) => {
   }
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+    <FormScreen dirty={dirty && !saving}>
+      <FormScroll contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <PageCard title="¿Dónde aplica?">
           {scopeFields.length === 0 ? <Text style={styles.hint}>No hay campos de alcance configurados.</Text> : null}
           {scopeFields.map((field, index) => {
@@ -498,12 +500,12 @@ const RuleForm = ({ id }) => {
             </Pressable>
           ) : null}
         </PageCard>
-      </ScrollView>
+      </FormScroll>
 
-      <View style={[styles.footer, { paddingBottom: insets.bottom + NAV_SPACE + 12 }]}>
+      <FormFooter style={styles.footer}>
         <Button variant="save" icon="save" title="Guardar" loading={saving} onPress={save} />
-      </View>
-    </KeyboardAvoidingView>
+      </FormFooter>
+    </FormScreen>
   )
 }
 

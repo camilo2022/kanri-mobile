@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native'
+import { Pressable, Text, View } from 'react-native'
 import ErrorState from '../../components/ErrorState'
 import Spinner from '../../components/Spinner'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useRouter } from 'expo-router'
 import Feather from '@expo/vector-icons/Feather'
 import { useAuth } from '../../context/AuthContext'
@@ -33,6 +32,7 @@ import {
   statusTone,
 } from './sheetModel'
 import { NAV_SPACE } from '../../theme/layout'
+import FormScreen, { FormFooter, FormScroll } from '../../components/FormScreen'
 
 /**
  * Editor de la ficha técnica para tres pantallas: crear (`create`), editar (`edit`) y editar un proceso (`process`).
@@ -100,7 +100,6 @@ const SheetEditor = ({ productId, mode, processId = null }) => {
   const router = useRouter()
   const toast = useToast()
   const confirm = useConfirm()
-  const insets = useSafeAreaInsets()
   const { can } = useAuth()
   const data = useTechnicalSheetData(productId)
   // Borrador que cambia el usuario; hasta que se toca algo, es el estado inicial calculado con los datos cargados
@@ -189,7 +188,7 @@ const SheetEditor = ({ productId, mode, processId = null }) => {
       cancelText: 'Cancelar',
     })
     if (!ok) {
-      toast.error('Acción cancelada')
+      toast.info('Acción cancelada')
       return
     }
     setSaving(true)
@@ -265,8 +264,8 @@ const SheetEditor = ({ productId, mode, processId = null }) => {
   )
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+    <FormScreen>
+      <FormScroll contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         <PageCard title="Producto">
           <View style={styles.row}>
             <Text style={styles.rowLabel}>Referencia</Text>
@@ -432,12 +431,12 @@ const SheetEditor = ({ productId, mode, processId = null }) => {
         {errors && Object.keys(errors).length > 0 ? (
           <Text style={styles.message}>Hay campos con errores. Revisa las tablas y el encabezado marcados.</Text>
         ) : null}
-      </ScrollView>
+      </FormScroll>
 
       {editable ? (
-        <View style={[styles.footer, { paddingBottom: insets.bottom + NAV_SPACE + 12 }]}>
+        <FormFooter style={styles.footer}>
           <Button title="Guardar" variant="save" icon="save" loading={saving} disabled={saving} onPress={save} />
-        </View>
+        </FormFooter>
       ) : null}
 
       {supplyPicker ? (
@@ -454,7 +453,7 @@ const SheetEditor = ({ productId, mode, processId = null }) => {
           }}
         />
       ) : null}
-    </KeyboardAvoidingView>
+    </FormScreen>
   )
 }
 

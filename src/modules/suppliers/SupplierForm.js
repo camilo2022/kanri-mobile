@@ -1,7 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
-import { KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Text, View } from 'react-native'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Linking, Pressable, Text, View } from 'react-native'
 import Spinner from '../../components/Spinner'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useRouter } from 'expo-router'
 import Feather from '@expo/vector-icons/Feather'
 import * as DocumentPicker from 'expo-document-picker'
@@ -21,6 +20,9 @@ import { fileUrl } from '../trademarks/fileUrl'
 import { birthDateLimits } from '../../utils/birthDate'
 import { NAV_SPACE } from '../../theme/layout'
 import { COUNTRIES, EMPTY_LOCATION, LocationFields, PhoneFields, locationChange, locationFromPerson, locationPayload } from '../people/LocationFields'
+import FormScreen, { FormFooter, FormScroll, useErrorReveal } from '../../components/FormScreen'
+import { useDirty } from '../../hooks/useDiscardGuard'
+import { requiredErrors } from '../../utils/required'
 
 /**
  * Crear o editar un proveedor de un tipo (SupplierTypes > suppliers > Create.js y Edit.js de la web).
@@ -137,6 +139,9 @@ const CertificateField = ({ required, current, picked, errors, onPick, onClear }
   const styles = useStyles(makeStyles)
   const { theme } = useTheme()
   const list = [].concat(errors ?? [])
+  // Si falta el certificado, el formulario se desplaza hasta aquí (antes el error quedaba al final, sin verse)
+  const boxRef = useRef(null)
+  useErrorReveal(boxRef, errors)
 
   const openCurrent = () => {
     const url = fileUrl(current?.path)
@@ -144,7 +149,7 @@ const CertificateField = ({ required, current, picked, errors, onPick, onClear }
   }
 
   return (
-    <View style={{ marginBottom: 16 }}>
+    <View ref={boxRef} collapsable={false} style={{ marginBottom: 16 }}>
       <FieldLabel icon="file-text" label="Certificado Bancario (PDF)" required={required} />
       {picked ? (
         <View style={[styles.file, list.length > 0 && styles.dropzoneInvalid]}>
@@ -207,7 +212,6 @@ const SupplierForm = ({ typeId, id }) => {
   const confirm = useConfirm()
   const styles = useStyles(makeStyles)
   const { theme } = useTheme()
-  const insets = useSafeAreaInsets()
   const editing = id !== undefined && id !== null
   const [type, setType] = useState(null)
   const [values, setValues] = useState({ name: '', description: '', code: '' })
@@ -244,6 +248,8 @@ const SupplierForm = ({ typeId, id }) => {
   const catalogsReady = !gendersList.loading && !bloodTypesList.loading && !personTypes.loading && !countriesList.loading && !documentTypes.loading && !banksList.loading && !accountTypesList.loading
   const [ready, setReady] = useState(false)
   if (!loading && type && catalogsReady && !ready) setReady(true)
+  // Salir con datos sin guardar pide confirmación (flecha, Atrás de Android y menú inferior)
+  const dirty = useDirty({ values, person, bank, certificate: certificate?.uri ?? null }, ready)
 
   usePageAction(editing ? 'Editar Proveedor' : 'Crear Proveedor')
 
@@ -354,19 +360,34 @@ const SupplierForm = ({ typeId, id }) => {
   }
 
   const save = async () => {
-    // Validación local de la edad (la web la hace con min/max del input de fecha)
-    if (hasPerson) {
-      const ageError = birthDateError(person.birth_date)
-      if (ageError) {
-        setErrors((current) => ({ ...current, 'person.birth_date': [ageError] }))
-        toast.error('Revisa la fecha de nacimiento')
-        return
-      }
+    if (saving) return
+    // Validación local ANTES de confirmar: todos los obligatorios a la vez (no solo el certificado), cada uno bajo su
+    // campo; el formulario se desplaza solo al primer error (FormScreen)
+    const local = {
+      ...requiredErrors(values, ['name', 'description', 'code']),
     }
-    // El certificado es obligatorio al crear y, al editar, si el proveedor aún no tiene uno
-    if (hasBank && !certificate && !currentCertificate) {
-      setErrors((current) => ({ ...current, 'account_bank.bank_certificate': ['El certificado bancario es obligatorio.'] }))
-      toast.error('Falta el certificado bancario')
+    if (local.code) {
+      local['settings.code'] = local.code
+      delete local.code
+    }
+    if (hasPerson) {
+      Object.entries(requiredErrors(person, ['person_type_id', 'document_type_id', 'document', 'names', 'last_names', 'birth_date', 'gender_id', 'blood_type_id', 'address'])).forEach(([key, message]) => {
+        local[`person.${key}`] = message
+      })
+      // Edad (la web la hace con min/max del input de fecha)
+      const ageError = person.birth_date ? birthDateError(person.birth_date) : null
+      if (ageError) local['person.birth_date'] = [ageError]
+    }
+    if (hasBank) {
+      Object.entries(requiredErrors(bank, ['bank_id', 'account_type_id', 'account_number'])).forEach(([key, message]) => {
+        local[`account_bank.${key}`] = message
+      })
+      // El certificado es obligatorio al crear y, al editar, si el proveedor aún no tiene uno
+      if (!certificate && !currentCertificate) local['account_bank.bank_certificate'] = ['El certificado bancario es obligatorio.']
+    }
+    if (Object.keys(local).length) {
+      setErrors((current) => ({ ...current, ...local }))
+      toast.error(local['account_bank.bank_certificate'] && Object.keys(local).length === 1 ? 'Falta el certificado bancario' : 'Completa los campos obligatorios.')
       return
     }
 
@@ -379,7 +400,7 @@ const SupplierForm = ({ typeId, id }) => {
       cancelText: 'Cancelar',
     })
     if (!ok) {
-      toast.error('Acción cancelada')
+      toast.info('Acción cancelada')
       return
     }
     setSaving(true)
@@ -409,19 +430,19 @@ const SupplierForm = ({ typeId, id }) => {
       toast.success(response.message ?? 'Guardado')
       router.back()
     } catch (error) {
+      setSaving(false)
       if (error.errors) {
         setErrors(error.errors)
         toast.error(error.message ?? 'Error de validación.')
       } else {
         toast.error(error?.error?.message ?? 'No se pudo guardar')
       }
-      setSaving(false)
     }
   }
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+    <FormScreen dirty={dirty && !saving}>
+      <FormScroll contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         {loading || !type || !ready ? (
           <View style={styles.loading}>
             <Spinner screen>
@@ -498,6 +519,7 @@ const SupplierForm = ({ typeId, id }) => {
                   options={personTypes.options}
                   value={person.person_type_id}
                   onChange={(next) => setPersonField('person_type_id', next)}
+                  errors={errors['person.person_type_id']}
                   placeholder="Seleccione un tipo de persona"
                 />
                 <SelectField
@@ -634,13 +656,13 @@ const SupplierForm = ({ typeId, id }) => {
             ) : null}
           </>
         )}
-      </ScrollView>
+      </FormScroll>
       {loading || !type || !ready ? null : (
-        <View style={[styles.footer, { paddingBottom: insets.bottom + NAV_SPACE + 12 }]}>
+        <FormFooter style={styles.footer}>
           <Button variant="save" icon="save" title="Guardar" loading={saving} onPress={save} />
-        </View>
+        </FormFooter>
       )}
-    </KeyboardAvoidingView>
+    </FormScreen>
   )
 }
 

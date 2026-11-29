@@ -150,7 +150,7 @@ const ImagePickerField = ({ label, required, errors, uri, onChange, shape = 'rec
       style={[styles.box, circle ? styles.circle : [styles.rect, { height }], !uri && styles.dashed, !!uri && styles.withImage, uri && circle && styles.imageWhite, list.length > 0 && styles.invalid]}
     >
       {uri ? (
-        <Image source={{ uri }} style={styles.image} resizeMode="contain" onLoadEnd={() => setLoadingUri((current) => (current === uri ? null : current))} />
+        <Image source={{ uri }} style={styles.image} resizeMode="contain" resizeMethod="resize" onLoadEnd={() => setLoadingUri((current) => (current === uri ? null : current))} />
       ) : (
         <View style={styles.empty}>
           {circle ? (

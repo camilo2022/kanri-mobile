@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 import Spinner from '../../../components/Spinner'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useRouter } from 'expo-router'
 import * as DocumentPicker from 'expo-document-picker'
 import Feather from '@expo/vector-icons/Feather'
@@ -52,6 +51,7 @@ import {
   rowsFromQuantities,
 } from './productionOrderFormModel'
 import { NAV_SPACE } from '../../../theme/layout'
+import FormScreen, { FormFooter, FormScroll } from '../../../components/FormScreen'
 
 /**
  * Crear o editar una orden de producción de un producto (la web: productionOrder/Create.js y Edit.js). La orden cuelga
@@ -125,7 +125,6 @@ const ProductionOrderForm = ({ productId, orderId = null }) => {
   const confirm = useConfirm()
   const styles = useStyles(makeStyles)
   const { theme } = useTheme()
-  const insets = useSafeAreaInsets()
   const { can } = useAuth()
   const editing = orderId !== null && orderId !== undefined && orderId !== ''
   const allowed = can(editing ? 'technical_sheets.production_orders.update' : 'technical_sheets.production_orders.store')
@@ -503,7 +502,7 @@ const ProductionOrderForm = ({ productId, orderId = null }) => {
           },
     )
     if (!ok) {
-      toast.error('Acción cancelada')
+      toast.info('Acción cancelada')
       return
     }
     setSaving(true)
@@ -588,8 +587,8 @@ const ProductionOrderForm = ({ productId, orderId = null }) => {
     .flatMap(([, messages]) => messages)
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+    <FormScreen>
+      <FormScroll contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         {allErrorMessages(errors).length > 0 ? (
           <View style={styles.banner}>
             <Text style={styles.bannerTitle}>Revisa los datos marcados en rojo</Text>
@@ -696,11 +695,11 @@ const ProductionOrderForm = ({ productId, orderId = null }) => {
             onLarge={setLarge}
           />
         </PageCard>
-      </ScrollView>
+      </FormScroll>
 
-      <View style={[styles.footer, { paddingBottom: insets.bottom + NAV_SPACE + 12 }]}>
+      <FormFooter style={styles.footer}>
         <Button variant="save" title="Guardar" icon="save" loading={saving} disabled={saving} onPress={save} />
-      </View>
+      </FormFooter>
 
       {reassigning ? (
         <ProductionOrderReassignSheet
@@ -726,7 +725,7 @@ const ProductionOrderForm = ({ productId, orderId = null }) => {
         onClose={() => setAddingProduct(false)}
         onCreated={productCreated}
       />
-    </KeyboardAvoidingView>
+    </FormScreen>
   )
 }
 

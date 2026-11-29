@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Feather from '@expo/vector-icons/Feather'
 import { useStyles, useTheme } from '../../theme/ThemeContext'
 import { font } from '../../theme/fonts'
+import { navInsetOf } from '../../theme/layout'
 
 /**
  * Hoja desde abajo para elegir un elemento de una lista con buscador (los modales "Asociar marca / categoría /
@@ -78,7 +79,7 @@ const PickerSheet = ({ visible, onClose, title, subtitle, icon = 'tag', options 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={close} statusBarTranslucent>
       <Pressable style={styles.backdrop} onPress={close}>
-        <Pressable style={[styles.sheet, { paddingBottom: insets.bottom + 8 }]}>
+        <Pressable style={[styles.sheet, { paddingBottom: navInsetOf(insets) + 8 }]}>
           <View style={styles.grabber} />
           <Text style={styles.title}>{title}</Text>
           {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}

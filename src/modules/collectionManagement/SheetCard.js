@@ -443,7 +443,7 @@ const SheetCard = ({ sheet, original, error, catalogs, canEdit, onChange, pendin
       {viewing ? (
         <Modal visible transparent animationType="fade" onRequestClose={() => setViewing(null)} statusBarTranslucent>
           <Pressable style={styles.viewer} onPress={() => setViewing(null)}>
-            <Image source={{ uri: viewing.uri }} style={styles.viewerImage} resizeMode="contain" />
+            <Image source={{ uri: viewing.uri }} style={styles.viewerImage} resizeMode="contain" resizeMethod="resize" />
             <Text style={styles.viewerTitle}>{viewing.title}</Text>
             <View style={styles.viewerClose}>
               <Feather name="x" size={22} color="#fff" />

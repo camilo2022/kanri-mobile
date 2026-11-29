@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import ReportsService from '../../services/reports.service'
+import ReportsService, { isCanceled } from '../../services/reports.service'
 import { buildContextFields, buildPayload, dataGet } from './reportUtils'
 
 /**
@@ -11,6 +11,9 @@ import { buildContextFields, buildPayload, dataGet } from './reportUtils'
  *
  * @param {string} reportId
  */
+// Registros por página en pantalla (el backend usa 50 si no se envía, igual que la web)
+const DEFAULT_PER_PAGE = 50
+
 const toChoices = (items) => (Array.isArray(items) ? items.map((item) => ({ label: String(item).toUpperCase(), value: item })) : [])
 
 const useReport = (reportId) => {
@@ -33,6 +36,20 @@ const useReport = (reportId) => {
   const [dataLevels, setDataLevels] = useState(undefined)
   const [generating, setGenerating] = useState(false)
   const [exporting, setExporting] = useState(false)
+  // { total, per_page, current_page, total_pages } de la última página generada
+  const [pagination, setPagination] = useState(null)
+  const [perPage, setPerPage] = useState(DEFAULT_PER_PAGE)
+  const lastPayload = useRef(null)
+  const requestRef = useRef(null)
+
+  // Al salir de la pantalla se cancela la petición en curso (no deja estados ni avisos colgando)
+  useEffect(
+    () => () => {
+      requestRef.current?.abort()
+      requestRef.current = null
+    },
+    [],
+  )
 
   // Configuración del reporte. Al cambiar de reporte se limpia todo, como en la web
   // La pantalla se monta de nuevo por reporte (ver ReportView), así el estado inicial ya está limpio
@@ -254,6 +271,12 @@ const useReport = (reportId) => {
     setData([])
     setDataFields(undefined)
     setDataLevels(undefined)
+    setPagination(null)
+    lastPayload.current = null
+    // Una consulta en curso del origen anterior ya no sirve
+    requestRef.current?.abort()
+    requestRef.current = null
+    setGenerating(false)
     setContextSelections((prev) => {
       const updated = prev.slice(0, level)
       updated[level] = item
@@ -289,18 +312,47 @@ const useReport = (reportId) => {
       contextSelection: contextSelections[contextLevel] ?? null,
     })
 
-  // Ejecutar: los errores (422, 403) se lanzan para que la pantalla los muestre
-  const generate = async () => {
+  /**
+   * Pide una página del reporte. Solo vale la última petición: un Filtrar nuevo cancela la anterior (AbortController)
+   * y una respuesta vieja se descarta. `generating` siempre se apaga al terminar la petición vigente, con o sin error.
+   * Devuelve true si llegaron datos; false si la petición se canceló (no hay nada que avisar).
+   */
+  const request = async (body) => {
+    requestRef.current?.abort()
+    const controller = new AbortController()
+    requestRef.current = controller
     setGenerating(true)
     try {
-      const body = await ReportsService.generate(reportId, payload())
-      setData(body.data.data)
-      setDataFields(body.data.fields)
+      const response = await ReportsService.generate(reportId, body, { signal: controller.signal })
+      if (requestRef.current !== controller) return false
+      const result = response?.data ?? {}
+      setData(Array.isArray(result.data) ? result.data : Object.values(result.data ?? {}))
+      setDataFields(result.fields ?? [])
       // Nivel de cada fila (1 = total plegable, 2 = detalle de ese total); los reportes planos no lo traen
-      setDataLevels(body.data.levels)
+      setDataLevels(result.levels)
+      setPagination(result.pagination ?? null)
+      lastPayload.current = body
+      return true
+    } catch (error) {
+      if (isCanceled(error) || requestRef.current !== controller) return false
+      throw error
     } finally {
-      setGenerating(false)
+      if (requestRef.current === controller) {
+        requestRef.current = null
+        setGenerating(false)
+      }
     }
+  }
+
+  // Ejecutar (página 1, como la web): los errores (422, 403, 500, tiempo agotado) se lanzan para que la pantalla los muestre
+  const generate = () => request({ ...payload(), page: 1, per_page: perPage })
+
+  // Cambiar de página o de tamaño repite la última consulta (las columnas y filtros con que se generó)
+  const changePage = (page) => (lastPayload.current ? request({ ...lastPayload.current, page }) : Promise.resolve(false))
+
+  const changePerPage = (value) => {
+    setPerPage(value)
+    return lastPayload.current ? request({ ...lastPayload.current, page: 1, per_page: value }) : Promise.resolve(false)
   }
 
   const exportExcel = async () => {
@@ -339,9 +391,13 @@ const useReport = (reportId) => {
     data,
     dataFields,
     dataLevels,
+    pagination,
+    perPage,
     generating,
     exporting,
     generate,
+    changePage,
+    changePerPage,
     exportExcel,
   }
 }

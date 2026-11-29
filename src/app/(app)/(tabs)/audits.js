@@ -33,8 +33,8 @@ import Appear from '../../../components/Appear'
 const EVENTS = [
   { value: 'created', label: 'Creado', color: 'success', icon: 'plus-circle' },
   { value: 'updated', label: 'Actualizado', color: 'info', icon: 'edit-3' },
-  { value: 'deleted', label: 'Eliminado', color: 'danger', icon: 'trash-2' },
-  { value: 'restored', label: 'Restaurado', color: 'warning', icon: 'rotate-ccw' },
+  { value: 'deleted', label: 'Desactivado', color: 'danger', icon: 'trash-2' },
+  { value: 'restored', label: 'Activado', color: 'warning', icon: 'rotate-ccw' },
   { value: 'attach', label: 'Asociado', color: 'gray', icon: 'link' },
   { value: 'detach', label: 'Desasociado', color: 'gray', icon: 'link-2' },
   { value: 'sync', label: 'Sincronizado', color: 'gray', icon: 'refresh-cw' },

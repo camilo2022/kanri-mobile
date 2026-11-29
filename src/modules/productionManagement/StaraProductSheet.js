@@ -1,17 +1,19 @@
 import { useEffect, useState } from 'react'
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native'
+import { Modal, Pressable, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Feather from '@expo/vector-icons/Feather'
 import { useConfirm } from '../../context/ConfirmContext'
 import { useToast } from '../../context/ToastContext'
 import { useStyles, useTheme } from '../../theme/ThemeContext'
 import { font } from '../../theme/fonts'
-import { radius } from '../../theme/layout'
+import { radius, navInsetOf } from '../../theme/layout'
 import Button from '../../components/Button'
 import { InputField } from '../../components/forms'
 import ProductsService from '../../services/products.service'
 import TrademarksService from '../../services/trademarks.service'
 import { trademarkOfReference } from '../transformations/transformationModel'
+import FormScreen, { FormScroll } from '../../components/FormScreen'
+import useKeyboard from '../../hooks/useKeyboard'
 
 /**
  * "Crear Producto" de la web para el destino STARA cuando la ficha no tiene producto STARA asociado. Se escribe la
@@ -53,6 +55,7 @@ const StaraProductSheet = ({ visible, sheet, onClose, onCreated }) => {
   const styles = useStyles(makeStyles)
   const { theme } = useTheme()
   const insets = useSafeAreaInsets()
+  const keyboard = useKeyboard()
   const toast = useToast()
   const confirm = useConfirm()
   const [code, setCode] = useState('')
@@ -94,7 +97,7 @@ const StaraProductSheet = ({ visible, sheet, onClose, onCreated }) => {
       cancelText: 'Cancelar',
     })
     if (!ok) {
-      toast.error('Acción cancelada')
+      toast.info('Acción cancelada')
       return
     }
     setSaving(true)
@@ -121,15 +124,15 @@ const StaraProductSheet = ({ visible, sheet, onClose, onCreated }) => {
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={close} statusBarTranslucent>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <FormScreen sheet>
         <Pressable style={styles.backdrop} onPress={close}>
-          <Pressable style={[styles.sheet, { paddingBottom: insets.bottom + 16 }]} onPress={() => null}>
+          <Pressable style={[styles.sheet, { paddingBottom: keyboard.open ? 16 : navInsetOf(insets) + 16 }]} onPress={() => null}>
             <View style={styles.grabber} />
             <View style={styles.head}>
               <Feather name="package" size={18} color={theme.navyText} />
               <Text style={styles.title}>Crear Producto</Text>
             </View>
-            <ScrollView keyboardShouldPersistTaps="handled">
+            <FormScroll keyboardShouldPersistTaps="handled">
               <InputField icon="type" label="Referencia" required upper value={code} onChangeText={setCode} errors={errors.code} autoCorrect={false} />
               <ReadOnly label="Marca" value={trademark?.name} errors={errors.trademark_id} />
               <ReadOnly label="Grupo" value={trademark?.group?.[0]?.name} />
@@ -139,10 +142,10 @@ const StaraProductSheet = ({ visible, sheet, onClose, onCreated }) => {
                 <Button variant="light" title="Cancelar" onPress={close} style={{ flex: 1 }} />
                 <Button variant="save" icon="save" title="Guardar" loading={saving} disabled={!code} onPress={save} style={{ flex: 1 }} />
               </View>
-            </ScrollView>
+            </FormScroll>
           </Pressable>
         </Pressable>
-      </KeyboardAvoidingView>
+      </FormScreen>
     </Modal>
   )
 }

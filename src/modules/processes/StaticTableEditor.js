@@ -276,7 +276,7 @@ const StaticTableEditor = ({ data, models, errors, onSave }) => {
       danger: true,
     })
     if (!ok) {
-      toast.error('Acción cancelada')
+      toast.info('Acción cancelada')
       return
     }
     // Una fila que se queda sin celdas desaparece

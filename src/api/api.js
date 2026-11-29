@@ -40,13 +40,20 @@ api.interceptors.response.use(
  * Convierte el error de axios al mismo formato que usan los servicios del frontend:
  * - 422 de validación: { message, errors: { campo: ['mensaje'] } }
  * - otros errores del backend: { error: { message, error } }
- * - sin respuesta (sin internet, túnel caído): { error: { message } }
+ * - sin respuesta (sin internet o servidor caído): { error: { message } }
+ * - el servidor tardó más que el `timeout`: { error: { message, timeout: true } } (no es "sin conexión")
+ * - petición cancelada a propósito (pantalla cerrada): { error: { message, canceled: true } }
  */
+export const NETWORK_MESSAGE = 'No hay conexión con el servidor. Revisa tu conexión a internet e inténtalo de nuevo.'
+export const TIMEOUT_MESSAGE = 'El servidor está tardando demasiado en responder. Inténtalo de nuevo en unos segundos.'
+
 export const toApiError = (error) => {
   if (error.response?.data && typeof error.response.data === 'object') return error.response.data
   if (error.response) return { error: { message: `Error del servidor (${error.response.status}).` } }
+  if (error.code === 'ERR_CANCELED' || error.name === 'CanceledError') return { error: { message: 'Petición cancelada.', canceled: true } }
+  if (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT') return { error: { message: TIMEOUT_MESSAGE, timeout: true } }
   if (!API_URL) return { error: { message: 'Falta configurar la dirección de la API (EXPO_PUBLIC_API_URL).' } }
-  return { error: { message: 'No hay conexión con el servidor. Revisa tu internet o que el túnel esté abierto.' } }
+  return { error: { message: NETWORK_MESSAGE } }
 }
 
 export default api

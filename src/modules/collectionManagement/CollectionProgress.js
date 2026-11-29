@@ -19,13 +19,21 @@ const makeStyles = (t) => ({
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
   item: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   count: { fontFamily: font.interBold, fontSize: 13, color: t.textEmphasis },
+  note: { fontFamily: font.inter, fontSize: 12, color: t.textMuted, marginTop: 10 },
 })
 
-const CollectionProgress = ({ sheets }) => {
+/**
+ * @param {Object[]} sheets - fichas cargadas
+ * @param {number} [total] - total de fichas de la colección COMPLETA (conteos del árbol del backend); mientras no
+ *   estén todas las marcas cargadas, el total sale de aquí y los estados se muestran como "—" (no como 0)
+ * @param {boolean} [complete] - ya se cargaron las fichas de todas las marcas
+ * @param {string} [note] - avance de la carga ("Cargando estados · 5 de 14 marcas")
+ */
+const CollectionProgress = ({ sheets, total: treeTotal, complete = true, note }) => {
   const styles = useStyles(makeStyles)
   const colorsOf = useStatusColors()
   const counts = countByStatus(sheets)
-  const total = sheets.length
+  const total = complete ? sheets.length : (treeTotal ?? sheets.length)
 
   return (
     <View>
@@ -36,7 +44,7 @@ const CollectionProgress = ({ sheets }) => {
         </Text>
       </View>
       <View style={styles.bar}>
-        {total > 0
+        {complete && total > 0
           ? ORDER.filter((status) => counts[status] > 0).map((status) => (
               <View key={status} style={{ flex: counts[status], backgroundColor: colorsOf(status).bar }} />
             ))
@@ -46,10 +54,11 @@ const CollectionProgress = ({ sheets }) => {
         {ORDER.map((status) => (
           <View key={status} style={styles.item}>
             <StatusPill label={statusLabel(status)} tone={statusTone(status)} />
-            <Text style={styles.count}>{counts[status]}</Text>
+            <Text style={styles.count}>{complete ? counts[status] : '—'}</Text>
           </View>
         ))}
       </View>
+      {!complete && note ? <Text style={styles.note}>{note}</Text> : null}
     </View>
   )
 }

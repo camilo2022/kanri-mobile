@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native'
+import { Modal, Pressable, Text, View } from 'react-native'
 import Feather from '@expo/vector-icons/Feather'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useConfirm } from '../../context/ConfirmContext'
@@ -7,11 +7,13 @@ import { useToast } from '../../context/ToastContext'
 import ProductivityService from '../../services/productivity.service'
 import { useStyles, useTheme } from '../../theme/ThemeContext'
 import { font } from '../../theme/fonts'
-import { radius } from '../../theme/layout'
+import { radius, navInsetOf } from '../../theme/layout'
 import Button from '../../components/Button'
 import Spinner from '../../components/Spinner'
 import { InputField } from '../../components/forms'
 import { formatNumber } from './format'
+import FormScreen, { FormScroll } from '../../components/FormScreen'
+import useKeyboard from '../../hooks/useKeyboard'
 
 const makeStyles = (t) => ({
   backdrop: { flex: 1, backgroundColor: t.overlay, justifyContent: 'flex-end' },
@@ -51,6 +53,7 @@ const ReprocessSheet = ({ detail, onClose, onChanged }) => {
   const toast = useToast()
   const confirm = useConfirm()
   const insets = useSafeAreaInsets()
+  const keyboard = useKeyboard()
   const [data, setData] = useState(null)
   const [form, setForm] = useState({ units: '', steps: [], note: '' })
   const [errors, setErrors] = useState({})
@@ -123,10 +126,10 @@ const ReprocessSheet = ({ detail, onClose, onChanged }) => {
   }
 
   return (
-    <Modal visible={!!detail} transparent animationType="slide" onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
+    <Modal visible={!!detail} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
+      <FormScreen sheet>
         <Pressable style={styles.backdrop} onPress={busy ? undefined : onClose}>
-          <Pressable style={[styles.sheet, { paddingBottom: insets.bottom + 16 }]} onPress={() => {}}>
+          <Pressable style={[styles.sheet, { paddingBottom: keyboard.open ? 16 : navInsetOf(insets) + 16 }]} onPress={() => {}}>
             <View style={styles.handle} />
             <Text style={styles.title}>Reproceso · {reference || 'Referencia'}</Text>
             <Text style={styles.sub}>en {detail?.model?.name ?? 'el puesto'}</Text>
@@ -136,7 +139,7 @@ const ReprocessSheet = ({ detail, onClose, onChanged }) => {
                 <Text style={styles.centerText}>Consultando los pasos del lote...</Text>
               </View>
             ) : (
-              <ScrollView contentContainerStyle={{ gap: 12 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+              <FormScroll contentContainerStyle={{ gap: 12 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
                 {reprocesses.length ? (
                   <>
                     <Text style={styles.section}>REPROCESOS HECHOS</Text>
@@ -195,7 +198,7 @@ const ReprocessSheet = ({ detail, onClose, onChanged }) => {
                     </Pressable>
                   )
                 })}
-              </ScrollView>
+              </FormScroll>
             )}
             <View style={{ flexDirection: 'row', gap: 10 }}>
               <Button title="Cerrar" variant="light" onPress={onClose} style={{ flex: 1 }} />
@@ -203,7 +206,7 @@ const ReprocessSheet = ({ detail, onClose, onChanged }) => {
             </View>
           </Pressable>
         </Pressable>
-      </KeyboardAvoidingView>
+      </FormScreen>
     </Modal>
   )
 }

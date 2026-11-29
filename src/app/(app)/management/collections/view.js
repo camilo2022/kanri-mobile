@@ -20,8 +20,9 @@ import ChipRow from '../../../../modules/collectionManagement/ChipRow'
 import CollectionProgress from '../../../../modules/collectionManagement/CollectionProgress'
 import PickerSheet from '../../../../modules/collectionManagement/PickerSheet'
 import SheetCard from '../../../../modules/collectionManagement/SheetCard'
-import { applyLocation, buildPayload, formatDate, isNewSheet, sheetReference } from '../../../../modules/collectionManagement/sheetModel'
+import { applyLocation, buildPayload, formatDate, isNewSheet, sheetReference, statusLabel } from '../../../../modules/collectionManagement/sheetModel'
 import { open, useRouteParams } from '../../../../navigation/params'
+import { DISCARD_QUESTION } from '../../../../hooks/useDiscardGuard'
 
 /**
  * Gestión de Colecciones, paso 2 (/management/collections/view): la colección activa. Arriba el resumen (código,
@@ -35,6 +36,8 @@ import { open, useRouteParams } from '../../../../navigation/params'
  */
 const ALL = 'all'
 const sheetsOf = (sub) => sub.sheets
+// Fichas de una subcategoría: las cargadas o, si la marca aún no se trajo, el conteo del backend
+const countOf = (sub) => Math.max(sub.sheets.length, sub.count ?? 0)
 
 const makeStyles = (t) => ({
   scroll: { paddingHorizontal: 12, paddingBottom: 110 + NAV_SPACE, gap: 14 },
@@ -138,16 +141,10 @@ const CollectionScreen = () => {
   // Lo no guardado (fichas pendientes y asociaciones hechas a mano) solo vive en memoria: al salir se avisa, como
   // "Cambiar colección" en la web, y si se confirma se descarta
   usePreventRemove(unsaved && !leaving, async ({ repeat }) => {
-    const ok = await confirm({
-      icon: 'warning',
-      title: 'Cambiar colección',
-      message: 'Atención: si cambias de colección, toda la información no guardada se perderá.',
-      question: '¿Deseas continuar?',
-      confirmText: 'Sí, cambiar',
-      cancelText: 'Cancelar',
-    })
+    // Mismo texto en toda la app: al salir con la flecha o con el menú inferior se veía otro aviso distinto
+    const ok = await confirm(DISCARD_QUESTION)
     if (!ok) {
-      toast.error('Acción cancelada')
+      toast.info('Acción cancelada')
       return
     }
     setLeaving(true)
@@ -156,6 +153,15 @@ const CollectionScreen = () => {
   })
 
   const allSheets = useMemo(() => Object.values(merged), [merged])
+  // Total de la colección completa con los conteos del árbol del backend (antes solo contaba la marca cargada)
+  const brandIds = Object.keys(manager.skeleton ?? {})
+  const loadedCount = brandIds.filter((key) => manager.loadedBrands[String(manager.skeleton[key]?.id ?? key)]).length
+  const allBrandsLoaded = brandIds.length === 0 || loadedCount === brandIds.length
+  const collectionTotal = useMemo(
+    () => tree.reduce((sum, item) => sum + item.categories.reduce((acc, cat) => acc + cat.subcategories.reduce((n, sub) => n + Math.max(sub.sheets.length, sub.count ?? 0), 0), 0), 0),
+    [tree],
+  )
+  const progressNote = allBrandsLoaded ? null : `Cargando estados · ${loadedCount} de ${brandIds.length} marcas`
   // Fichas con errores del último guardado
   const failed = (sheet) => !!errors[sheet.id]
   const anyFailed = (list) => list.some(failed)
@@ -170,6 +176,19 @@ const CollectionScreen = () => {
   }, [categorySheets, category, subcategoryId, query])
 
   const subcategory = category?.subcategories.find((s) => String(s.id) === String(subcategoryId))
+
+  // Fichas de la marca elegida: se piden al elegirla (una vez; quedan en caché), como la web
+  const brandKey = brand ? String(brand.id) : null
+  const brandReady = !brandKey || !!manager.loadedBrands[brandKey]
+  useEffect(() => {
+    if (!loaded || !brandKey || manager.loadedBrands[brandKey] || manager.loadingBrands[brandKey]) return
+    manager
+      .loadBrand(id, brandKey)
+      // Luego, en segundo plano, las demás marcas (para el avance de la colección completa)
+      .then(() => manager.loadAllBrands(id))
+      .catch((error) => toast.error(error?.error?.message ?? error?.message ?? 'No se pudieron cargar las fichas de la marca'))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded, brandKey, id])
 
   const chooseBrand = (value) => {
     setBrandId(value)
@@ -256,7 +275,7 @@ const CollectionScreen = () => {
       cancelText: 'Cancelar',
     })
     if (!ok) {
-      toast.error('Acción cancelada')
+      toast.info('Acción cancelada')
       return
     }
     setSavingAll(true)
@@ -293,7 +312,7 @@ const CollectionScreen = () => {
       cancelText: 'Cancelar',
     })
     if (!ok) {
-      toast.error('Acción cancelada')
+      toast.info('Acción cancelada')
       return
     }
     manager.setDraft(sheet.id, applyLocation(sheet, target, item))
@@ -312,7 +331,7 @@ const CollectionScreen = () => {
       danger: true,
     })
     if (!ok) {
-      toast.error('Acción cancelada')
+      toast.info('Acción cancelada')
       return
     }
     manager.discardDraft(sheet.id)
@@ -350,7 +369,11 @@ const CollectionScreen = () => {
     return (
       <View style={[styles.center, { flex: 1, justifyContent: 'center' }]}>
         <Spinner screen>
-          <Text style={styles.centerText}>{loadingCollection ? 'CARGANDO COLECCIÓN...' : 'CARGANDO INFORMACIÓN...'}</Text>
+          <Text style={styles.centerText}>{loadingCollection
+            ? manager.loadProgress?.total
+              ? `CARGANDO FICHAS · ${manager.loadProgress.done} DE ${manager.loadProgress.total} MARCAS`
+              : 'CARGANDO COLECCIÓN...'
+            : 'CARGANDO INFORMACIÓN...'}</Text>
         </Spinner>
         {catalogError && !manager.loadingCatalogs ? (
           <View style={[styles.warnBox, { marginHorizontal: 20, marginTop: 12 }]}>
@@ -390,7 +413,7 @@ const CollectionScreen = () => {
             </Pressable>
           </View>
           <View style={styles.divider} />
-          <CollectionProgress sheets={allSheets} />
+          <CollectionProgress sheets={allSheets} total={collectionTotal} complete={allBrandsLoaded} note={progressNote} />
           {canSave && draftCount > 0 ? (
             <View style={styles.saveBox}>
               <Text style={styles.saveText}>
@@ -414,8 +437,9 @@ const CollectionScreen = () => {
           {tree.length === 0 ? <Text style={[styles.emptyText, { textAlign: 'left', marginBottom: 8 }]}>No hay marcas en esta colección. Asocia una desde el menú de acciones.</Text> : null}
           <ChipRow
             options={tree.map((item) => {
-              const list = item.categories.flatMap((c) => c.subcategories).flatMap(sheetsOf)
-              return { value: item.id, label: item.name, count: list.length, alert: anyFailed(list) }
+              const subs = item.categories.flatMap((c) => c.subcategories)
+              const list = subs.flatMap(sheetsOf)
+              return { value: item.id, label: item.name, count: subs.reduce((sum, sub) => sum + countOf(sub), 0), alert: anyFailed(list) }
             })}
             value={brand?.id}
             onChange={chooseBrand}
@@ -432,7 +456,7 @@ const CollectionScreen = () => {
             <ChipRow
               options={brand.categories.map((item) => {
                 const list = item.subcategories.flatMap(sheetsOf)
-                return { value: item.id, label: item.name, count: list.length, alert: anyFailed(list) }
+                return { value: item.id, label: item.name, count: item.subcategories.reduce((sum, sub) => sum + countOf(sub), 0), alert: anyFailed(list) }
               })}
               value={category?.id}
               onChange={chooseCategory}
@@ -448,8 +472,8 @@ const CollectionScreen = () => {
             <Level icon="folder-plus" title="Subcategorías" />
             <ChipRow
               options={[
-                { value: ALL, label: 'Todas', count: categorySheets.length, alert: anyFailed(categorySheets) },
-                ...category.subcategories.map((item) => ({ value: item.id, label: item.name, count: item.sheets.length, alert: anyFailed(item.sheets) })),
+                { value: ALL, label: 'Todas', count: category.subcategories.reduce((sum, sub) => sum + countOf(sub), 0), alert: anyFailed(categorySheets) },
+                ...category.subcategories.map((item) => ({ value: item.id, label: item.name, count: countOf(item), alert: anyFailed(item.sheets) })),
               ]}
               value={subcategoryId}
               onChange={setSubcategoryId}
@@ -465,10 +489,17 @@ const CollectionScreen = () => {
             <Level icon="file-text" title="Fichas técnicas" />
             <SearchInput placeholder="Buscar por referencia o código..." onSearch={setQuery} delay={250} />
             <Text style={styles.count}>
-              {visibleSheets.length} {visibleSheets.length === 1 ? 'ficha' : 'fichas'}
+              {/* Mientras llegan las fichas de la marca no se muestra "0 fichas" como si fuera un dato real */}
+              {brandReady ? `${visibleSheets.length} ${visibleSheets.length === 1 ? 'ficha' : 'fichas'}` : '— fichas (cargando…)'}
               {subcategory ? ` en ${subcategory.name}` : ` en ${category.name}`}
             </Text>
-            {visibleSheets.length === 0 ? (
+            {!brandReady ? (
+              <View style={styles.center}>
+                <Spinner>
+                  <Text style={styles.centerText}>CARGANDO FICHAS DE {String(brand?.name ?? '').toUpperCase()}...</Text>
+                </Spinner>
+              </View>
+            ) : visibleSheets.length === 0 ? (
               <View style={styles.center}>
                 <Feather name="file-text" size={40} color={theme.gray300} />
                 <Text style={styles.emptyTitle}>{query ? 'Sin coincidencias' : 'Sin fichas técnicas'}</Text>
@@ -506,7 +537,7 @@ const CollectionScreen = () => {
         visible={!!selectedSheet}
         onClose={() => setSelectedSheet(null)}
         title={selectedSheet ? sheetReference(selectedSheet) || 'Ficha técnica' : ''}
-        subtitle={selectedSheet ? [selectedSheet.product?.subcategory?.name, selectedSheet.status].filter(Boolean).join(' · ') : ''}
+        subtitle={selectedSheet ? [selectedSheet.product?.subcategory?.name, selectedSheet.status ? statusLabel(selectedSheet.status) : null].filter(Boolean).join(' · ') : ''}
         actions={sheetActions(selectedSheet)}
       />
 

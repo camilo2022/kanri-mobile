@@ -196,7 +196,7 @@ const WorkflowSettings = ({ level, ids }) => {
         cancelText: "Cancelar",
       });
       if (!ok) {
-        toast.error("Acción cancelada");
+        toast.info("Acción cancelada");
         return false;
       }
       const current = record?.settings ?? {};

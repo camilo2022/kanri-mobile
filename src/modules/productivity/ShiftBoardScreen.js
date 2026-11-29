@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { RefreshControl, ScrollView, Text, View } from 'react-native'
-import { useRouter } from 'expo-router'
+import { useIsFocused, useRouter } from 'expo-router'
 import { usePageAction } from '../../context/ChromeContext'
 import { useToast } from '../../context/ToastContext'
 import { processesService } from '../../services/processes.service'
@@ -37,16 +37,30 @@ const ShiftBoardScreen = ({ id, processName }) => {
   const [process, setProcess] = useState(null)
   const [board, setBoard] = useState({ data: null, updatedAt: null })
   const [refreshing, setRefreshing] = useState(false)
+  const focused = useIsFocused()
+  // Pantalla montada y consulta en curso: al salir no se pinta nada y la consulta cada minuto no se encima a otra
+  const mounted = useRef(true)
+  const loading = useRef(false)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
 
   usePageAction('Tablero del Turno')
 
   const load = useCallback(
     async ({ silent = false } = {}) => {
+      if (loading.current) return
+      loading.current = true
       try {
         const response = await ProductivityService.find(id)
-        setBoard({ data: response.data?.productivity ?? null, updatedAt: Date.now() })
+        if (mounted.current) setBoard({ data: response.data?.productivity ?? null, updatedAt: Date.now() })
       } catch (error) {
-        if (!silent) toast.error(error?.errors ? Object.values(error.errors)[0]?.[0] : (error?.error?.message ?? error?.message ?? 'No se pudo cargar el tablero del turno'))
+        if (!silent && mounted.current) toast.error(error?.errors ? Object.values(error.errors)[0]?.[0] : (error?.error?.message ?? error?.message ?? 'No se pudo cargar el tablero del turno'))
+      } finally {
+        loading.current = false
       }
     },
     [id, toast],
@@ -69,11 +83,12 @@ const ShiftBoardScreen = ({ id, processName }) => {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, toast])
+  // Solo con la pantalla enfocada: si se abre otra encima (o se va a otra pestaña) se detiene, y al volver se reanuda
   useEffect(() => {
-    if (status !== 'En curso') return
+    if (status !== 'En curso' || !focused) return undefined
     const timer = setInterval(() => load({ silent: true }), REFRESH_MS)
     return () => clearInterval(timer)
-  }, [status, load])
+  }, [status, load, focused])
 
   // El proceso (con subprocesos y operaciones) arma las pestañas del tablero
   const processId = board.data?.model_id
@@ -92,7 +107,7 @@ const ShiftBoardScreen = ({ id, processName }) => {
   const onRefresh = async () => {
     setRefreshing(true)
     await load()
-    setRefreshing(false)
+    if (mounted.current) setRefreshing(false)
   }
 
   const shift = board.data

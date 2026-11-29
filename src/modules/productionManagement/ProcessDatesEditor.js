@@ -4,7 +4,7 @@ import { font } from '../../theme/fonts'
 import { radius } from '../../theme/layout'
 import { DateField } from '../../components/forms'
 import StatusPill from '../../components/StatusPill'
-import { formatDay, processStatusTone, unworkedMessage } from './productionModel'
+import { formatDay, processStatusLabel, processStatusTone, unworkedMessage } from './productionModel'
 import { todayKey } from './orderFormModel'
 
 /**
@@ -44,7 +44,7 @@ const ProcessDatesEditor = ({ rows, place, error, readOnly, onChangeDate }) => {
           ) : warning ? (
             <StatusPill label={partial ? 'Trabajada en parte' : 'Fecha sin trabajar'} tone={partial ? 'warning' : 'danger'} />
           ) : (
-            <StatusPill label={row.status} tone={processStatusTone(row.status)} />
+            <StatusPill label={processStatusLabel(row.status)} tone={processStatusTone(row.status)} />
           )}
         </View>
         <Text style={styles.typology}>Tipología: {row.typology ?? '-'}</Text>

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useToast } from '../../context/ToastContext'
 import { useStyles, useTheme } from '../../theme/ThemeContext'
@@ -7,6 +7,9 @@ import { font } from '../../theme/fonts'
 import Button from '../../components/Button'
 import MovementsService from '../../services/movements.service'
 import { decisionPayload, quantityForSize } from './movementModel'
+import FormScreen, { FormScroll } from '../../components/FormScreen'
+import useKeyboard from '../../hooks/useKeyboard'
+import { navInsetOf } from '../../theme/layout'
 
 /**
  * Confirmación de aprobar, rechazar o cancelar un detalle: es el paso de confirmación, como las ventanas de la web
@@ -94,6 +97,7 @@ const MovementDecisionSheet = ({ kind, detail, movement, sizes, onDone, onFailed
   const styles = useStyles(makeStyles)
   const { theme } = useTheme()
   const insets = useSafeAreaInsets()
+  const keyboard = useKeyboard()
   const toast = useToast()
   const config = KINDS[kind]
   const [saving, setSaving] = useState(false)
@@ -172,11 +176,11 @@ const MovementDecisionSheet = ({ kind, detail, movement, sizes, onDone, onFailed
 
   return (
     <Modal visible transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      <KeyboardAvoidingView style={styles.backdrop} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <FormScreen sheet contentStyle={styles.backdrop}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-        <View style={[styles.sheet, { paddingBottom: insets.bottom + 12 }]}>
+        <View style={[styles.sheet, { paddingBottom: keyboard.open ? 12 : navInsetOf(insets) + 12 }]}>
           <View style={styles.grabber} />
-          <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+          <FormScroll keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
             <Text style={styles.title}>{config.title}</Text>
             <Text style={styles.body}>
               El traslado desde el proceso <Text style={styles.bold}>{origin}</Text>{' '}
@@ -242,9 +246,9 @@ const MovementDecisionSheet = ({ kind, detail, movement, sizes, onDone, onFailed
                 onPress={confirm}
               />
             </View>
-          </ScrollView>
+          </FormScroll>
         </View>
-      </KeyboardAvoidingView>
+      </FormScreen>
     </Modal>
   )
 }

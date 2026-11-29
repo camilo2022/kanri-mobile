@@ -33,6 +33,8 @@ const PROCESS_MODEL = 'App\\Models\\Process'
 
 // Mismos colores que getStatusClass / getProcessClass de la web
 const SHEET_TONES = { Aprobado: 'success', 'En revision': 'info', Pendiente: 'warning', Cancelado: 'danger' }
+// El backend guarda "En revision" sin tilde; en pantalla se muestra bien escrito
+const statusLabel = (status) => (status === 'En revision' ? 'En revisión' : status)
 
 const makeStyles = (t) => ({
   scroll: { paddingHorizontal: 12, paddingBottom: 40 + NAV_SPACE, gap: 14 },
@@ -63,7 +65,7 @@ const Photo = ({ label, photo, onOpen }) => {
       <Text style={styles.photoLabel}>{label}</Text>
       {uri ? (
         <PressableScale style={styles.photo} onPress={() => onOpen({ uri, title: label })} accessibilityLabel={`Ampliar ${label}`}>
-          <Image source={{ uri }} style={styles.photoImage} resizeMode="contain" />
+          <Image source={{ uri }} style={styles.photoImage} resizeMode="contain" resizeMethod="resize" />
         </PressableScale>
       ) : (
         <View style={styles.photo}>
@@ -161,7 +163,7 @@ const ProductShow = ({ id, product: initial }) => {
                     <InfoLine icon="scissors" label="Tipo Prenda" value={sheet.garment_type?.name || '-'} />
                     <InfoLine icon="droplet" label="Tono Lavado" value={sheet.wash_tone?.name || '-'} />
                     <InfoLine icon="chevrons-down" label="Tipo Bota" value={sheet.boot_type?.name || '-'} />
-                    <InfoLine icon="flag" label="Estado" value={sheetStatus} tone={SHEET_TONES[sheetStatus] ?? 'gray'} />
+                    <InfoLine icon="flag" label="Estado" value={statusLabel(sheetStatus)} tone={SHEET_TONES[sheetStatus] ?? 'gray'} />
                   </>
                 ) : (
                   <Text style={styles.empty}>Este producto aún no tiene ficha técnica.</Text>
@@ -183,7 +185,7 @@ const ProductShow = ({ id, product: initial }) => {
                         {capitalize(process.name)}
                       </Text>
                       {status ? (
-                        <StatusPill label={status} tone={SHEET_TONES[status] ?? 'gray'} />
+                        <StatusPill label={statusLabel(status)} tone={SHEET_TONES[status] ?? 'gray'} />
                       ) : (
                         <StatusPill label="No asociado" tone="gray" dot={false} />
                       )}

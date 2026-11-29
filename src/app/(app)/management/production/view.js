@@ -16,7 +16,7 @@ import { processesService } from '../../../../services/processes.service'
 import ProductionSheetCard from '../../../../modules/productionManagement/ProductionSheetCard'
 import ProductionSummaryCard from '../../../../modules/productionManagement/ProductionSummaryCard'
 import ReadyReferencesCard from '../../../../modules/productionManagement/ReadyReferencesCard'
-import { buildBrandTree, ORDER_STATUS, summarize } from '../../../../modules/productionManagement/productionModel'
+import { ORDER_STATUS, summarize } from '../../../../modules/productionManagement/productionModel'
 import { open, useRouteParams } from '../../../../navigation/params'
 
 /**
@@ -27,6 +27,9 @@ import { open, useRouteParams } from '../../../../navigation/params'
  * "Editar orden" y "Reasignar curva". Al volver de esas pantallas la programación se recarga.
  */
 const ALL = 'all'
+// Fichas que se dibujan de una vez (cada una con 2 fotos y sus órdenes); "Ver más" agrega otras tantas. Dibujar las
+// 620 fichas de C62026 a la vez cerraba la app por memoria
+const PAGE = 10
 const STATUS_FILTERS = [
   { value: ALL, label: 'Todas' },
   { value: ORDER_STATUS.PENDING, label: 'Pendientes' },
@@ -51,6 +54,7 @@ const makeStyles = (t) => ({
   center: { alignItems: 'center', paddingVertical: 40, gap: 10 },
   centerText: { fontFamily: font.montserratBold, fontSize: 11, letterSpacing: 1.5, color: t.gray500 },
   emptyText: { fontFamily: font.inter, fontSize: 14, color: t.textMuted, textAlign: 'center' },
+  more: { justifyContent: 'center', backgroundColor: t.surface, minHeight: 48 },
 })
 
 // Códigos de la ficha: el producto y los productos asociados (STARA). La web busca en los dos (find?search=)
@@ -78,19 +82,35 @@ const ProductionScreen = () => {
   const [processes, setProcesses] = useState([])
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
-  const [brandId, setBrandId] = useState(ALL)
+  // null = aún no se eligió: se usa la primera marca del árbol (como la web, que navega marca → categoría)
+  const [brandId, setBrandId] = useState(null)
+  // Fichas ya traídas por marca (caché): { [marca | 'all']: fichas[] }
+  const [brandSheets, setBrandSheets] = useState({})
   const [categoryId, setCategoryId] = useState(ALL)
   const [status, setStatus] = useState(ALL)
   const [query, setQuery] = useState('')
   // Referencia elegida en "Por programar": deja solo las fichas con ese código
   const [pickedCode, setPickedCode] = useState('')
+  // Cuántas fichas se muestran; vuelve a PAGE cada vez que cambian los filtros (se guarda junto a la clave del filtro)
+  const [paging, setPaging] = useState({ key: '', limit: PAGE })
   // true cuando ya llegó la primera programación (al volver de editar una orden se recarga)
   const loaded = useRef(false)
 
   usePageAction(data?.collection?.name ?? 'Producción')
 
-  // Pide la programación; los setState van después del await para no disparar renders dentro del efecto
-  const fetchProgramation = useCallback(() => ProductionManagementService.find(id).then((response) => response.data), [id])
+  // Carga como la web: primero la colección con el árbol de marcas (sin fichas, una sola petición) y luego las fichas
+  // SOLO de la marca elegida (find?trademark_id=), guardadas en caché. "Todas" trae todas las marcas, con avance.
+  // Antes se pedían todas las marcas al abrir (1 + N peticiones, 21-40 s en C62026) y la app se cerraba por memoria
+  const [progress, setProgress] = useState(null)
+  const fetchBase = useCallback(() => ProductionManagementService.find(id, {}).then((response) => response.data), [id])
+  const fetchBrand = useCallback(
+    (key) =>
+      (key === ALL
+        ? ProductionManagementService.find(id, undefined, (done, total) => setProgress({ done, total }))
+        : ProductionManagementService.find(id, { trademark_id: key })
+      ).then((response) => response.data?.collection?.technical_sheets ?? []),
+    [id],
+  )
 
   const reportError = useCallback(
     (error) => toast.error(error?.error?.message ?? error?.message ?? 'No se pudo cargar la programación'),
@@ -99,7 +119,7 @@ const ProductionScreen = () => {
 
   useEffect(() => {
     let active = true
-    fetchProgramation()
+    fetchBase()
       .then((fresh) => {
         if (active) {
           loaded.current = true
@@ -122,35 +142,81 @@ const ProductionScreen = () => {
     return () => {
       active = false
     }
-  }, [fetchProgramation, reportError])
+  }, [fetchBase, reportError])
 
+  // Marcas del árbol (con sus categorías y cuántas fichas tiene cada una)
+  const treeBrands = useMemo(() => {
+    const byName = (a, b) => String(a.name).localeCompare(String(b.name), 'es')
+    return Object.values(data?.collection?.tree ?? {})
+      .map((item) => {
+        const categories = Object.values(item.categories ?? {})
+          .map((cat) => ({
+            id: cat.id,
+            name: cat.name,
+            count: Object.values(cat.subcategories ?? {}).reduce((sum, sub) => sum + (Number(sub.technical_sheets_count) || 0), 0),
+          }))
+          .sort(byName)
+        return { id: item.id, name: item.name, categories, count: categories.reduce((sum, cat) => sum + cat.count, 0) }
+      })
+      .sort(byName)
+  }, [data])
+  const activeBrand = brandId ?? treeBrands[0]?.id ?? null
+  const brandKey = activeBrand === null ? null : String(activeBrand)
+  const brandLoaded = brandKey !== null && brandSheets[brandKey] !== undefined
+
+  // Fichas de la marca elegida: se piden solo si no están en caché
+  useEffect(() => {
+    if (!data || brandKey === null || brandSheets[brandKey] !== undefined) return undefined
+    let active = true
+    fetchBrand(brandKey === ALL ? ALL : activeBrand)
+      .then((list) => {
+        if (active) setBrandSheets((current) => ({ ...current, [brandKey]: list }))
+      })
+      .catch((error) => {
+        if (!active) return
+        reportError(error)
+        setBrandSheets((current) => ({ ...current, [brandKey]: [] }))
+      })
+    return () => {
+      active = false
+    }
+  }, [data, brandKey, activeBrand, brandSheets, fetchBrand, reportError])
+
+  // Recargar: la colección y la marca que se está viendo (la caché de las demás se descarta)
   const refresh = useCallback(() => {
     setRefreshing(true)
-    fetchProgramation()
-      .then(setData)
+    const key = brandKey
+    Promise.all([fetchBase(), key !== null ? fetchBrand(key === ALL ? ALL : key) : Promise.resolve(null)])
+      .then(([fresh, list]) => {
+        setData(fresh)
+        setBrandSheets(list && key !== null ? { [key]: list } : {})
+      })
       .catch(reportError)
       .finally(() => setRefreshing(false))
-  }, [fetchProgramation, reportError])
+  }, [brandKey, fetchBase, fetchBrand, reportError])
 
   // Al volver de la edición de una orden se recarga (la primera vez la carga la efecto de arriba)
+  const refreshRef = useRef(refresh)
+  useEffect(() => {
+    refreshRef.current = refresh
+  })
   useFocusEffect(
     useCallback(() => {
-      if (loaded.current) refresh()
-    }, [refresh]),
+      if (loaded.current) refreshRef.current()
+    }, []),
   )
 
   const editOrder = (order) => open(router, '/management/production/orders/edit', { id, orderId: order.id })
   const addOrder = (sheet) => open(router, '/management/production/orders/edit', { id, sheetId: sheet.id })
   const reassignOrder = (order) => open(router, '/management/production/reassign', { id, orderId: order.id })
 
-  const sheets = useMemo(() => data?.collection?.technical_sheets ?? [], [data])
+  const sheets = useMemo(() => (brandKey !== null ? (brandSheets[brandKey] ?? []) : []), [brandSheets, brandKey])
   const levels = useMemo(() => data?.levels ?? [], [data])
   const unworkedDates = useMemo(() => data?.unworked_dates ?? [], [data])
   const summary = useMemo(() => summarize(sheets, levels), [sheets, levels])
-  const tree = useMemo(() => buildBrandTree(sheets), [sheets])
-  const brandOptions = [{ value: ALL, label: 'Todas' }, ...tree.map((brand) => ({ value: brand.id, label: brand.name }))]
-  const brand = tree.find((item) => String(item.id) === String(brandId))
-  const categoryOptions = brand ? [{ value: ALL, label: 'Todas' }, ...brand.categories.map((cat) => ({ value: cat.id, label: cat.name }))] : []
+  const brandOptions = [...treeBrands.map((item) => ({ value: item.id, label: item.name, count: item.count })), { value: ALL, label: 'Todas' }]
+  const brand = treeBrands.find((item) => String(item.id) === String(activeBrand))
+  const categoryOptions = brand ? [{ value: ALL, label: 'Todas' }, ...brand.categories.map((cat) => ({ value: cat.id, label: cat.name, count: cat.count }))] : []
 
   const chooseBrand = (value) => {
     setBrandId(value)
@@ -162,12 +228,12 @@ const ProductionScreen = () => {
     const text = query.trim().toLowerCase()
     const picked = pickedCode.toLowerCase()
     return sheets
-      .filter((sheet) => brandId === ALL || String(sheet.product?.trademark?.id) === String(brandId))
+      .filter((sheet) => brandKey === ALL || String(sheet.product?.trademark?.id) === String(activeBrand))
       .filter((sheet) => categoryId === ALL || String(sheet.product?.subcategory?.category?.[0]?.id) === String(categoryId))
       .filter((sheet) => !picked || codesOf(sheet).some((code) => code.toLowerCase().includes(picked)))
       .filter((sheet) => !text || matchesQuery(sheet, text))
       .sort((a, b) => String(a.product?.code ?? '').localeCompare(String(b.product?.code ?? ''), 'es'))
-  }, [sheets, brandId, categoryId, query, pickedCode])
+  }, [sheets, brandKey, activeBrand, categoryId, query, pickedCode])
 
   const shownSheets = useMemo(
     () =>
@@ -177,16 +243,21 @@ const ProductionScreen = () => {
     [visibleSheets, status],
   )
 
+  const filterKey = `${brandKey}|${categoryId}|${status}|${query}|${pickedCode}`
+  const limit = paging.key === filterKey ? paging.limit : PAGE
+  const pagedSheets = useMemo(() => shownSheets.slice(0, limit), [shownSheets, limit])
+  const remaining = shownSheets.length - pagedSheets.length
+
   // Agrupadas por subcategoría, como las tarjetas de subcategoría de la web
   const groups = useMemo(() => {
     const map = new Map()
-    shownSheets.forEach((sheet) => {
+    pagedSheets.forEach((sheet) => {
       const key = sheet.product?.subcategory?.id ?? 'none'
       if (!map.has(key)) map.set(key, { key, name: sheet.product?.subcategory?.name ?? 'Sin subcategoría', sheets: [] })
       map.get(key).sheets.push(sheet)
     })
     return [...map.values()].sort((a, b) => String(a.name).localeCompare(String(b.name), 'es'))
-  }, [shownSheets])
+  }, [pagedSheets])
 
   if (loading) {
     return (
@@ -236,7 +307,9 @@ const ProductionScreen = () => {
         </View>
       </View>
 
-      <ProductionSummaryCard summary={summary} levels={levels} />
+      {/* El resumen es de las fichas cargadas: la marca elegida (o todas con "Todas") */}
+      <Text style={styles.count}>{brandKey === ALL ? 'Resumen de todas las marcas' : `Resumen de ${brand?.name ?? 'la marca'}`}</Text>
+      <ProductionSummaryCard summary={summary} levels={levels} loading={!brandLoaded} />
 
       <ReadyReferencesCard readyReferences={data.ready_references} search={pickedCode} onPick={setPickedCode} />
       <ReadyReferencesCard
@@ -249,7 +322,7 @@ const ProductionScreen = () => {
 
       <SearchInput placeholder="Buscar referencia, lote, color, tela…" onSearch={setQuery} />
       <Text style={styles.filterLabel}>MARCA</Text>
-      <FilterChips options={brandOptions} value={brandId} onChange={chooseBrand} />
+      <FilterChips options={brandOptions} value={activeBrand} onChange={chooseBrand} />
       {brand ? (
         <>
           <Text style={styles.filterLabel}>CATEGORÍA</Text>
@@ -264,7 +337,15 @@ const ProductionScreen = () => {
         {pickedCode ? ` · referencia ${pickedCode} (vuelve a tocarla en "Por programar" o "Por reprogramar" para quitar el filtro)` : ''}
       </Text>
 
-      {shownSheets.length === 0 ? (
+      {!brandLoaded ? (
+        <View style={styles.center}>
+          <Spinner>
+            <Text style={styles.centerText}>
+              {brandKey === ALL && progress?.total ? `CARGANDO FICHAS · ${progress.done} DE ${progress.total} MARCAS` : 'CARGANDO FICHAS...'}
+            </Text>
+          </Spinner>
+        </View>
+      ) : shownSheets.length === 0 ? (
         <View style={styles.center}>
           <Feather name="inbox" size={40} color={theme.gray400} />
           <Text style={styles.emptyText}>No hay fichas con esos filtros</Text>
@@ -289,6 +370,19 @@ const ProductionScreen = () => {
               ))}
             </View>
           ))}
+          {remaining > 0 ? (
+            <Pressable
+              style={[styles.heroButton, styles.more]}
+              onPress={() => setPaging({ key: filterKey, limit: limit + PAGE })}
+              accessibilityRole="button"
+              accessibilityLabel="Ver más fichas"
+            >
+              <Feather name="chevrons-down" size={14} color={theme.navyText} />
+              <Text style={styles.heroButtonText}>
+                Ver más fichas ({remaining} {remaining === 1 ? 'restante' : 'restantes'})
+              </Text>
+            </Pressable>
+          ) : null}
         </View>
       )}
     </ScrollView>

@@ -10,7 +10,7 @@ import api, { toApiError } from '../../../api/api'
 import AssistantService from '../../../services/assistant.service'
 import { useStyles, useTheme } from '../../../theme/ThemeContext'
 import { font } from '../../../theme/fonts'
-import { radius, NAV_SPACE } from '../../../theme/layout'
+import { radius, NAV_SPACE, navInsetOf } from '../../../theme/layout'
 import Avatar from '../../../components/Avatar'
 import Button from '../../../components/Button'
 import HeroCard, { HeroChip, HeroText } from '../../../components/HeroCard'
@@ -301,7 +301,7 @@ const Profile = () => {
 
       <Modal visible={!!selected} transparent animationType="slide" onRequestClose={() => setSelected(null)} statusBarTranslucent>
         <Pressable style={styles.backdrop} onPress={() => setSelected(null)}>
-          <Pressable style={[styles.sheet, { paddingBottom: insets.bottom + 12 }]}>
+          <Pressable style={[styles.sheet, { paddingBottom: navInsetOf(insets) + 12 }]}>
             <View style={styles.grabber} />
             <View style={styles.sheetHead}>
               <IconBadge icon="shield" tint="blue" size={40} />

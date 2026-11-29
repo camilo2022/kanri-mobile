@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import { useStyles } from '../theme/ThemeContext'
 import { font } from '../theme/fonts'
+import { navInsetOf } from '../theme/layout'
 
 /**
  * Avisos cortos arriba a la derecha, como el Toast (sweetalert2) de la web: 3 segundos, título en Poppins bold.
@@ -85,7 +86,7 @@ export const ToastProvider = ({ children }) => {
         <Animated.View
           style={[
             styles.toast,
-            current.bottom ? { top: window.height - insets.bottom - 160, left: 12, maxWidth: undefined, minWidth: 0 } : { top: insets.top + 8 },
+            current.bottom ? { top: window.height - navInsetOf(insets) - 160, left: 12, maxWidth: undefined, minWidth: 0 } : { top: insets.top + 8 },
             {
               opacity: opacity.interpolate({ inputRange: [0, 0.6, 1], outputRange: [0, 1, 1], extrapolate: 'clamp' }),
               // Entra deslizándose desde el borde derecho y sale de vuelta hacia él, mientras se desvanece

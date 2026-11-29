@@ -6,6 +6,7 @@ import Feather from '@expo/vector-icons/Feather'
 import { useAuth } from '../context/AuthContext'
 import { useChrome } from '../context/ChromeContext'
 import { moduleTrail } from '../navigation/breadcrumb'
+import { confirmLeave } from '../hooks/useDiscardGuard'
 import { useStyles, useTheme } from '../theme/ThemeContext'
 import { font } from '../theme/fonts'
 import { size, softShadow } from '../theme/layout'
@@ -66,7 +67,12 @@ const ScreenHeader = () => {
       <PressableScale
         scaleTo={0.9}
         style={styles.back}
-        onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
+        onPress={async () => {
+          // Un formulario con datos sin guardar pregunta antes de salir (M-06)
+          if (!(await confirmLeave())) return
+          if (router.canGoBack()) router.back()
+          else router.replace('/')
+        }}
         accessibilityLabel="Volver"
         accessibilityRole="button"
       >

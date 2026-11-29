@@ -9,7 +9,7 @@ import { useToast } from '../../../../context/ToastContext'
 import { usePageAction } from '../../../../context/ChromeContext'
 import { useStyles } from '../../../../theme/ThemeContext'
 import { font } from '../../../../theme/fonts'
-import { cardShadow, radius, NAV_SPACE } from '../../../../theme/layout'
+import { cardShadow, radius, NAV_SPACE, navInsetOf } from '../../../../theme/layout'
 import Button from '../../../../components/Button'
 import useWorkstation from '../../../../modules/workstation/useWorkstation'
 import WorkstationScanner from '../../../../modules/workstation/WorkstationScanner'
@@ -296,7 +296,7 @@ const WorkstationView = ({ token }) => {
   // Sin turno abierto: el puesto con la tarjeta del próximo turno (la web hace lo mismo), no un error de texto
   if (ws.closed && !station) {
     return (
-      <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom: 40 + insets.bottom + NAV_SPACE }]}>
+      <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom: 40 + navInsetOf(insets) + NAV_SPACE }]}>
         <StationHero closed={ws.closed} now={now} />
         <NextShiftCard closed={ws.closed} now={now} />
         <Button title="Actualizar" icon="refresh-cw" variant="save" onPress={ws.load} />
@@ -321,12 +321,12 @@ const WorkstationView = ({ token }) => {
     )
   }
 
-  const footerPadding = { paddingBottom: insets.bottom + NAV_SPACE + 12 }
+  const footerPadding = { paddingBottom: navInsetOf(insets) + NAV_SPACE + 12 }
   const catalog = station.stops ?? { programmed: [], unprogrammed: [] }
 
   return (
     <View style={{ flex: 1 }}>
-      <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom: 150 + insets.bottom + NAV_SPACE }]}>
+      <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom: 150 + navInsetOf(insets) + NAV_SPACE }]}>
         {operator ? <OperatorBar onChange={() => router.replace(MY_WORKSTATIONS_PATH)} onLogout={signOut} /> : null}
 
         <StationHero station={station} now={now} title={workstationNames} />

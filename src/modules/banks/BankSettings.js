@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { Pressable, Text, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import Feather from '@expo/vector-icons/Feather'
 import api, { toApiError } from '../../api/api'
@@ -15,6 +14,7 @@ import ErrorState from '../../components/ErrorState'
 import { InputField } from '../../components/forms'
 import Spinner from '../../components/Spinner'
 import PickerSheet from '../collectionManagement/PickerSheet'
+import FormScreen, { FormFooter, FormScroll } from '../../components/FormScreen'
 
 /**
  * Configurar un banco (banks/Settings.js de la web, permiso banks.settings): los tipos de cuenta que maneja el banco y,
@@ -50,7 +50,6 @@ const BankSettings = ({ id }) => {
   const router = useRouter()
   const toast = useToast()
   const confirm = useConfirm()
-  const insets = useSafeAreaInsets()
   const styles = useStyles(makeStyles)
   const { theme } = useTheme()
   const [state, setState] = useState({ loading: true, error: null, bank: null, accountTypes: [] })
@@ -136,8 +135,8 @@ const BankSettings = ({ id }) => {
   if (error) return <ErrorState error={error} onRetry={load} />
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+    <FormScreen>
+      <FormScroll contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         {loading ? (
           <View style={styles.center}>
             <Spinner screen>
@@ -191,12 +190,12 @@ const BankSettings = ({ id }) => {
             {available.length > 0 ? <Button variant="outline" icon="plus" title="Agregar tipo de cuenta" onPress={() => setPicking(true)} /> : null}
           </>
         )}
-      </ScrollView>
+      </FormScroll>
 
       {loading ? null : (
-        <View style={[styles.footer, { paddingBottom: insets.bottom + NAV_SPACE + 12 }]}>
+        <FormFooter style={styles.footer}>
           <Button variant="save" icon="save" title="Guardar" loading={saving} disabled={saving} onPress={save} />
-        </View>
+        </FormFooter>
       )}
 
       {picking ? (
@@ -214,7 +213,7 @@ const BankSettings = ({ id }) => {
           }}
         />
       ) : null}
-    </KeyboardAvoidingView>
+    </FormScreen>
   )
 }
 

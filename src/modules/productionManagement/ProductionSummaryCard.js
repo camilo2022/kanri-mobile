@@ -31,32 +31,34 @@ const Metric = ({ value, label }) => {
   )
 }
 
-const ProductionSummaryCard = ({ summary, levels = [] }) => {
+/** `loading`: mientras llegan las fichas los números se muestran como "—" (no como 0, que parecería un dato real). */
+const ProductionSummaryCard = ({ summary, levels = [], loading = false }) => {
   const styles = useStyles(makeStyles)
   const { byStatus, byPlace, units } = summary
+  const v = (value) => (loading ? '—' : (value ?? 0))
   return (
     <View style={styles.card}>
       <Text style={styles.title}>RESUMEN DE LA PROGRAMACIÓN</Text>
       <View style={styles.grid}>
-        <Metric value={summary.sheets} label="Fichas técnicas" />
-        <Metric value={summary.orders} label="Órdenes de producción" />
-        <Metric value={byStatus.Pendiente} label="Pendientes" />
-        <Metric value={byStatus.Aprobado} label="Aprobadas" />
-        <Metric value={byStatus.Cancelado} label="Canceladas" />
-        <Metric value={summary.sheetsWithoutOrders} label="Fichas sin orden" />
+        <Metric value={v(summary.sheets)} label="Fichas técnicas" />
+        <Metric value={v(summary.orders)} label="Órdenes de producción" />
+        <Metric value={v(byStatus.Pendiente)} label="Pendientes" />
+        <Metric value={v(byStatus.Aprobado)} label="Aprobadas" />
+        <Metric value={v(byStatus.Cancelado)} label="Canceladas" />
+        <Metric value={v(summary.sheetsWithoutOrders)} label="Fichas sin orden" />
       </View>
 
       <Text style={styles.title}>UNIDADES POR DESTINO</Text>
       <View style={styles.grid}>
-        <Metric value={units.NACIONAL} label="Nacional" />
-        <Metric value={units.MEDELLIN} label="Medellín" />
-        <Metric value={units.STARA} label="Stara" />
-        <Metric value={units.total} label="Total" />
+        <Metric value={v(units.NACIONAL)} label="Nacional" />
+        <Metric value={v(units.MEDELLIN)} label="Medellín" />
+        <Metric value={v(units.STARA)} label="Stara" />
+        <Metric value={v(units.total)} label="Total" />
       </View>
 
       <Text style={styles.title}>LUGAR DE PRODUCCIÓN</Text>
       <Text style={styles.note}>
-        {placeLabel(PLACE.BLESS)}: {byPlace.BLESS} · {placeLabel(PLACE.SATELITE)}: {byPlace.SATELITE}
+        {placeLabel(PLACE.BLESS)}: {v(byPlace.BLESS)} · {placeLabel(PLACE.SATELITE)}: {v(byPlace.SATELITE)}
       </Text>
 
       <Text style={styles.title}>PRIORIDADES</Text>
@@ -64,7 +66,7 @@ const ProductionSummaryCard = ({ summary, levels = [] }) => {
         {levels.map((level) => (
           <View key={level.value} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             <PriorityPill level={level} />
-            <Text style={styles.priorityCount}>{summary.byPriority[level.value] ?? 0}</Text>
+            <Text style={styles.priorityCount}>{v(summary.byPriority[level.value])}</Text>
           </View>
         ))}
       </View>

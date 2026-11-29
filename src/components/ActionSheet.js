@@ -3,7 +3,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Feather from '@expo/vector-icons/Feather'
 import { useStyles, useTheme } from '../theme/ThemeContext'
 import { font } from '../theme/fonts'
-import { radius } from '../theme/layout'
+import { radius, navInsetOf } from '../theme/layout'
 import IconBadge from './IconBadge'
 import PressableScale from './PressableScale'
 
@@ -38,7 +38,7 @@ const ActionSheet = ({ visible, onClose, title, subtitle, actions = [] }) => {
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
       <Pressable style={styles.backdrop} onPress={onClose}>
-        <Pressable style={[styles.sheet, { paddingBottom: insets.bottom + 12 }]}>
+        <Pressable style={[styles.sheet, { paddingBottom: navInsetOf(insets) + 12 }]}>
           <View style={styles.grabber} />
           <Text style={styles.title} numberOfLines={2}>
             {title}

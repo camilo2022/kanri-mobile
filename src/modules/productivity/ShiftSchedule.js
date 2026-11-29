@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 import Feather from '@expo/vector-icons/Feather'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useAuth } from '../../context/AuthContext'
 import { useConfirm } from '../../context/ConfirmContext'
 import { useToast } from '../../context/ToastContext'
@@ -49,6 +48,7 @@ import {
   workstationKey,
   workstationOf,
 } from './scheduleModel'
+import FormScreen, { FormFooter, FormScroll } from '../../components/FormScreen'
 
 const makeStyles = (t) => ({
   scroll: { paddingHorizontal: 12, paddingBottom: 130 + NAV_SPACE, gap: 0 },
@@ -114,7 +114,6 @@ const EDITABLE = ['Por iniciar', 'En curso']
 const ShiftSchedule = ({ id, shift: initialShift, processName, readOnly = false }) => {
   const styles = useStyles(makeStyles)
   const { theme } = useTheme()
-  const insets = useSafeAreaInsets()
   const toast = useToast()
   const confirm = useConfirm()
   const { can } = useAuth()
@@ -680,8 +679,8 @@ const ShiftSchedule = ({ id, shift: initialShift, processName, readOnly = false 
   const title = processName ?? shift.model?.name ?? 'Turno'
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+    <FormScreen>
+      <FormScroll contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <View style={styles.summary}>
           <IconBadge icon="calendar" tint="blue" size={48} />
           <View style={styles.summaryBody}>
@@ -750,13 +749,13 @@ const ShiftSchedule = ({ id, shift: initialShift, processName, readOnly = false 
             </PageCard>
           ))
         )}
-      </ScrollView>
+      </FormScroll>
 
       {planning && changes > 0 ? (
-        <View style={[styles.footer, { paddingBottom: insets.bottom + NAV_SPACE + 12 }]}>
+        <FormFooter style={styles.footer}>
           <Button title="Descartar" variant="light" disabled={busy} onPress={discard} style={{ flex: 1 }} />
           <Button title={`Guardar (${changes})`} icon="save" variant="save" loading={busy} disabled={busy} onPress={saveAll} style={{ flex: 1.4 }} />
-        </View>
+        </FormFooter>
       ) : null}
 
       <ScheduleEmployeesSheet
@@ -767,7 +766,7 @@ const ShiftSchedule = ({ id, shift: initialShift, processName, readOnly = false 
         onClose={() => setStaffing(null)}
         onApply={applyStaff}
       />
-    </KeyboardAvoidingView>
+    </FormScreen>
   )
 }
 

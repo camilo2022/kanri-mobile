@@ -44,6 +44,9 @@ export const processStatusTone = (status) => {
   return 'gray'
 }
 
+/** Etiqueta del estado de un proceso: el backend guarda "En revision" sin tilde y en pantalla va "En revisión". */
+export const processStatusLabel = (status) => (status === 'En revision' ? 'En revisión' : status)
+
 /** Fecha 'YYYY-MM-DD' a 'DD/MM/AAAA'. */
 export const formatDay = (value) => (value ? String(value).slice(0, 10).split('-').reverse().join('/') : '—')
 

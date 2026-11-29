@@ -34,7 +34,7 @@ const Avatar = ({ uri, name, size = 44, icon = false, ring = false, onBrand = fa
   const face = (
     <View style={[styles.box, onBrand && styles.boxOnBrand, shape, !ring && style]}>
       {uri && !failed ? (
-        <Image source={{ uri }} style={shape} resizeMode="cover" onError={() => setFailed(true)} />
+        <Image source={{ uri }} style={shape} resizeMode="cover" resizeMethod="resize" onError={() => setFailed(true)} />
       ) : icon ? (
         <Feather name="user" size={size * 0.5} color={fg} />
       ) : (

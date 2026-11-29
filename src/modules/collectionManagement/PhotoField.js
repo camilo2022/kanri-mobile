@@ -96,7 +96,7 @@ const PhotoField = ({ label, photo, onChange, disabled, errors = [] }) => {
           disabled={!uri}
           accessibilityLabel={`Ver ${label}`}
         >
-          {uri ? <Image source={{ uri }} style={styles.image} resizeMode="cover" /> : <Feather name="image" size={30} color={theme.gray400} />}
+          {uri ? <Image source={{ uri }} style={styles.image} resizeMode="cover" resizeMethod="resize" /> : <Feather name="image" size={30} color={theme.gray400} />}
           {photo?.local ? (
             <View style={styles.newTag}>
               <Text style={styles.newTagText}>NUEVA</Text>
@@ -139,7 +139,7 @@ const PhotoField = ({ label, photo, onChange, disabled, errors = [] }) => {
           <Pressable style={[styles.previewClose, { top: insets.top + 12 }]} onPress={() => setPreview(false)} accessibilityLabel="Cerrar">
             <Feather name="x" size={22} color={theme.onBrand} />
           </Pressable>
-          {uri ? <Image source={{ uri }} style={styles.previewImage} resizeMode="contain" /> : null}
+          {uri ? <Image source={{ uri }} style={styles.previewImage} resizeMode="contain" resizeMethod="resize" /> : null}
         </Pressable>
       </Modal>
     </View>

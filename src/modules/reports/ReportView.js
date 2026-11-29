@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Pressable, ScrollView, Text, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import Feather from '@expo/vector-icons/Feather'
@@ -12,6 +12,7 @@ import { useStyles, useTheme } from '../../theme/ThemeContext'
 import { font } from '../../theme/fonts'
 import { cardShadow, radius, NAV_SPACE } from '../../theme/layout'
 import Button from '../../components/Button'
+import Pagination from '../../components/Pagination'
 import Spinner from '../../components/Spinner'
 import ReportColumnsSheet from './ReportColumnsSheet'
 import ReportContext from './ReportContext'
@@ -68,6 +69,9 @@ const ReportScreen = ({ reportId }) => {
   const { permissions } = useAuth()
   const [columnsOpen, setColumnsOpen] = useState(false)
   const [errors, setErrors] = useState(null)
+  // Al filtrar se baja hasta los resultados: el indicador "Generando reporte..." queda debajo de los filtros, fuera de vista
+  const scrollRef = useRef(null)
+  const resultsY = useRef(0)
   const state = useReport(reportId)
   const { report } = state
 
@@ -112,22 +116,26 @@ const ReportScreen = ({ reportId }) => {
       cancelText: 'Cancelar',
     })
     if (!ok) {
-      toast.error('Acción cancelada')
+      toast.info('Acción cancelada')
       return
     }
     router.back()
   }
 
-  const runGenerate = async () => {
+  // Una petición cancelada (otro Filtrar o salir de la pantalla) devuelve false y no muestra aviso
+  const runRequest = async (action, successMessage) => {
     setErrors(null)
+    scrollRef.current?.scrollTo({ y: Math.max(resultsY.current - 12, 0), animated: true })
     try {
-      await state.generate()
-      toast.success('Reporte generado correctamente')
+      const done = await action()
+      if (done && successMessage) toast.success(successMessage)
     } catch (error) {
       setErrors(error?.errors ?? null)
       toast.error(error?.errors?.authorization ?? messageOf(error, 'No fue posible generar el reporte'))
     }
   }
+
+  const runGenerate = () => runRequest(state.generate, 'Reporte generado correctamente')
 
   const runExport = async () => {
     try {
@@ -162,7 +170,7 @@ const ReportScreen = ({ reportId }) => {
 
   return (
     <>
-      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+      <ScrollView ref={scrollRef} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <View style={styles.card}>
           <View style={styles.head}>
             <Text style={styles.kicker}>REPORTE SELECCIONADO</Text>
@@ -246,7 +254,13 @@ const ReportScreen = ({ reportId }) => {
           )}
         </View>
 
-        <View style={styles.card}>
+        <View
+          style={styles.card}
+          onLayout={(event) => {
+            const { y, height } = event.nativeEvent.layout
+            resultsY.current = y + height
+          }}
+        >
           <ReportFilters state={state} error={errors?.filters} />
           {activeFilters > 0 ? <Text style={styles.note}>{activeFilters} filtro(s) con valor</Text> : null}
         </View>
@@ -257,7 +271,26 @@ const ReportScreen = ({ reportId }) => {
             <Text style={styles.workingText}>Generando reporte...</Text>
           </View>
         ) : state.data !== undefined ? (
-          <ReportResults reportName={report.name} rows={state.data} fields={state.dataFields ?? []} levels={state.dataLevels} selectedFields={state.selectedFields} />
+          <ReportResults
+            reportName={report.name}
+            rows={state.data}
+            fields={state.dataFields ?? []}
+            levels={state.dataLevels}
+            selectedFields={state.selectedFields}
+            unit={report.settings?.source ? 'referencias' : 'registros'}
+            pagination={state.pagination}
+          />
+        ) : null}
+
+        {!state.generating && state.data !== undefined && state.pagination?.total_pages > 1 ? (
+          <Pagination
+            current={state.pagination.current_page}
+            last={state.pagination.total_pages}
+            perPage={state.perPage}
+            total={state.pagination.total}
+            onPage={(page) => page !== state.pagination.current_page && runRequest(() => state.changePage(page))}
+            onPerPage={(value) => runRequest(() => state.changePerPage(value))}
+          />
         ) : null}
       </ScrollView>
 

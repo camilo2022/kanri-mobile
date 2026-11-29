@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Switch, Text, View } from 'react-native'
+import { Image, Modal, Platform, Pressable, ScrollView, Switch, Text, View } from 'react-native'
 import Spinner from '../../components/Spinner'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useRouter } from 'expo-router'
@@ -11,7 +11,7 @@ import { usePageAction } from '../../context/ChromeContext'
 import TrademarksService from '../../services/trademarks.service'
 import { useStyles, useTheme } from '../../theme/ThemeContext'
 import { font } from '../../theme/fonts'
-import { cardShadow, radius, NAV_SPACE } from '../../theme/layout'
+import { cardShadow, radius, NAV_SPACE, navInsetOf } from '../../theme/layout'
 import ActionSheet from '../../components/ActionSheet'
 import Button from '../../components/Button'
 import { InputField } from '../../components/forms'
@@ -21,6 +21,8 @@ import SearchInput from '../../components/SearchInput'
 import Dots from '../../components/Dots'
 import StatusPill from '../../components/StatusPill'
 import { fileUrl } from './fileUrl'
+import FormScreen from '../../components/FormScreen'
+import useKeyboard from '../../hooks/useKeyboard'
 
 /**
  * Gestionar Configuración de una marca (Trademarks > Show.js de la web, permiso trademarks.settings):
@@ -93,6 +95,7 @@ const TrademarkSettings = ({ id }) => {
   const styles = useStyles(makeStyles)
   const { theme } = useTheme()
   const insets = useSafeAreaInsets()
+  const keyboard = useKeyboard()
   const { can } = useAuth()
   const [trademark, setTrademark] = useState(null)
   const [sizes, setSizes] = useState([])
@@ -233,7 +236,7 @@ const TrademarkSettings = ({ id }) => {
       success: !active,
     })
     if (!ok) {
-      toast.error('Acción cancelada')
+      toast.info('Acción cancelada')
       return
     }
     try {
@@ -277,7 +280,7 @@ const TrademarkSettings = ({ id }) => {
         <View style={styles.summary}>
           <View style={styles.logo}>
             {logo ? (
-              <Image source={{ uri: logo }} style={styles.logoImage} resizeMode="contain" />
+              <Image source={{ uri: logo }} style={styles.logoImage} resizeMode="contain" resizeMethod="resize" />
             ) : (
               <Feather name="award" size={24} color={theme.navyText} />
             )}
@@ -399,9 +402,9 @@ const TrademarkSettings = ({ id }) => {
 
       {/* Editor de la regla: hoja desde abajo con los dos campos y un solo botón Guardar */}
       <Modal visible={!!rule} transparent animationType="slide" onRequestClose={closeEditor} statusBarTranslucent>
-        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <FormScreen sheet>
           <Pressable style={styles.backdrop} onPress={closeEditor}>
-            <Pressable style={[styles.sheet, { paddingBottom: insets.bottom + 16 }]}>
+            <Pressable style={[styles.sheet, { paddingBottom: keyboard.open ? 16 : navInsetOf(insets) + 16 }]}>
               <View style={styles.grabber} />
               <View style={styles.sheetHead}>
                 <Text style={styles.sheetTitle}>{editing ? 'Editar Validación' : 'Nueva Validación'}</Text>
@@ -444,7 +447,7 @@ const TrademarkSettings = ({ id }) => {
               ) : null}
             </Pressable>
           </Pressable>
-        </KeyboardAvoidingView>
+        </FormScreen>
       </Modal>
     </View>
   )

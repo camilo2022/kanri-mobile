@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react'
-import { Animated, Easing, Image, Keyboard, Platform, View } from 'react-native'
+import { Animated, Easing, Image, View } from 'react-native'
 import { usePathname, useRouter } from 'expo-router'
 import Feather from '@expo/vector-icons/Feather'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useStyles, useTheme } from '../theme/ThemeContext'
 import PressableScale from './PressableScale'
+import useKeyboard from '../hooks/useKeyboard'
+import { confirmLeave } from '../hooks/useDiscardGuard'
+import { navInsetOf } from '../theme/layout'
 
 const LOGO = require('../../assets/logo-b.png')
 const LOGO_WHITE = require('../../assets/logo-b-white.png')
@@ -66,20 +69,6 @@ const ITEMS = {
   profile: { path: '/profile', label: 'Perfil', icon: 'user' },
 }
 
-const useKeyboardOpen = () => {
-  const [open, setOpen] = useState(false)
-  useEffect(() => {
-    if (Platform.OS === 'web') return undefined
-    const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', () => setOpen(true))
-    const hide = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setOpen(false))
-    return () => {
-      show.remove()
-      hide.remove()
-    }
-  }, [])
-  return open
-}
-
 /** Un acceso: solo el icono, centrado; al activarse se pinta una pastilla hundida detrás (animado). */
 const NavItem = ({ item, active, onPress, theme, styles }) => {
   const [progress] = useState(() => new Animated.Value(active ? 1 : 0))
@@ -119,7 +108,7 @@ const BottomBar = () => {
   const pathname = usePathname()
   const styles = useStyles(makeStyles)
   const { theme } = useTheme()
-  const keyboardOpen = useKeyboardOpen()
+  const keyboardOpen = useKeyboard().open
 
   if (keyboardOpen) return null
 
@@ -128,11 +117,14 @@ const BottomBar = () => {
   keys.splice(Math.floor((keys.length + 1) / 2), 0, 'home')
 
   return (
-    <View style={[styles.wrap, { paddingBottom: insets.bottom + 10 }]} pointerEvents="box-none">
+    <View style={[styles.wrap, { paddingBottom: navInsetOf(insets) + 10 }]} pointerEvents="box-none">
       <View style={styles.light}>
         <View style={styles.dark}>
           {keys.map((key) => (
-            <NavItem key={key} item={ITEMS[key]} active={pathname === ITEMS[key].path} onPress={() => router.navigate(ITEMS[key].path)} theme={theme} styles={styles} />
+            <NavItem key={key} item={ITEMS[key]} active={pathname === ITEMS[key].path} onPress={async () => {
+                // Un formulario con datos sin guardar pregunta antes de salir (M-06)
+                if (await confirmLeave()) router.navigate(ITEMS[key].path)
+              }} theme={theme} styles={styles} />
           ))}
         </View>
       </View>

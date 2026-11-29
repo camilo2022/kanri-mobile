@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Text, View } from "react-native";
+import { useIsFocused } from "expo-router";
 import Feather from "@expo/vector-icons/Feather";
 import Svg, { Circle } from "react-native-svg";
 import EmptyState from "../../components/EmptyState";
@@ -260,6 +261,13 @@ const Line = ({ icon, children }) => {
   );
 };
 
+// Carita animada solo mientras la pantalla está enfocada: sus bucles (parpadeo, chispas sin driver nativo) corren en el
+// hilo de JS y, si la pantalla queda debajo en la pila, seguirían consumiendo CPU y memoria sin que nadie los vea
+const BoardFace = (props) => {
+  const focused = useIsFocused();
+  return <EfficiencyFace {...props} animated={focused} />;
+};
+
 const Summary = ({ total, updatedAt }) => {
   const styles = useStyles(makeStyles);
   const { theme } = useTheme();
@@ -270,7 +278,7 @@ const Summary = ({ total, updatedAt }) => {
   return (
     <View style={styles.summary}>
       <View style={styles.summaryTop}>
-        <EfficiencyFace level={level} size={64} />
+        <BoardFace level={level} size={64} />
         <View style={{ flex: 1 }}>
           <Text style={[styles.summaryValue, { color: colors.fg }]}>
             {percent(total.efficiency)}
@@ -662,7 +670,7 @@ const ComplianceCards = ({ shift }) => {
           })}
           <UnplannedNote references={plan.unplanned} />
           <View style={styles.planMessage}>
-            <EfficiencyFace level={level} size={40} />
+            <BoardFace level={level} size={40} />
             <Text style={[styles.cardSub, { flex: 1 }]}>{message}</Text>
             {level === "high" ? (
               <Feather name="award" size={22} color={theme.success} />
@@ -896,12 +904,15 @@ const TotalCard = ({ total }) => {
 const ShiftBoard = ({ shift, process, updatedAt }) => {
   const [now, setNow] = useState(() => Date.now());
   const [tab, setTab] = useState("general");
+  const focused = useIsFocused();
 
-  // El reloj avanza cada minuto para que los trabajos en curso sumen tiempo aunque no llegue una respuesta nueva
+  // El reloj avanza cada minuto para que los trabajos en curso sumen tiempo aunque no llegue una respuesta nueva. Solo
+  // corre con la pantalla enfocada (al volver a ella sigue desde el minuto siguiente)
   useEffect(() => {
+    if (!focused) return undefined;
     const timer = setInterval(() => setNow(Date.now()), 60000);
     return () => clearInterval(timer);
-  }, []);
+  }, [focused]);
 
   const moment = Math.max(now, updatedAt ?? 0);
   const tabs = useMemo(() => subprocessTabs(shift, process), [shift, process]);

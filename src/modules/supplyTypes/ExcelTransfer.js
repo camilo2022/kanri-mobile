@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Feather from '@expo/vector-icons/Feather'
 import { useStyles, useTheme } from '../../theme/ThemeContext'
 import { font } from '../../theme/fonts'
-import { radius } from '../../theme/layout'
+import { radius, navInsetOf } from '../../theme/layout'
 import Button from '../../components/Button'
 
 /**
@@ -63,7 +63,7 @@ export const ImportReportModal = ({ report, onClose }) => {
   return (
     <Modal visible={!!report} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
       <Pressable style={styles.sheetBackdrop} onPress={onClose}>
-        <Pressable style={[styles.sheet, { paddingBottom: insets.bottom + 12 }]}>
+        <Pressable style={[styles.sheet, { paddingBottom: navInsetOf(insets) + 12 }]}>
           <View style={styles.grabber} />
           <View style={styles.head}>
             <View style={styles.headIcon}>

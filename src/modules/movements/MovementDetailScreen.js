@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native'
 import Spinner from '../../components/Spinner'
 import Feather from '@expo/vector-icons/Feather'
@@ -14,7 +14,8 @@ import InfoLine from '../../components/InfoLine'
 import PageCard from '../../components/PageCard'
 import StatusPill from '../../components/StatusPill'
 import { useRouteParams } from '../../navigation/params'
-import MovementsService from '../../services/movements.service'
+import MovementsService, { isCanceled } from '../../services/movements.service'
+import { NETWORK_MESSAGE } from '../../api/api'
 import MovementProductivity from '../productivity/MovementProductivity'
 import MovementDecisionSheet from './MovementDecisionSheet'
 import MovementTransfer from './MovementTransfer'
@@ -360,33 +361,41 @@ const MovementDetailScreen = () => {
 
   // Recargar = subir el contador: el efecto de abajo vuelve a pedir el movimiento (sirve para reintentar y refrescar)
   const [version, setVersion] = useState(0)
+  // Ya hay un movimiento en pantalla (las recargas que fallan por red no avisan)
+  const shown = useRef(false)
   const reload = useCallback(() => setVersion((value) => value + 1), [])
 
   useEffect(() => {
     if (!allowed) return undefined
-    let active = true
+    // Cada carga tiene su propio AbortController: al salir de la pantalla o al pedir otra recarga se cancela la
+    // anterior, y una petición cancelada u obsoleta no muestra aviso ni pinta nada
+    const controller = new AbortController()
     const run = async () => {
       try {
-        const response = await MovementsService.find(id)
-        if (!active) return
+        // find reintenta una vez si falla la red, antes de dar el error
+        const response = await MovementsService.find(id, { signal: controller.signal })
+        if (controller.signal.aborted) return
+        shown.current = true
         setMovement(withProductivityOrigins(response.data.movement))
         setStatuses(response.data.statuses ?? [])
       } catch (error) {
-        if (!active) return
-        setMovement(null)
+        if (controller.signal.aborted || isCanceled(error)) return
+        // Recarga en segundo plano con datos ya en pantalla: un fallo de red o de tiempo no se avisa (M-28: salía el
+        // falso "No hay conexión" con la red activa); se sigue viendo lo cargado y se puede deslizar para reintentar
+        const network = !!error?.error?.timeout || error?.error?.message === NETWORK_MESSAGE
+        if (network && shown.current) return
+        // En una recarga (deslizar hacia abajo, tras aprobar o trasladar) que falla se conserva lo que ya se veía:
+        // solo se avisa (no se borra el movimiento). Sin datos previos se muestra la pantalla de "Reintentar"
         toast.error(error?.error?.message ?? error?.message ?? 'No se pudo cargar el movimiento')
       } finally {
-        if (active) {
+        if (!controller.signal.aborted) {
           setLoading(false)
           setRefreshing(false)
         }
       }
     }
     run()
-    // Si se sale de la pantalla antes de que llegue la respuesta, no se pinta nada
-    return () => {
-      active = false
-    }
+    return () => controller.abort()
   }, [allowed, id, toast, version])
 
   const sizes = useMemo(() => movement?.production_order_detail?.model?.trademark?.sizes ?? [], [movement])
@@ -471,7 +480,7 @@ const MovementDetailScreen = () => {
       success: kind === 'approve',
     })
     if (!ok) {
-      toast.error('Acción cancelada')
+      toast.info('Acción cancelada')
       return
     }
     if (bulkLoading) return

@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 import Spinner from '../../../../../components/Spinner'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useRouter } from 'expo-router'
 import { useAuth } from '../../../../../context/AuthContext'
 import { useConfirm } from '../../../../../context/ConfirmContext'
@@ -16,6 +15,7 @@ import SheetEditor from '../../../../../modules/collectionManagement/SheetEditor
 import { buildPayload, createSheet, isLocked, isNewSheet } from '../../../../../modules/collectionManagement/sheetModel'
 import { useRouteParams } from '../../../../../navigation/params'
 import { NAV_SPACE } from '../../../../../theme/layout'
+import FormScreen, { FormFooter, FormScroll } from '../../../../../components/FormScreen'
 
 /**
  * Gestión de Colecciones, paso 3 (/management/collections/sheets/edit): editor de una ficha técnica (una fila de la
@@ -41,7 +41,6 @@ const SheetScreen = () => {
   const router = useRouter()
   const toast = useToast()
   const confirm = useConfirm()
-  const insets = useSafeAreaInsets()
   const styles = useStyles(makeStyles)
   const { can } = useAuth()
   const canSave = can('management.collections.save')
@@ -137,7 +136,7 @@ const SheetScreen = () => {
       cancelText: 'Cancelar',
     })
     if (!ok) {
-      toast.error('Acción cancelada')
+      toast.info('Acción cancelada')
       return
     }
     setSaving(true)
@@ -175,7 +174,7 @@ const SheetScreen = () => {
       danger: true,
     })
     if (!ok) {
-      toast.error('Acción cancelada')
+      toast.info('Acción cancelada')
       return
     }
     pendingRef.current = false
@@ -205,8 +204,8 @@ const SheetScreen = () => {
   const showFooter = canSave && (!readOnly || pending)
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={[styles.scroll, !showFooter && { paddingBottom: 40 + NAV_SPACE }]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+    <FormScreen>
+      <FormScroll contentContainerStyle={[styles.scroll, !showFooter && { paddingBottom: 40 + NAV_SPACE }]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <SheetEditor
           sheet={sheet}
           original={original}
@@ -217,9 +216,9 @@ const SheetScreen = () => {
           unsaved={pending}
           onChange={(updater) => setDraft((current) => updater(current ?? stored ?? original))}
         />
-      </ScrollView>
+      </FormScroll>
       {showFooter ? (
-        <View style={[styles.footer, { paddingBottom: insets.bottom + NAV_SPACE + 12 }]}>
+        <FormFooter style={styles.footer}>
           <View style={styles.footerRow}>
             {pending || isNew ? (
               <Button
@@ -240,9 +239,9 @@ const SheetScreen = () => {
               style={{ flex: 1.4 }}
             />
           </View>
-        </View>
+        </FormFooter>
       ) : null}
-    </KeyboardAvoidingView>
+    </FormScreen>
   )
 }
 

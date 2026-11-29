@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, Text, TextInput, View } from 'react-native'
+import { Pressable, RefreshControl, Text, TextInput, View } from 'react-native'
 import Feather from '@expo/vector-icons/Feather'
 import Spinner from '../../../../components/Spinner'
 import { useAuth } from '../../../../context/AuthContext'
@@ -16,6 +16,7 @@ import StatusPill from '../../../../components/StatusPill'
 import BuildersService from '../../../../services/builders.service'
 import ProductsService from '../../../../services/products.service'
 import TrademarksService from '../../../../services/trademarks.service'
+import FormScreen, { FormScroll } from '../../../../components/FormScreen'
 
 /**
  * Gestión de Constructor (/management/production/builders), la "G. del Constructor" de la web
@@ -300,8 +301,8 @@ const BuildersScreen = () => {
   }
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={reload} />}>
+    <FormScreen>
+      <FormScroll contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={reload} />}>
         {canSubmit ? (
           <View style={[styles.card, form.editingId && styles.cardEditing]}>
             <View style={styles.head}>
@@ -439,8 +440,8 @@ const BuildersScreen = () => {
             </View>
           ))
         )}
-      </ScrollView>
-    </KeyboardAvoidingView>
+      </FormScroll>
+    </FormScreen>
   )
 }
 

@@ -3,6 +3,7 @@ import { FlatList, Modal, Pressable, Switch, Text, TextInput, View } from 'react
 import Feather from '@expo/vector-icons/Feather'
 import DateTimeHost from './DateTimeHost'
 import Dots from './Dots'
+import { useErrorReveal, useFormKeyboard } from './FormScreen'
 import useWaitingOptions from '../hooks/useWaitingOptions'
 import { useStyles, useTheme } from '../theme/ThemeContext'
 import { font } from '../theme/fonts'
@@ -98,10 +99,45 @@ export const FieldLabel = ({ icon, label, required, aside }) => {
   )
 }
 
-export const InputField = ({ icon, label, required, errors, value, onChangeText, upper = false, prefix, bare = false, deferred = false, ...rest }) => {
+// Búsqueda sin distinguir tildes ni mayúsculas ("MEDELLIN" encuentra "MEDELLÍN"), como el buscador de los listados
+export const normalizeSearch = (text) =>
+  String(text ?? '')
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .trim()
+
+export const InputField = ({ ref, icon, label, required, errors, value, onChangeText, upper = false, prefix, bare = false, deferred = false, onFocus, onBlur, ...rest }) => {
   const styles = useStyles(makeStyles)
   const { theme } = useTheme()
   const [focused, setFocused] = useState(false)
+  // Dentro de un FormScreen, al enfocar el campo el formulario se desplaza para dejarlo visible sobre el teclado y el pie
+  const form = useFormKeyboard()
+  const groupRef = useRef(null)
+  useErrorReveal(groupRef, errors)
+  // Tecla "Siguiente" (M-27): dentro de un FormScreen cada campo de una línea pasa al siguiente SIN cerrar el teclado;
+  // el último muestra "Listo" y cierra el teclado. Si el formulario define su propio returnKeyType/onSubmitEditing, manda
+  const inputRef = useRef(null)
+  // El nodo también en estado, para saber en el render si este campo es el último del formulario
+  const [inputNode, setInputNode] = useState(null)
+  const setInputRef = (node) => {
+    inputRef.current = node
+    if (node && node !== inputNode) setInputNode(node)
+    if (typeof ref === 'function') ref(node)
+    else if (ref) ref.current = node
+  }
+  const registerInput = form?.registerInput
+  useEffect(() => registerInput?.(() => inputRef.current), [registerInput])
+  const isLast = !!inputNode && form?.lastNode === inputNode
+  const chain = !!form && !rest.multiline && rest.onSubmitEditing === undefined && rest.returnKeyType === undefined
+  const chainProps = chain
+    ? {
+        returnKeyType: isLast ? 'done' : 'next',
+        submitBehavior: isLast ? 'blurAndSubmit' : 'submit',
+        blurOnSubmit: isLast,
+        onSubmitEditing: () => form.focusNext(inputRef.current),
+      }
+    : {}
   // `deferred`: en pantallas pesadas (la ficha técnica) lo que se teclea se ve al instante y el cambio se avisa al padre
   // a los 250 ms de dejar de escribir (o al salir del campo), para no redibujar toda la pantalla en cada letra
   const [local, setLocal] = useState(null)
@@ -133,22 +169,29 @@ export const InputField = ({ icon, label, required, errors, value, onChangeText,
   }
   const invalid = Array.isArray(errors) ? errors.length > 0 : !!errors
   return (
-    <View style={styles.group}>
+    <View ref={groupRef} collapsable={false} style={styles.group} onLayout={form?.recomputeLast}>
       <FieldLabel icon={icon} label={label} required={required} />
       <View style={[styles.box, bare && styles.bare, focused && (bare ? styles.bareFocused : styles.focused), invalid && (bare ? styles.bareInvalid : styles.invalid)]}>
         {prefix ? <Text style={styles.prefix}>{prefix}</Text> : null}
         <TextInput
+          ref={setInputRef}
           value={local ?? value ?? ''}
           onChangeText={change}
           style={[styles.input, bare && styles.bareText]}
           placeholderTextColor={theme.gray400}
           autoCapitalize={upper ? 'characters' : 'none'}
-          onFocus={() => setFocused(true)}
-          onBlur={() => {
+          {...chainProps}
+          {...rest}
+          onFocus={(event) => {
+            setFocused(true)
+            form?.reveal(groupRef.current)
+            onFocus?.(event)
+          }}
+          onBlur={(event) => {
             setFocused(false)
             flush()
+            onBlur?.(event)
           }}
-          {...rest}
         />
       </View>
       <Errors errors={errors} />
@@ -183,6 +226,8 @@ export const DateField = ({ icon = 'calendar', label, required, errors, value, o
   const { theme } = useTheme()
   const [open, setOpen] = useState(false)
   const invalid = Array.isArray(errors) ? errors.length > 0 : !!errors
+  const groupRef = useRef(null)
+  useErrorReveal(groupRef, errors)
   // Sin valor, el calendario abre en hoy; si hoy queda fuera del máximo (por ejemplo la mayoría de edad), abre en el máximo
   const now = new Date()
   const date = value ? new Date(`${String(value).slice(0, 10)}T12:00:00`) : maximumDate && now > maximumDate ? maximumDate : now
@@ -196,7 +241,7 @@ export const DateField = ({ icon = 'calendar', label, required, errors, value, o
   }
 
   return (
-    <View style={styles.group}>
+    <View ref={groupRef} collapsable={false} style={styles.group}>
       <FieldLabel icon={bare ? undefined : icon} label={label} required={required} />
       <Pressable style={[styles.box, bare && styles.bare, invalid && (bare ? styles.bareInvalid : styles.invalid), disabled && { opacity: 0.5 }]} disabled={disabled} onPress={() => setOpen(true)}>
         <Text style={[styles.value, bare && styles.bareText, !show && styles.placeholder]}>{show ?? (bare ? '' : 'DD/MM/AAAA')}</Text>
@@ -240,14 +285,16 @@ export const SelectField = ({ icon, label, required, errors, value, onChange, op
   const [query, setQuery] = useState('')
   const { empty, waiting } = useWaitingOptions(options)
   const invalid = Array.isArray(errors) ? errors.length > 0 : !!errors
+  const groupRef = useRef(null)
+  useErrorReveal(groupRef, errors)
   // Se compara como texto, igual que la web: un valor guardado como "5" debe encontrar la opción 5
   const same = (a, b) => a !== null && a !== undefined && b !== null && b !== undefined && String(a) === String(b)
   const selected = options.find((option) => same(option.value, value))
   // `tone`: (valor) => 'success'|'info'|'danger'|'warning'; el propio select toma el color del estado elegido, como en la web
   const tinted = tone && selected ? toneColors(theme, tone(selected.value)) : null
   const filtered = useMemo(() => {
-    const text = query.trim().toLowerCase()
-    return text ? options.filter((option) => [option.label, ...(option.groups ?? [])].join(' ').toLowerCase().includes(text)) : options
+    const text = normalizeSearch(query)
+    return text ? options.filter((option) => normalizeSearch([option.label, ...(option.groups ?? [])].join(' ')).includes(text)) : options
   }, [options, query])
 
   // Con grupos, la lista intercala un encabezado cada vez que cambia el proceso (o el subproceso) de la opción
@@ -267,7 +314,7 @@ export const SelectField = ({ icon, label, required, errors, value, onChange, op
   }, [filtered])
 
   return (
-    <View style={styles.group}>
+    <View ref={groupRef} collapsable={false} style={styles.group}>
       <FieldLabel icon={icon} label={label} required={required} aside={aside} />
       <Pressable style={[styles.box, bare && styles.bare, tinted && { backgroundColor: tinted.bg, borderColor: tinted.fg }, invalid && (bare ? styles.bareInvalid : styles.invalid), (disabled || (empty && !selected)) && { opacity: bare ? 1 : 0.6 }]} onPress={disabled || (empty && !selected) ? undefined : () => setOpen(true)}>
         {renderIcon && selected ? renderIcon(selected.value, theme.navyText) : null}

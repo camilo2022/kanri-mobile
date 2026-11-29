@@ -5,6 +5,7 @@ import Feather from '@expo/vector-icons/Feather'
 import { useStyles, useTheme } from '../theme/ThemeContext'
 import { font } from '../theme/fonts'
 import Button from './Button'
+import { navInsetOf } from '../theme/layout'
 
 /**
  * Calendario para elegir una fecha, con el patrón móvil de la app (como `MultiSelectField`): hoja desde abajo con
@@ -92,7 +93,7 @@ const CalendarBody = ({ title = 'Selecciona la fecha', value, minimumDate, maxim
   return (
     <Modal visible transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
       <Pressable style={styles.backdrop} onPress={onClose}>
-        <Pressable style={[styles.sheet, { paddingBottom: insets.bottom + 12 }]}>
+        <Pressable style={[styles.sheet, { paddingBottom: navInsetOf(insets) + 12 }]}>
           <View style={styles.grabber} />
           <Text style={styles.title}>{title}</Text>
           <Text style={styles.subtitle}>{label}</Text>

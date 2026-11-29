@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 import Spinner from '../../../../../components/Spinner'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { usePreventRemove, useRouter } from 'expo-router'
 import { useAuth } from '../../../../../context/AuthContext'
 import { useConfirm } from '../../../../../context/ConfirmContext'
@@ -38,6 +37,8 @@ import {
 } from '../../../../../modules/productionManagement/orderFormModel'
 import { useRouteParams } from '../../../../../navigation/params'
 import { NAV_SPACE } from '../../../../../theme/layout'
+import FormScreen, { FormFooter, FormScroll } from '../../../../../components/FormScreen'
+import { DISCARD_QUESTION } from '../../../../../hooks/useDiscardGuard'
 
 /**
  * Gestión de Producción, editor de una orden (/management/production/orders/edit). Con `orderId` edita una orden
@@ -83,7 +84,6 @@ const OrderScreen = () => {
   const router = useRouter()
   const toast = useToast()
   const confirm = useConfirm()
-  const insets = useSafeAreaInsets()
   const styles = useStyles(makeStyles)
   const { can } = useAuth()
   const readOnly = !can('management.production.save')
@@ -197,17 +197,8 @@ const OrderScreen = () => {
 
   // Aviso al salir con cambios sin guardar (flecha del encabezado, gesto o botón atrás de Android)
   const disablePrevention = usePreventRemove(dirty && !leaving && !readOnly, async ({ repeat }) => {
-    const ok = await confirm({
-      icon: 'warning',
-      title: isNew ? 'Descartar orden de producción' : 'Cambios sin guardar',
-      message: isNew
-        ? 'La orden de producción nueva no se ha guardado. La información ingresada será eliminada.'
-        : 'Los cambios de esta orden de producción aún no se han guardado y se perderán.',
-      question: '¿Deseas salir sin guardar?',
-      confirmText: 'Sí, salir',
-      cancelText: 'Seguir editando',
-      danger: true,
-    })
+    // Mismo texto en toda la app (flecha, Atrás de Android y menú inferior)
+    const ok = await confirm(DISCARD_QUESTION)
     if (!ok) return
     setLeaving(true)
     repeat()
@@ -266,7 +257,7 @@ const OrderScreen = () => {
       cancelText: 'Cancelar',
     })
     if (!ok) {
-      toast.error('Acción cancelada')
+      toast.info('Acción cancelada')
       return
     }
 
@@ -303,8 +294,8 @@ const OrderScreen = () => {
   }
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={[styles.scroll, readOnly && { paddingBottom: 40 + NAV_SPACE }]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+    <FormScreen>
+      <FormScroll contentContainerStyle={[styles.scroll, readOnly && { paddingBottom: 40 + NAV_SPACE }]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <OrderEditor
           sheet={sheet}
           isNew={isNew}
@@ -331,14 +322,14 @@ const OrderScreen = () => {
           onAddStara={() => setStaraOpen(true)}
           onChangeDate={onChangeDate}
         />
-      </ScrollView>
+      </FormScroll>
       {readOnly ? null : (
-        <View style={[styles.footer, { paddingBottom: insets.bottom + NAV_SPACE + 12 }]}>
+        <FormFooter style={styles.footer}>
           <Button variant="success" icon="save" title={isNew ? 'Crear orden' : 'Guardar orden'} loading={saving} onPress={save} />
-        </View>
+        </FormFooter>
       )}
       <StaraProductSheet visible={staraOpen} sheet={sheet} onClose={() => setStaraOpen(false)} onCreated={onStaraCreated} />
-    </KeyboardAvoidingView>
+    </FormScreen>
   )
 }
 

@@ -4,7 +4,7 @@ import Feather from '@expo/vector-icons/Feather'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useStyles } from '../../theme/ThemeContext'
 import { font } from '../../theme/fonts'
-import { radius } from '../../theme/layout'
+import { radius, navInsetOf } from '../../theme/layout'
 import SearchInput from '../../components/SearchInput'
 import { matchesWords } from './workstationModel'
 
@@ -60,7 +60,7 @@ const StopPicker = ({ visible, onClose, stops, programmed = [], shiftEnd = null,
     <Modal visible={visible} transparent animationType="slide" onRequestClose={close}>
       <Pressable style={styles.backdrop} onPress={busy ? undefined : close}>
         {/* Toque dentro de la hoja: no cierra */}
-        <Pressable style={[styles.sheet, { paddingBottom: insets.bottom + 16 }]} onPress={() => {}}>
+        <Pressable style={[styles.sheet, { paddingBottom: navInsetOf(insets) + 16 }]} onPress={() => {}}>
           <View style={styles.handle} />
           <Text style={styles.title}>Registrar parada</Text>
           <Text style={styles.text}>

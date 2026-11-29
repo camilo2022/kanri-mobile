@@ -72,3 +72,11 @@ export const motion = { fast: 120, base: 220, slow: 380, stagger: 55 }
  * listas le suman este valor a su `paddingBottom` para que lo último no quede tapado por la barra.
  */
 export const NAV_SPACE = 86
+
+/**
+ * Margen inferior real del teléfono (barra de navegación). En Expo Go / Android 15 `useSafeAreaInsets().bottom` incluye el
+ * teclado cuando está abierto (24 dp → 336 dp): se acota a 64 dp, que la barra de navegación nunca supera; lo demás es
+ * el teclado. Usar SIEMPRE esto en vez de `insets.bottom` para rellenos y posiciones.
+ */
+export const NAV_INSET_MAX = 64
+export const navInsetOf = (insets) => Math.min(insets?.bottom ?? 0, NAV_INSET_MAX)

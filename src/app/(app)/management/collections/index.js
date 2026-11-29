@@ -19,7 +19,7 @@ import ErrorState from '../../../../components/ErrorState'
 
 /**
  * Gestión de Colecciones, paso 1 (/management/collections): elegir la colección. En la web es un select; aquí es una
- * lista de tarjetas con buscador y paginación del servidor (GET /collections/all). Al tocar una, se abre
+ * lista de tarjetas con buscador y paginación (GET /collections/all, ordenadas por fecha de inicio, la más reciente primero). Al tocar una, se abre
  * /management/collections/view con sus fichas técnicas.
  */
 const makeStyles = (t) => ({
@@ -50,8 +50,9 @@ const CollectionPickerScreen = () => {
   const styles = useStyles(makeStyles)
   const { theme } = useTheme()
   const { loadCatalogs } = useCollectionManagement()
-  const fetcher = useCallback((params) => CollectionManagementService.collections(params), [])
-  const list = useCrudList(fetcher, 'collections', undefined, { with_trashed: false, column: 'created_at', dir: 'desc' })
+  // Ordenadas por fecha de inicio, de la más reciente a la más antigua (el backend no ordena por esa fecha)
+  const fetcher = useCallback((params) => CollectionManagementService.recentCollections(params), [])
+  const list = useCrudList(fetcher, 'collections', undefined, { with_trashed: false })
   const { rows, pagination, params, loading, refreshing } = list
 
   usePageAction('Gestión de colecciones')

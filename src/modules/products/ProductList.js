@@ -49,10 +49,12 @@ const FILTERS = [
 
 // Colores del estado de la ficha técnica, como getStatusClass de la web
 const SHEET_TONES = { Aprobado: 'success', 'En revision': 'info', Pendiente: 'warning', Cancelado: 'danger' }
+// El backend guarda "En revision" sin tilde; en pantalla se muestra bien escrito
+const sheetStatusLabel = (status) => (status === 'En revision' ? 'En revisión' : status)
 
 const makeStyles = (t) => ({
   scroll: { paddingHorizontal: 12, paddingBottom: 110 + NAV_SPACE, gap: 12 },
-  toolbar: { flexDirection: 'row', gap: 10, alignItems: 'center' },
+  toolbar: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' }, // arriba: el aviso del buscador no baja los botones
   sortButton: { width: 50, height: 50, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: t.surface, borderWidth: 1, borderColor: t.border },
   count: { fontFamily: font.inter, fontSize: 12, color: t.textMuted },
   row: { gap: 12, backgroundColor: t.surface, borderRadius: radius.card, padding: 14, ...cardShadow },
@@ -334,11 +336,11 @@ const ProductList = () => {
                       >
                         {photo && backPhoto ? (
                           <View style={[styles.thumb, narrow ? styles.thumbBigNarrow : styles.thumbBig, styles.stackBack, narrow && { left: 18 }]}>
-                            <Image source={{ uri: backPhoto }} style={styles.thumbImage} resizeMode="contain" />
+                            <Image source={{ uri: backPhoto }} style={styles.thumbImage} resizeMode="contain" resizeMethod="resize" />
                           </View>
                         ) : null}
                         <View style={[styles.thumb, narrow ? styles.thumbBigNarrow : styles.thumbBig, photo && backPhoto ? styles.stackFront : styles.stackSingle]}>
-                          <Image source={{ uri: photo ?? backPhoto }} style={styles.thumbImage} resizeMode="contain" />
+                          <Image source={{ uri: photo ?? backPhoto }} style={styles.thumbImage} resizeMode="contain" resizeMethod="resize" />
                         </View>
                         {photo && backPhoto ? (
                           <View style={styles.badge}>
@@ -366,7 +368,7 @@ const ProductList = () => {
                       </View>
                       <View style={styles.headEnd}>
                         <View style={styles.pills}>
-                          <StatusPill label={sheetStatus ?? 'Sin ficha técnica'} tone={sheetStatus ? (SHEET_TONES[sheetStatus] ?? 'gray') : 'gray'} />
+                          <StatusPill label={sheetStatus ? sheetStatusLabel(sheetStatus) : 'Sin ficha técnica'} tone={sheetStatus ? (SHEET_TONES[sheetStatus] ?? 'gray') : 'gray'} />
                           {inactive ? <StatusPill label="Inactivo" tone="danger" /> : null}
                         </View>
                         <Feather name="more-vertical" size={18} color={theme.gray400} style={{ marginTop: 1 }} />

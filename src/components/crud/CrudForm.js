@@ -1,41 +1,52 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import FormGate, { useGateTask } from '../FormGate'
-import { KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { Text, View } from 'react-native'
 import { useRouter } from 'expo-router'
+import Feather from '@expo/vector-icons/Feather'
 import { useConfirm } from '../../context/ConfirmContext'
 import { useToast } from '../../context/ToastContext'
 import { usePageAction } from '../../context/ChromeContext'
 import { createCrudService } from '../../services/crud.service'
 import useOptions from '../../hooks/useOptions'
+import { useDirty } from '../../hooks/useDiscardGuard'
 import { getPath, setPath } from '../../modules/catalogs'
 import { faIconNames } from '../../utils/icons'
-import { useStyles } from '../../theme/ThemeContext'
+import { requiredErrors } from '../../utils/required'
+import { useStyles, useTheme } from '../../theme/ThemeContext'
 import { font } from '../../theme/fonts'
 import Button from '../Button'
 import NavIcon from '../NavIcon'
+import FormScreen, { FormFooter, FormScroll } from '../FormScreen'
 import { DateField, InputField, SelectField, SwitchField } from '../forms'
-import { cardShadow, radius, NAV_SPACE } from '../../theme/layout'
+import { cardShadow, radius } from '../../theme/layout'
 import Spinner from '../Spinner'
-
 
 /**
  * Formulario genérico de crear o editar un registro de un catálogo (equivalente a Create.js y Edit.js de la web).
- * Lo que se escribe pasa a MAYÚSCULAS, como en la web (salvo `nameUpper: false`). Antes de guardar pide
- * confirmación y, si el backend responde 422, muestra cada error debajo de su campo.
+ * Lo que se escribe pasa a MAYÚSCULAS, como en la web (salvo `nameUpper: false`). Primero revisa los obligatorios
+ * (sin preguntar si faltan), luego pide confirmación y, si el backend responde 422, muestra cada error debajo de su
+ * campo y lleva la vista al primero. Salir con datos escritos pide confirmación (FormScreen `dirty`).
  *
  * @param {Object} config - Entrada de CATALOGS (o su `children`)
  * @param {string|number} [id] - Si viene, es edición
  * @param {string|number} [parentId] - Sub-catálogos: id del padre (se envía como config.parentKey)
+ * @param {string} [parentLabel] - Sub-catálogos: "Categoría: JEAN" (se muestra arriba del formulario)
  */
 const makeStyles = (t) => ({
-  scroll: { paddingHorizontal: 12, paddingBottom: 130 + NAV_SPACE },
+  scroll: { paddingHorizontal: 12, gap: 12 },
   card: { backgroundColor: t.surface, borderRadius: radius.card, padding: 16, ...cardShadow },
-  footer: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: t.surface, borderTopWidth: 1, borderTopColor: t.border, paddingHorizontal: 12, paddingTop: 12 },
+  parent: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: t.tints.blue.bg, borderRadius: radius.input, padding: 12 },
+  parentText: { flex: 1, fontFamily: font.poppinsSemi, fontSize: 13, color: t.tints.blue.fg },
   loading: { alignItems: 'center', paddingVertical: 48, gap: 12 },
   loadingText: { fontFamily: font.montserratBold, fontSize: 12, letterSpacing: 1.5, color: t.gray500 },
   hint: { fontFamily: font.inter, fontSize: 12, color: t.textMuted, marginTop: -10, marginBottom: 14 },
 })
+
+// Límites del backend (la mayoría de catálogos: nombre 50, descripción 255, código numérico de 2 a 5 dígitos)
+const NAME_MAX = 50
+const DESCRIPTION_MAX = 255
+const NUMBER_MAX = 5
+const TEXT_MAX = 255
 
 const emptyValues = (config) => {
   const values = { name: '' }
@@ -54,12 +65,12 @@ const RemoteSelect = ({ field, ...props }) => {
 
 const iconOptions = faIconNames().map((name) => ({ label: name, value: name }))
 
-const CrudFormContent = ({ config, id, parentId }) => {
+const CrudFormContent = ({ config, id, parentId, parentLabel }) => {
   const router = useRouter()
   const toast = useToast()
   const confirm = useConfirm()
   const styles = useStyles(makeStyles)
-  const insets = useSafeAreaInsets()
+  const { theme } = useTheme()
   const editing = id !== undefined && id !== null
   const service = useMemo(() => createCrudService(config.base), [config.base])
   const [values, setValues] = useState(() => emptyValues(config))
@@ -67,6 +78,8 @@ const CrudFormContent = ({ config, id, parentId }) => {
   const [loading, setLoading] = useState(editing)
   useGateTask(loading)
   const [saving, setSaving] = useState(false)
+  const dirty = useDirty(values, !loading)
+  const descriptionRef = useRef(null)
 
   usePageAction(`${editing ? 'Editar' : 'Crear'} ${config.singular}`)
 
@@ -104,7 +117,17 @@ const CrudFormContent = ({ config, id, parentId }) => {
     setErrors((current) => ({ ...current, [key]: undefined }))
   }
 
+  // Obligatorios del formulario: nombre, descripción (si la tiene) y los campos extra marcados como `required`
+  const requiredKeys = ['name', ...(config.noDescription ? [] : ['description']), ...(config.fields ?? []).filter((field) => field.required && field.type !== 'switch').map((field) => field.key)]
+
   const save = async () => {
+    if (saving) return
+    const missing = requiredErrors(values, requiredKeys, getPath)
+    if (Object.keys(missing).length) {
+      setErrors((current) => ({ ...current, ...missing }))
+      toast.error('Completa los campos obligatorios.')
+      return
+    }
     const ok = await confirm({
       icon: 'question',
       title: `${editing ? 'Editar' : 'Crear'} ${config.singular}`,
@@ -114,7 +137,7 @@ const CrudFormContent = ({ config, id, parentId }) => {
       cancelText: 'Cancelar',
     })
     if (!ok) {
-      toast.error('Acción cancelada')
+      toast.info('Acción cancelada')
       return
     }
     setSaving(true)
@@ -125,21 +148,23 @@ const CrudFormContent = ({ config, id, parentId }) => {
       toast.success(response.message ?? 'Guardado')
       router.back()
     } catch (error) {
+      // Se libera el botón antes de mostrar los errores (el estado "ocupado" no queda pegado tras un 422)
+      setSaving(false)
       if (error.errors) {
         setErrors(error.errors)
         toast.error(error.message ?? 'Error de validación.')
       } else {
         toast.error(error?.error?.message ?? 'No se pudo guardar')
       }
-      setSaving(false)
     }
   }
 
   const nameUpper = config.nameUpper !== false
+  const hasDescription = !config.noDescription
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+    <FormScreen dirty={dirty && !saving}>
+      <FormScroll contentContainerStyle={styles.scroll}>
         {loading ? (
           <View style={styles.loading}>
             <Spinner screen>
@@ -147,106 +172,126 @@ const CrudFormContent = ({ config, id, parentId }) => {
             </Spinner>
           </View>
         ) : (
-          <View style={styles.card}>
-            <InputField
-              icon="type"
-              label={config.nameLabel ?? 'Nombre'}
-              required
-              upper={nameUpper}
-              value={values.name}
-              onChangeText={(text) => set('name', text)}
-              errors={errors.name}
-              placeholder="Nombre"
-              maxLength={config.nameMax}
-            />
-            {config.nameHint ? <Text style={styles.hint}>{config.nameHint}</Text> : null}
-            {config.noDescription ? null : (
+          <>
+            {parentLabel ? (
+              <View style={styles.parent}>
+                <Feather name="corner-down-right" size={16} color={theme.navyText} />
+                <Text style={styles.parentText}>{parentLabel}</Text>
+              </View>
+            ) : null}
+            <View style={styles.card}>
               <InputField
-                icon="align-left"
-                label="Descripción"
+                icon="type"
+                label={config.nameLabel ?? 'Nombre'}
                 required
                 upper={nameUpper}
-                value={values.description}
-                onChangeText={(text) => set('description', text)}
-                errors={errors.description}
-                placeholder="Descripción"
-                multiline
+                value={values.name}
+                onChangeText={(text) => set('name', text)}
+                errors={errors.name}
+                placeholder="Nombre"
+                maxLength={config.nameMax ?? NAME_MAX}
+                returnKeyType={hasDescription ? 'next' : 'done'}
+                // "Siguiente" pasa a Descripción SIN cerrar el teclado (blurOnSubmit por compatibilidad en Android)
+                submitBehavior={hasDescription ? 'submit' : 'blurAndSubmit'}
+                blurOnSubmit={!hasDescription}
+                onSubmitEditing={hasDescription ? () => descriptionRef.current?.focus() : undefined}
               />
-            )}
-            {(config.fields ?? []).map((field) => {
-              const common = { icon: field.icon, label: field.label, errors: errors[field.key] }
-              const value = getPath(values, field.key)
-              if (field.type === 'switch') {
-                return <SwitchField key={field.key} {...common} value={value} onValueChange={(next) => set(field.key, next)} />
-              }
-              if (field.type === 'date') {
-                // `after`: la fecha va después de otra (como el min y el disabled de "Fecha fin" en la web: sin la
-                // de inicio no se elige y el mínimo es el día siguiente)
-                const reference = field.after ? String(getPath(values, field.after) ?? '').slice(0, 10) : ''
-                const minimumDate = reference ? new Date(`${reference}T12:00:00`) : undefined
-                if (minimumDate) minimumDate.setDate(minimumDate.getDate() + 1)
-                return (
-                  <DateField
-                    key={field.key}
-                    {...common}
-                    required={field.required}
-                    value={value}
-                    onChange={(next) => set(field.key, next)}
-                    disabled={!!field.after && !reference}
-                    minimumDate={minimumDate}
-                  />
-                )
-              }
-              if (field.type === 'select') {
-                return (
-                  <RemoteSelect
-                    key={field.key}
-                    field={field}
-                    {...common}
-                    required={field.required}
-                    value={value}
-                    onChange={(next) => set(field.key, next)}
-                  />
-                )
-              }
-              if (field.type === 'icon') {
-                return (
-                  <SelectField
-                    key={field.key}
-                    {...common}
-                    required={field.required}
-                    options={iconOptions}
-                    value={value}
-                    onChange={(next) => set(field.key, next)}
-                    placeholder="Elige un ícono"
-                    renderIcon={(name, color) => <NavIcon name={name} size={16} color={color} />}
-                  />
-                )
-              }
-              return (
+              {config.nameHint ? <Text style={styles.hint}>{config.nameHint}</Text> : null}
+              {hasDescription ? (
                 <InputField
-                  key={field.key}
-                  {...common}
-                  required={field.required}
-                  upper={!!field.upper}
-                  prefix={field.slash ? '/' : undefined}
-                  value={field.slash ? String(value ?? '').replace(/^[/]+/, '') : value}
-                  onChangeText={(text) => set(field.key, field.slash ? (text.replace(/^[/]+/, '') ? `/${text.replace(/^[/]+/, '')}` : '') : text)}
-                  keyboardType={field.type === 'number' ? 'number-pad' : 'default'}
-                  placeholder={field.placeholder ?? field.label}
+                  ref={descriptionRef}
+                  icon="align-left"
+                  label="Descripción"
+                  required
+                  upper={nameUpper}
+                  value={values.description}
+                  onChangeText={(text) => set('description', text)}
+                  errors={errors.description}
+                  placeholder="Descripción"
+                  maxLength={DESCRIPTION_MAX}
+                  multiline
                 />
-              )
-            })}
-
-          </View>
+              ) : null}
+              {(config.fields ?? []).map((field) => {
+                const common = { icon: field.icon, label: field.label, errors: errors[field.key] }
+                const value = getPath(values, field.key)
+                if (field.type === 'switch') {
+                  return <SwitchField key={field.key} {...common} value={value} onValueChange={(next) => set(field.key, next)} />
+                }
+                if (field.type === 'date') {
+                  // `after`: la fecha va después de otra (como el min y el disabled de "Fecha fin" en la web: sin la
+                  // de inicio no se elige y el mínimo es el día siguiente)
+                  const reference = field.after ? String(getPath(values, field.after) ?? '').slice(0, 10) : ''
+                  const minimumDate = reference ? new Date(`${reference}T12:00:00`) : undefined
+                  if (minimumDate) minimumDate.setDate(minimumDate.getDate() + 1)
+                  return (
+                    <DateField
+                      key={field.key}
+                      {...common}
+                      required={field.required}
+                      value={value}
+                      onChange={(next) => set(field.key, next)}
+                      disabled={!!field.after && !reference}
+                      minimumDate={minimumDate}
+                    />
+                  )
+                }
+                if (field.type === 'select') {
+                  return (
+                    <RemoteSelect
+                      key={field.key}
+                      field={field}
+                      {...common}
+                      required={field.required}
+                      value={value}
+                      onChange={(next) => set(field.key, next)}
+                    />
+                  )
+                }
+                if (field.type === 'icon') {
+                  return (
+                    <SelectField
+                      key={field.key}
+                      {...common}
+                      required={field.required}
+                      options={iconOptions}
+                      value={value}
+                      onChange={(next) => set(field.key, next)}
+                      placeholder="Elige un ícono"
+                      renderIcon={(name, color) => <NavIcon name={name} size={16} color={color} />}
+                    />
+                  )
+                }
+                const numeric = field.type === 'number'
+                return (
+                  <InputField
+                    key={field.key}
+                    {...common}
+                    required={field.required}
+                    upper={!!field.upper}
+                    prefix={field.slash ? '/' : undefined}
+                    value={field.slash ? String(value ?? '').replace(/^[/]+/, '') : value}
+                    onChangeText={(text) => {
+                      // Código numérico: solo dígitos (el teclado numérico deja escribir "-", ",", "." y espacios)
+                      if (numeric) return set(field.key, text.replace(/\D/g, ''))
+                      return set(field.key, field.slash ? (text.replace(/^[/]+/, '') ? `/${text.replace(/^[/]+/, '')}` : '') : text)
+                    }}
+                    keyboardType={numeric ? 'number-pad' : 'default'}
+                    maxLength={field.maxLength ?? (numeric ? NUMBER_MAX : TEXT_MAX)}
+                    placeholder={field.placeholder ?? field.label}
+                  />
+                )
+              })}
+            </View>
+          </>
         )}
-      </ScrollView>
+      </FormScroll>
       {loading ? null : (
-        <View style={[styles.footer, { paddingBottom: insets.bottom + NAV_SPACE + 12 }]}>
+        <FormFooter>
           <Button variant="save" icon="save" title="Guardar" loading={saving} onPress={save} />
-        </View>
+        </FormFooter>
       )}
-    </KeyboardAvoidingView>
+    </FormScreen>
   )
 }
 

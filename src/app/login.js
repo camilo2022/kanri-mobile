@@ -1,10 +1,11 @@
 import { useRef, useState } from 'react'
-import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native'
+import { Image, Pressable, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { StatusBar } from 'expo-status-bar'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import { useAuth } from '../context/AuthContext'
 import TextField from '../components/TextField'
+import FormScreen, { FormScroll } from '../components/FormScreen'
 import Button from '../components/Button'
 import Gradient from '../components/Gradient'
 import Reveal from '../components/Reveal'
@@ -101,8 +102,9 @@ const LoginScreen = () => {
       <View style={[styles.bubble, { width: 220, height: 220, left: -60, bottom: -120 }]} pointerEvents="none" />
       <SafeAreaView style={styles.flex} edges={['top', 'bottom']}>
         <StatusBar style="light" />
-        <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-          <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+        {/* Sigue al teclado: el campo enfocado queda visible (FormScreen, sin reservar el menú inferior) */}
+        <FormScreen sheet style={styles.flex}>
+          <FormScroll contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
             <Reveal from="scale" style={styles.brand}>
               <View style={styles.logoBox}>
                 <Image source={LOGO} style={{ width: 60, height: 60 }} resizeMode="contain" />
@@ -171,8 +173,8 @@ const LoginScreen = () => {
                 <Text style={styles.foot}>Usa las mismas credenciales que en la web.</Text>
               </View>
             </Reveal>
-          </ScrollView>
-        </KeyboardAvoidingView>
+          </FormScroll>
+        </FormScreen>
       </SafeAreaView>
     </Gradient>
   )

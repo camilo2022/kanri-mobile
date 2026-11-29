@@ -67,11 +67,14 @@ const Button = ({ title, onPress, icon, loading = false, disabled = false, varia
 
   return (
     <PressableScale
+      // Android no limpia el estado accesible "busy" al pasar a false (quedaba "ocupado" tras un 422): al terminar de
+      // cargar se monta una vista nueva sin ese estado
+      key={loading ? 'busy' : 'idle'}
       onPress={onPress}
       disabled={inactive}
       scaleTo={0.97}
       accessibilityRole="button"
-      accessibilityState={{ disabled: inactive, busy: loading }}
+      accessibilityState={loading ? { disabled: true, busy: true } : { disabled: !!inactive }}
       style={[styles.base, size === 'sm' && styles.sm, styles[variant], inactive && styles.disabled, style]}
       pressedStyle={variant === 'add' ? styles.addPressed : variant === 'ghost' || variant === 'outline-danger' ? { backgroundColor: theme.rowHover } : null}
     >

@@ -10,6 +10,7 @@ import { cardShadow, radius, NAV_SPACE } from '../../theme/layout'
 import AuditChanges, { changedFields, parseDevice } from '../../components/AuditChanges'
 import Button from '../../components/Button'
 import EmptyState from '../../components/EmptyState'
+import ErrorState from '../../components/ErrorState'
 import IconBadge from '../../components/IconBadge'
 import NotAvailable from '../../components/NotAvailable'
 import Spinner from '../../components/Spinner'
@@ -28,8 +29,9 @@ import StatusPill from '../../components/StatusPill'
 const EVENTS = {
   created: { label: 'Creó', icon: 'plus-circle', tone: 'success' },
   updated: { label: 'Editó', icon: 'edit-3', tone: 'info' },
-  deleted: { label: 'Eliminó', icon: 'trash-2', tone: 'danger' },
-  restored: { label: 'Restauró', icon: 'rotate-ccw', tone: 'warning' },
+  // Mismos términos de la interfaz: los registros se desactivan y activan (no se eliminan)
+  deleted: { label: 'Desactivó', icon: 'trash-2', tone: 'danger' },
+  restored: { label: 'Activó', icon: 'rotate-ccw', tone: 'warning' },
   attach: { label: 'Asignó', icon: 'link', tone: 'gray' },
   detach: { label: 'Quitó', icon: 'link-2', tone: 'gray' },
   sync: { label: 'Sincronizó', icon: 'refresh-cw', tone: 'gray' },
@@ -207,7 +209,8 @@ const AuditTimelineScreen = ({ path, permission, id, title }) => {
         </Text>
       </View>
 
-      {error ? <Text style={styles.error}>{error}</Text> : null}
+      {/* Sin historial cargado, el error ocupa la pantalla con "Reintentar" (como las listas); si ya había, solo el aviso */}
+      {error && audits.length === 0 ? <ErrorState error={error} onRetry={refresh} compact /> : error ? <Text style={styles.error}>{error}</Text> : null}
 
       {!loading && pagination && !error && audits.length === 0 ? <EmptyState icon="clock" title="Sin cambios guardados" text="Este registro no tiene cambios guardados." /> : null}
 

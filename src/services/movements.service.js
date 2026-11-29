@@ -1,3 +1,4 @@
+import { isCancel } from 'axios'
 import api, { toApiError } from '../api/api'
 
 /**
@@ -16,6 +17,29 @@ const request = async (call) => {
   }
 }
 
+// Petición cancelada a propósito (salir de la pantalla, recarga nueva): no es un error que haya que avisar
+export const isCanceled = (error) => !!error?.canceled
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/**
+ * GET con un reintento: si falla sin respuesta del servidor (red móvil inestable, túnel que parpadea) se espera un
+ * momento y se intenta una vez más antes de dar el error. Una cancelación (signal) nunca se reintenta.
+ */
+const getWithRetry = async (url, { signal, retries = 1 } = {}) => {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      const response = await api.get(url, { signal })
+      return response.data
+    } catch (error) {
+      if (isCancel(error) || error?.code === 'ERR_CANCELED' || signal?.aborted) throw { canceled: true }
+      if (error?.response || attempt >= retries) throw toApiError(error)
+      await sleep(800)
+      if (signal?.aborted) throw { canceled: true }
+    }
+  }
+}
+
 const MovementsService = {
   /** Lista paginada (permiso movements.all): search, per_page, page, column, dir, with_trashed, with_stock (solo con inventario). */
   all: (params) => request(() => api.get('/movements/all', { params })),
@@ -24,7 +48,7 @@ const MovementsService = {
    * Un movimiento con sus detalles de ingreso y salida (permiso movements.find). Devuelve { movement, statuses }.
    * `movement.transferable`: tope de unidades que se pueden trasladar a otro proceso (null = sin tope).
    */
-  find: (id) => request(() => api.get(`/movements/find/${id}`)),
+  find: (id, options) => getWithRetry(`/movements/find/${id}`, options),
 
   /**
    * Guarda un traslado (permiso movements.save). Mismo cuerpo que la web. El backend valida el tope `transferable`

@@ -29,7 +29,7 @@ export const PhotoViewer = ({ uri, onClose }) => {
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <Pressable style={styles.overlay} onPress={onClose}>
-        <Image source={{ uri }} style={styles.full} resizeMode="contain" />
+        <Image source={{ uri }} style={styles.full} resizeMode="contain" resizeMethod="resize" />
         <Pressable onPress={onClose} style={[styles.close, { top: insets.top + 12 }]} accessibilityLabel="Cerrar">
           <Feather name="x" size={22} color={theme.onBrand} />
         </Pressable>
@@ -66,7 +66,7 @@ export const SheetPhotoView = ({ label, uri }) => {
       <Text style={styles.label}>{label}</Text>
       <Pressable style={styles.thumb} disabled={!uri} onPress={() => setViewing(uri)} accessibilityLabel={`Ampliar ${label}`}>
         {uri ? (
-          <Image source={{ uri }} style={{ width: '100%', height: '100%' }} resizeMode="contain" />
+          <Image source={{ uri }} style={{ width: '100%', height: '100%' }} resizeMode="contain" resizeMethod="resize" />
         ) : (
           <>
             <Feather name="image" size={30} color={theme.gray400} />

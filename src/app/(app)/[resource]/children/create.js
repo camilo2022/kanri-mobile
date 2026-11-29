@@ -4,9 +4,11 @@ import NotAvailable from '../../../../components/NotAvailable'
 import { useRouteParams } from '../../../../navigation/params'
 
 const ResourceChildCreate = () => {
-  const { resource, id } = useRouteParams(['id'])
-  const child = CATALOGS[resource]?.children
-  return child ? <CrudForm config={child} parentId={id} /> : <NotAvailable />
+  const { resource, id, name } = useRouteParams(['id'])
+  const parent = CATALOGS[resource]
+  const child = parent?.children
+  // Muestra a qué registro pertenece (p. ej. "Categoría: JEAN" al crear una subcategoría)
+  return child ? <CrudForm config={child} parentId={id} parentLabel={`${parent.singular}: ${name ?? `#${id}`}`} /> : <NotAvailable />
 }
 
 export default ResourceChildCreate

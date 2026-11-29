@@ -6,7 +6,7 @@ import Dots from './Dots'
 import useWaitingOptions from '../hooks/useWaitingOptions'
 import { useStyles, useTheme } from '../theme/ThemeContext'
 import { font } from '../theme/fonts'
-import { radius, size } from '../theme/layout'
+import { radius, size, navInsetOf } from '../theme/layout'
 import Button from './Button'
 import { FieldLabel } from './forms'
 
@@ -117,7 +117,7 @@ const MultiSelectField = ({ icon, label, required, errors, value = [], onChange,
 
       <Modal visible={open} transparent animationType="slide" onRequestClose={close} statusBarTranslucent>
         <Pressable style={styles.backdrop} onPress={close}>
-          <Pressable style={[styles.sheet, { paddingBottom: insets.bottom + 12 }]}>
+          <Pressable style={[styles.sheet, { paddingBottom: navInsetOf(insets) + 12 }]}>
             <View style={styles.grabber} />
             <Text style={styles.title}>{label}</Text>
             <Text style={styles.subtitle}>

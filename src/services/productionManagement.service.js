@@ -1,4 +1,14 @@
 import api, { toApiError } from '../api/api'
+import { findWithAllSheets } from './collectionManagement.service'
+
+const findRaw = async (id, params) => {
+  try {
+    const response = await api.get(`/management/production/find/${id}`, { params })
+    return response.data
+  } catch (error) {
+    throw toApiError(error)
+  }
+}
 
 /**
  * Servicios de Gestión de Producción (equivalente a kanri-frontend/src/services/production_management.service.js).
@@ -8,15 +18,12 @@ const ProductionManagementService = {
   /**
    * Colección con sus fichas técnicas, órdenes de producción y la configuración de prioridad (checks, niveles y
    * reglas) y los estados posibles de la orden. Permiso: management.production.find.
+   *
+   * Sin `trademark_id` el backend solo devuelve el árbol de marcas (y ready_references, unworked_dates,
+   * worked_processes) con `technical_sheets` vacío; por eso, sin `params`, se piden además las fichas de cada marca
+   * y se juntan en `collection.technical_sheets` (ver findWithAllSheets). Con `params` la respuesta va tal cual.
    */
-  find: async (id) => {
-    try {
-      const response = await api.get(`/management/production/find/${id}`)
-      return response.data
-    } catch (error) {
-      throw toApiError(error)
-    }
-  },
+  find: (id, params, onProgress) => (params ? findRaw(id, params) : findWithAllSheets(findRaw, id, onProgress)),
 
   /**
    * Guarda una orden completa (POST /management/production/save, JSON, permiso management.production.save). Devuelve

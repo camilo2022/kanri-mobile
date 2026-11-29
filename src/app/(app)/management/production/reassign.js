@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 import Spinner from '../../../../components/Spinner'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { usePreventRemove, useRouter } from 'expo-router'
 import Feather from '@expo/vector-icons/Feather'
 import { useAuth } from '../../../../context/AuthContext'
@@ -41,6 +40,8 @@ import {
   unitsOf,
 } from '../../../../modules/productionManagement/reassignModel'
 import { useRouteParams } from '../../../../navigation/params'
+import FormScreen, { FormFooter, FormScroll } from '../../../../components/FormScreen'
+import { DISCARD_QUESTION } from '../../../../hooks/useDiscardGuard'
 
 /**
  * Gestión de Producción, reasignación de curvas (/management/production/reassign): la orden destino (`orderId`)
@@ -91,7 +92,6 @@ const ReassignScreen = () => {
   const router = useRouter()
   const toast = useToast()
   const confirm = useConfirm()
-  const insets = useSafeAreaInsets()
   const styles = useStyles(makeStyles)
   const { theme } = useTheme()
   const { can } = useAuth()
@@ -183,15 +183,8 @@ const ReassignScreen = () => {
 
   // Aviso al salir con cambios sin guardar (flecha, gesto o botón atrás de Android)
   const disablePrevention = usePreventRemove(dirty && !leaving && canSave, async ({ repeat }) => {
-    const ok = await confirm({
-      icon: 'warning',
-      title: 'Cambios sin guardar',
-      message: 'La reasignación de curva aún no se ha guardado y se perderá.',
-      question: '¿Deseas salir sin guardar?',
-      confirmText: 'Sí, salir',
-      cancelText: 'Seguir editando',
-      danger: true,
-    })
+    // Mismo texto en toda la app (flecha, Atrás de Android y menú inferior)
+    const ok = await confirm(DISCARD_QUESTION)
     if (!ok) return
     setLeaving(true)
     repeat()
@@ -253,7 +246,7 @@ const ReassignScreen = () => {
       cancelText: 'Cancelar',
     })
     if (!ok) {
-      toast.error('Acción cancelada')
+      toast.info('Acción cancelada')
       return
     }
 
@@ -305,8 +298,8 @@ const ReassignScreen = () => {
   const errorList = reassignErrorLines(error)
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+    <FormScreen>
+      <FormScroll contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <View style={styles.card}>
           <Text style={styles.heroTitle}>Lote {order.cut ?? '—'}</Text>
           <Text style={styles.heroText}>{sheet.product?.code ?? 'Sin referencia'}</Text>
@@ -406,9 +399,9 @@ const ReassignScreen = () => {
             })}
           </View>
         ) : null}
-      </ScrollView>
+      </FormScroll>
 
-      <View style={[styles.footer, { paddingBottom: insets.bottom + NAV_SPACE + 12 }]}>
+      <FormFooter style={styles.footer}>
         <Button
           variant="save"
           icon="save"
@@ -417,10 +410,10 @@ const ReassignScreen = () => {
           disabled={selected.length === 0}
           onPress={save}
         />
-      </View>
+      </FormFooter>
 
       <StaraProductSheet visible={staraOpen} sheet={sheet} onClose={() => setStaraOpen(false)} onCreated={onStaraCreated} />
-    </KeyboardAvoidingView>
+    </FormScreen>
   )
 }
 

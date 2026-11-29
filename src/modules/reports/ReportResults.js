@@ -71,9 +71,13 @@ const buildRows = (rows, levels, openRows) => {
   return [...result, ...details]
 }
 
-const ReportResults = ({ reportName, rows = [], fields = [], selectedFields = [], levels }) => {
+const ReportResults = ({ reportName, rows = [], fields = [], selectedFields = [], levels, pagination, unit = 'registros' }) => {
   const styles = useStyles(makeStyles)
   const { theme } = useTheme()
+  // Con paginación el total es el del backend (todas las páginas) y la numeración sigue entre páginas
+  const total = pagination?.total ?? rows.length
+  const offset = pagination && !levels ? (pagination.current_page - 1) * pagination.per_page : 0
+  const unitLabel = total === 1 ? unit.replace(/s$/, '') : unit
   // Totales desplegados; se reinician cuando llegan resultados nuevos (la web limpia openRows al filtrar)
   const [expanded, setExpanded] = useState({ rows, open: [] })
   const openRows = expanded.rows === rows ? expanded.open : []
@@ -89,7 +93,7 @@ const ReportResults = ({ reportName, rows = [], fields = [], selectedFields = []
         </Text>
         <View style={styles.badge}>
           <Text style={styles.badgeText}>
-            {rows.length} {rows.length === 1 ? 'registro' : 'registros'}
+            {total} {unitLabel}
           </Text>
         </View>
       </View>
@@ -131,7 +135,7 @@ const ReportResults = ({ reportName, rows = [], fields = [], selectedFields = []
                           <Feather name={openRows.includes(index) ? 'minus' : 'plus'} size={13} color={theme.navyText} />
                         </Pressable>
                       ) : (
-                        <Text style={styles.indexText}>{index + 1}</Text>
+                        <Text style={styles.indexText}>{offset + index + 1}</Text>
                       )}
                     </View>
                     {fields.map((label) => {

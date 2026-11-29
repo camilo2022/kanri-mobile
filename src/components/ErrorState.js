@@ -16,7 +16,8 @@ import JeansMascot from './JeansMascot'
  * @param {boolean} [compact] - menos aire vertical (dentro de otras tarjetas)
  */
 const KINDS = {
-  network: { mood: 'worried', code: 'ERR_RED', title: 'Sin conexión', text: 'No pudimos comunicarnos con el servidor. Revisa tu internet o que el túnel esté abierto.', tone: 'warning' },
+  network: { mood: 'worried', code: 'ERR_RED', title: 'Sin conexión', text: 'No pudimos comunicarnos con el servidor. Revisa tu conexión a internet e inténtalo de nuevo.', tone: 'warning' },
+  timeout: { mood: 'worried', code: 'ERR_TIEMPO', title: 'El servidor tarda en responder', text: 'La consulta tardó demasiado. Inténtalo de nuevo en unos segundos.', tone: 'warning' },
   forbidden: { mood: 'locked', code: 'ERR_403', title: 'Sin permiso', text: 'No tienes permiso para ver esta información.', tone: 'danger' },
   missing: { mood: 'confused', code: 'ERR_404', title: 'No encontrado', text: 'Lo que buscas ya no existe o fue movido.', tone: 'warning' },
   server: { mood: 'dizzy', code: 'ERR_500', title: 'Algo falló en el servidor', text: 'Es un problema nuestro, no tuyo. Intenta de nuevo en unos segundos.', tone: 'danger' },
@@ -26,6 +27,7 @@ const KINDS = {
 const messageOf = (error) => (typeof error === 'string' ? error : (error?.error?.message ?? error?.message ?? ''))
 
 const kindOf = (message) => {
+  if (/tardando demasiado|tard[oó] demasiado|timeout/i.test(message)) return 'timeout'
   if (/conexi[oó]n|internet|t[uú]nel|network/i.test(message)) return 'network'
   if (/permiso|403|no autorizad/i.test(message)) return 'forbidden'
   if (/no se encontr|404/i.test(message)) return 'missing'
@@ -91,7 +93,7 @@ const ErrorState = ({ error, onRetry, compact = false }) => {
           <Text style={[styles.codeText, { color: palette.dark }]}>{kind.code}</Text>
         </View>
         <Text style={styles.title}>{kind.title}</Text>
-        <Text style={styles.text}>{kind === KINDS.network ? kind.text : message || kind.text}</Text>
+        <Text style={styles.text}>{kind === KINDS.network || kind === KINDS.timeout ? kind.text : message || kind.text}</Text>
         {onRetry ? <Button title="Reintentar" icon="refresh-cw" onPress={onRetry} style={styles.action} /> : null}
       </Animated.View>
     </View>

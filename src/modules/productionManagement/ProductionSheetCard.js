@@ -38,7 +38,9 @@ const Photo = ({ uri, caption, onOpen }) => {
   return (
     <View>
       <Pressable style={styles.photo} disabled={!uri} onPress={onOpen} accessibilityRole="imagebutton" accessibilityLabel={`Ver ${caption}`}>
-        {uri ? <Image source={{ uri }} style={styles.photoImage} resizeMode="contain" /> : <Text style={styles.photoEmpty}>N/A</Text>}
+        {/* resizeMethod="resize": Android decodifica la foto al tamaño de la miniatura (92x104) y no a resolución completa;
+            con cientos de fichas a la vez las fotos completas agotaban la memoria (OutOfMemoryError en G. de Producción) */}
+        {uri ? <Image source={{ uri }} style={styles.photoImage} resizeMode="contain" resizeMethod="resize" /> : <Text style={styles.photoEmpty}>N/A</Text>}
       </Pressable>
       <Text style={styles.photoCaption}>{caption}</Text>
     </View>

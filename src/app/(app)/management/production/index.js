@@ -18,7 +18,7 @@ import ErrorState from '../../../../components/ErrorState'
 
 /**
  * Gestión de Producción, paso 1 (/management/production): elegir la colección cuya programación se consulta. En la
- * web es un select; aquí es una lista de tarjetas con buscador y paginación del servidor (GET /collections/all).
+ * web es un select; aquí es una lista de tarjetas con buscador y paginación (GET /collections/all, ordenadas por fecha de inicio, la más reciente primero).
  * Al tocar una se abre /management/production/view.
  */
 const makeStyles = (t) => ({
@@ -48,8 +48,9 @@ const ProductionPickerScreen = () => {
   const router = useRouter()
   const styles = useStyles(makeStyles)
   const { theme } = useTheme()
-  const fetcher = useCallback((params) => CollectionManagementService.collections(params), [])
-  const list = useCrudList(fetcher, 'collections', undefined, { with_trashed: false, column: 'created_at', dir: 'desc' })
+  // Ordenadas por fecha de inicio, de la más reciente a la más antigua (el backend no ordena por esa fecha)
+  const fetcher = useCallback((params) => CollectionManagementService.recentCollections(params), [])
+  const list = useCrudList(fetcher, 'collections', undefined, { with_trashed: false })
   const { rows, pagination, params, loading, refreshing } = list
 
   usePageAction('Gestión de producción')

@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
-import { KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 import Spinner from '../../components/Spinner'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useRouter } from 'expo-router'
 import { useConfirm } from '../../context/ConfirmContext'
 import { useToast } from '../../context/ToastContext'
@@ -13,6 +12,9 @@ import Button from '../../components/Button'
 import { InputField, SelectField, SwitchField } from '../../components/forms'
 import PageCard from '../../components/PageCard'
 import { NAV_SPACE } from '../../theme/layout'
+import FormScreen, { FormFooter, FormScroll } from '../../components/FormScreen'
+import { useDirty } from '../../hooks/useDiscardGuard'
+import { requiredErrors } from '../../utils/required'
 
 /**
  * Crear o editar un tipo de proveedor (SupplierTypes > Create.js y Edit.js de la web). Los interruptores de
@@ -47,12 +49,13 @@ const SupplierTypeForm = ({ id }) => {
   const toast = useToast()
   const confirm = useConfirm()
   const styles = useStyles(makeStyles)
-  const insets = useSafeAreaInsets()
   const editing = id !== undefined && id !== null
   const [values, setValues] = useState(EMPTY)
   const [errors, setErrors] = useState({})
   const [loading, setLoading] = useState(editing)
   const [saving, setSaving] = useState(false)
+  // Salir con datos sin guardar pide confirmación (flecha, Atrás de Android y menú inferior)
+  const dirty = useDirty(values, !loading)
 
   usePageAction(editing ? 'Editar Tipo de Proveedor' : 'Crear Tipo de Proveedor')
 
@@ -99,6 +102,18 @@ const SupplierTypeForm = ({ id }) => {
   }
 
   const save = async () => {
+    if (saving) return
+    // Obligatorios antes de confirmar (el apartado solo si pertenece a la orden de producción)
+    const missing = requiredErrors(values, ['name', 'description', ...(values.in_production_order ? ['paragraph'] : [])])
+    if (missing.paragraph) {
+      missing['settings.paragraph'] = missing.paragraph
+      delete missing.paragraph
+    }
+    if (Object.keys(missing).length) {
+      setErrors((current) => ({ ...current, ...missing }))
+      toast.error('Completa los campos obligatorios.')
+      return
+    }
     const ok = await confirm({
       icon: 'question',
       title: `${editing ? 'Editar' : 'Crear'} Tipo de Proveedor`,
@@ -108,7 +123,7 @@ const SupplierTypeForm = ({ id }) => {
       cancelText: 'Cancelar',
     })
     if (!ok) {
-      toast.error('Acción cancelada')
+      toast.info('Acción cancelada')
       return
     }
     setSaving(true)
@@ -120,26 +135,30 @@ const SupplierTypeForm = ({ id }) => {
           has_person: values.has_person,
           has_account_bank: values.has_account_bank,
           in_production_order: values.in_production_order,
-          paragraph: values.paragraph,
         },
       }
+      // El apartado solo viaja si pertenece a la orden de producción: con el switch apagado el backend rechazaba el
+      // apartado vacío ('in:production' sin nullable) con un error de un campo oculto ("Error de validación." sin marca)
+      if (values.in_production_order) payload.settings.paragraph = values.paragraph
       const response = await (editing ? SupplierTypesService.update(id, payload) : SupplierTypesService.store(payload))
       toast.success(response.message ?? 'Guardado')
       router.back()
     } catch (error) {
+      setSaving(false)
       if (error.errors) {
         setErrors(error.errors)
-        toast.error(error.message ?? 'Error de validación.')
+        // Un error de un campo que no está a la vista se muestra en el aviso (nunca "Error de validación." a secas)
+        const hidden = !values.in_production_order ? [].concat(error.errors['settings.paragraph'] ?? [])[0] : null
+        toast.error(hidden ?? error.message ?? 'Error de validación.')
       } else {
         toast.error(error?.error?.message ?? 'No se pudo guardar')
       }
-      setSaving(false)
     }
   }
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+    <FormScreen dirty={dirty && !saving}>
+      <FormScroll contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         {loading ? (
           <View style={styles.loading}>
             <Spinner screen>
@@ -218,13 +237,13 @@ const SupplierTypeForm = ({ id }) => {
             </PageCard>
           </>
         )}
-      </ScrollView>
+      </FormScroll>
       {loading ? null : (
-        <View style={[styles.footer, { paddingBottom: insets.bottom + NAV_SPACE + 12 }]}>
+        <FormFooter style={styles.footer}>
           <Button variant="save" icon="save" title="Guardar" loading={saving} onPress={save} />
-        </View>
+        </FormFooter>
       )}
-    </KeyboardAvoidingView>
+    </FormScreen>
   )
 }
 

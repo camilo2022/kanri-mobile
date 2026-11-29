@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import FormGate, { useGateTask } from '../../components/FormGate'
-import { KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { Text, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { useConfirm } from '../../context/ConfirmContext'
 import { useToast } from '../../context/ToastContext'
@@ -19,6 +18,9 @@ import PhotoPicker from './PhotoPicker'
 import Spinner from '../../components/Spinner'
 import { birthDateLimits, MAX_AGE, MIN_AGE } from '../../utils/birthDate'
 import { COUNTRIES, EMPTY_LOCATION, LocationFields, PhoneFields, locationChange, locationFromPerson, locationPayload } from './LocationFields'
+import FormScreen, { FormFooter, FormScroll } from '../../components/FormScreen'
+import { useDirty } from '../../hooks/useDiscardGuard'
+import { requiredErrors } from '../../utils/required'
 
 const PHOTO_TYPE_ID = 1
 const PHOTO_SUBTYPE_ID = 8
@@ -66,7 +68,6 @@ const PersonFormContent = ({ id }) => {
   const toast = useToast()
   const confirm = useConfirm()
   const styles = useStyles(makeStyles)
-  const insets = useSafeAreaInsets()
   const editing = id !== undefined && id !== null
   const { options: genders } = useOptions(GENDERS)
   const { options: bloodTypes } = useOptions(BLOOD_TYPES)
@@ -80,6 +81,8 @@ const PersonFormContent = ({ id }) => {
   const [loading, setLoading] = useState(editing)
   useGateTask(loading)
   const [saving, setSaving] = useState(false)
+  // Salir con datos sin guardar pide confirmación (flecha, Atrás de Android y menú inferior)
+  const dirty = useDirty(values, !loading)
 
   usePageAction(`${editing ? 'Editar' : 'Crear'} Persona`)
 
@@ -155,6 +158,14 @@ const PersonFormContent = ({ id }) => {
   }
 
   const save = async () => {
+    if (saving) return
+    // Obligatorios ANTES de confirmar: se marcan bajo cada campo y la vista va al primero (el resto lo valida el backend)
+    const missing = requiredErrors(values, ['person_type_id', 'document_type_id', 'document', 'names', 'last_names', 'birth_date', 'gender_id', 'blood_type_id', 'address'])
+    if (Object.keys(missing).length) {
+      setErrors((current) => ({ ...current, ...missing }))
+      toast.error('Completa los campos obligatorios.')
+      return
+    }
     const ok = await confirm({
       icon: 'question',
       title: `${editing ? 'Editar' : 'Crear'} Persona`,
@@ -164,7 +175,7 @@ const PersonFormContent = ({ id }) => {
       cancelText: 'Cancelar',
     })
     if (!ok) {
-      toast.error('Acción cancelada')
+      toast.info('Acción cancelada')
       return
     }
     setSaving(true)
@@ -183,19 +194,19 @@ const PersonFormContent = ({ id }) => {
       toast.success(response.message ?? 'Guardado')
       router.back()
     } catch (error) {
+      setSaving(false)
       if (error.errors) {
         setErrors(error.errors)
         toast.error(error.message ?? 'Error de validación.')
       } else {
         toast.error(error?.error?.message ?? 'No se pudo guardar')
       }
-      setSaving(false)
     }
   }
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+    <FormScreen dirty={dirty && !saving}>
+      <FormScroll contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         {loading ? (
           <View style={styles.loading}>
             <Spinner screen>
@@ -327,13 +338,13 @@ const PersonFormContent = ({ id }) => {
             </View>
           </>
         )}
-      </ScrollView>
+      </FormScroll>
       {loading ? null : (
-        <View style={[styles.footer, { paddingBottom: insets.bottom + NAV_SPACE + 12 }]}>
+        <FormFooter style={styles.footer}>
           <Button variant="save" icon="save" title="Guardar" loading={saving} onPress={save} />
-        </View>
+        </FormFooter>
       )}
-    </KeyboardAvoidingView>
+    </FormScreen>
   )
 }
 

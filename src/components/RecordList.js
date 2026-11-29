@@ -29,7 +29,7 @@ const FILTERS = [
 
 const makeStyles = (t) => ({
   scroll: { paddingHorizontal: 12, paddingBottom: 110 + NAV_SPACE, gap: 12 },
-  toolbar: { flexDirection: 'row', gap: 10, alignItems: 'center' },
+  toolbar: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' }, // arriba: el aviso del buscador no baja los botones
   sortButton: { width: size.input, height: size.input, borderRadius: radius.button, alignItems: 'center', justifyContent: 'center', backgroundColor: t.surface, borderWidth: 1.5, borderColor: t.border },
   count: { fontFamily: font.inter, fontSize: 12, color: t.textMuted },
   center: { alignItems: 'center', paddingVertical: 48, gap: 10 },
@@ -121,7 +121,7 @@ export const useToggleActive = ({ service, singular, feminine = false, offNote =
       success: !active,
     })
     if (!ok) {
-      toast.error('Acción cancelada')
+      toast.info('Acción cancelada')
       return
     }
     try {

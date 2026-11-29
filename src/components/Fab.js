@@ -2,7 +2,7 @@ import { StyleSheet } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Feather from '@expo/vector-icons/Feather'
 import { useStyles, useTheme } from '../theme/ThemeContext'
-import { brandShadow, size, NAV_SPACE } from '../theme/layout'
+import { brandShadow, size, NAV_SPACE, navInsetOf } from '../theme/layout'
 import Gradient from './Gradient'
 import PressableScale from './PressableScale'
 
@@ -37,7 +37,7 @@ const Fab = ({ onPress, icon = 'plus', label = 'Agregar' }) => {
       accessibilityLabel={label}
       accessibilityRole="button"
       scaleTo={0.9}
-      style={[styles.fab, { bottom: insets.bottom + NAV_SPACE + 8 }]}
+      style={[styles.fab, { bottom: navInsetOf(insets) + NAV_SPACE + 8 }]}
     >
       <Gradient colors={theme.gradients.brand} style={[StyleSheet.absoluteFill, { borderRadius: size.fab / 2 }]} pointerEvents="none" />
       <Feather name={icon} size={26} color={theme.onBrand} />

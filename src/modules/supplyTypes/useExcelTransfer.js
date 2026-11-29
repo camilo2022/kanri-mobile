@@ -53,7 +53,7 @@ const useExcelTransfer = (onImported) => {
       cancelText: 'Cancelar',
     })
     if (!ok) {
-      toast.error('Acción cancelada')
+      toast.info('Acción cancelada')
       return
     }
     setBusy({ title: 'Cargando información', text: 'Validando e importando los insumos…' })

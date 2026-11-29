@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { RefreshControl, ScrollView, Text, View } from 'react-native'
 import Feather from '@expo/vector-icons/Feather'
+import { useIsFocused } from 'expo-router'
 import Spinner from '../../components/Spinner'
 import EmptyState from '../../components/EmptyState'
 import FilterChips from '../../components/FilterChips'
@@ -114,8 +115,10 @@ const DashboardsScreen = () => {
     [toast],
   )
 
+  // Solo con la pantalla enfocada: al abrir otra encima se detiene la consulta cada minuto y al volver se refresca
+  const focused = useIsFocused()
   useEffect(() => {
-    if (!shiftId) return
+    if (!shiftId || !focused) return
     let active = true
     const load = () => active && loadBoard(shiftId, { silent: true })
     load()
@@ -125,7 +128,7 @@ const DashboardsScreen = () => {
       active = false
       if (timer) clearInterval(timer)
     }
-  }, [shiftId, shifts, loadBoard])
+  }, [shiftId, shifts, loadBoard, focused])
 
   const onRefresh = async () => {
     if (!shiftId) return

@@ -142,7 +142,7 @@ const SupplyTypeSettings = ({ id }) => {
       danger: true,
     })
     if (!ok) {
-      toast.error('Acción cancelada')
+      toast.info('Acción cancelada')
       return
     }
     setForm((current) => current.filter((_, i) => i !== index))
@@ -158,7 +158,7 @@ const SupplyTypeSettings = ({ id }) => {
       cancelText: 'Cancelar',
     })
     if (!ok) {
-      toast.error('Acción cancelada')
+      toast.info('Acción cancelada')
       return
     }
     setSaving(true)

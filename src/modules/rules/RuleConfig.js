@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Animated, Easing, Platform, Pressable, ScrollView, Text, View } from 'react-native'
+import { Animated, Easing, Platform, Pressable, Text, View } from 'react-native'
 import Spinner from '../../components/Spinner'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useRouter } from 'expo-router'
 import Feather from '@expo/vector-icons/Feather'
 import { useAuth } from '../../context/AuthContext'
@@ -16,6 +15,7 @@ import Button from '../../components/Button'
 import PageCard from '../../components/PageCard'
 import SearchInput from '../../components/SearchInput'
 import useRuleCatalog from './useRuleCatalog'
+import FormScreen, { FormFooter, FormScroll } from '../../components/FormScreen'
 
 /**
  * Configuración del ítem de reglas (RuleMastersConfigModal de la web). Se eligen los campos que cuentan para la
@@ -146,7 +146,6 @@ const RuleConfig = () => {
   const confirm = useConfirm()
   const styles = useStyles(makeStyles)
   const { theme } = useTheme()
-  const insets = useSafeAreaInsets()
   const { can } = useAuth()
   const { item, models, loading } = useRuleCatalog()
   // Orden inicial: los campos ya guardados, en su prioridad (los que ya no existen se descartan)
@@ -199,7 +198,7 @@ const RuleConfig = () => {
       cancelText: 'Cancelar',
     })
     if (!ok) {
-      toast.error('Acción cancelada')
+      toast.info('Acción cancelada')
       return
     }
     setSaving(true)
@@ -227,8 +226,8 @@ const RuleConfig = () => {
   const total = configKeys.reduce((acc, _, index) => acc + weightOf(index), 0)
 
   return (
-    <View style={{ flex: 1 }}>
-      <ScrollView contentContainerStyle={styles.scroll} scrollEnabled={!dragging} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+    <FormScreen>
+      <FormScroll contentContainerStyle={styles.scroll} scrollEnabled={!dragging} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <PageCard title="Orden de prioridad">
           <View style={styles.total}>
             <Text style={styles.totalText}>{configKeys.length} elementos</Text>
@@ -267,12 +266,12 @@ const RuleConfig = () => {
             </Pressable>
           ))}
         </PageCard>
-      </ScrollView>
+      </FormScroll>
 
-      <View style={[styles.footer, { paddingBottom: insets.bottom + NAV_SPACE + 12 }]}>
+      <FormFooter style={styles.footer}>
         <Button variant="save" icon="save" title="Guardar" loading={saving} disabled={!can('rules.setting')} onPress={save} />
-      </View>
-    </View>
+      </FormFooter>
+    </FormScreen>
   )
 }
 

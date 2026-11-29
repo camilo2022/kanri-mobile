@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 import Spinner from '../../components/Spinner'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useRouter } from 'expo-router'
 import Feather from '@expo/vector-icons/Feather'
 import { useConfirm } from '../../context/ConfirmContext'
@@ -17,6 +16,8 @@ import FilterChips from '../../components/FilterChips'
 import { subprocessesService, washTonesService } from '../../services/processes.service'
 import ColorField from './ColorField'
 import { FLOWS, LEVELS, MEASUREMENTS, SCHEDULE_UNITS, TIME_MULTIPLIERS, UNITS_ENTRIES, inheritedMeasurement, itemIdOf, parentIdOf, settingLabel } from './levels'
+import FormScreen, { FormFooter, FormScroll } from '../../components/FormScreen'
+import { useDirty } from '../../hooks/useDiscardGuard'
 
 /**
  * Crear o editar un proceso, subproceso u operación (Create.js y Edit.js de cada nivel en la web) con el patrón
@@ -107,7 +108,6 @@ const WorkflowForm = ({ level, ids, editing = false }) => {
   const confirm = useConfirm()
   const styles = useStyles(makeStyles)
   const { theme } = useTheme()
-  const insets = useSafeAreaInsets()
   const isProcess = level === 'process'
   const recordId = editing ? itemIdOf(level, ids) : null
   const parentId = parentIdOf(level, ids)
@@ -116,6 +116,8 @@ const WorkflowForm = ({ level, ids, editing = false }) => {
   const [errors, setErrors] = useState({})
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  // Salir con datos sin guardar pide confirmación (flecha, Atrás de Android y menú inferior)
+  const dirty = useDirty(values, !loading)
   // Candidatos a "siguientes": otros procesos, o los hermanos del mismo padre
   const [options, setOptions] = useState([])
   // Padre del subproceso (proceso) o de la operación (subproceso): su flujo decide si se eligen siguientes
@@ -302,7 +304,7 @@ const WorkflowForm = ({ level, ids, editing = false }) => {
       cancelText: 'Cancelar',
     })
     if (!ok) {
-      toast.error('Acción cancelada')
+      toast.info('Acción cancelada')
       return
     }
     setSaving(true)
@@ -348,8 +350,8 @@ const WorkflowForm = ({ level, ids, editing = false }) => {
   const inheritedLabel = inherited ? settingLabel(MEASUREMENTS, inherited) : null
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+    <FormScreen dirty={dirty && !saving}>
+      <FormScroll contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         {loading ? (
           <View style={styles.loading}>
             <Spinner screen>
@@ -544,13 +546,13 @@ const WorkflowForm = ({ level, ids, editing = false }) => {
             </Section>
           </>
         )}
-      </ScrollView>
+      </FormScroll>
       {loading ? null : (
-        <View style={[styles.footer, { paddingBottom: insets.bottom + NAV_SPACE + 12 }]}>
+        <FormFooter style={styles.footer}>
           <Button variant="save" icon="save" title="Guardar" loading={saving} onPress={save} />
-        </View>
+        </FormFooter>
       )}
-    </KeyboardAvoidingView>
+    </FormScreen>
   )
 }
 

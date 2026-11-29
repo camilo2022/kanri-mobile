@@ -41,7 +41,7 @@ const FILTERS = [
 
 const makeStyles = (t) => ({
   scroll: { paddingHorizontal: 12, paddingBottom: 110 + NAV_SPACE, gap: 12 },
-  toolbar: { flexDirection: 'row', gap: 10, alignItems: 'center' },
+  toolbar: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' }, // arriba: el aviso del buscador no baja los botones
   sortButton: { width: 50, height: 50, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: t.surface, borderWidth: 1, borderColor: t.border },
   count: { fontFamily: font.inter, fontSize: 12, color: t.textMuted },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: t.surface, borderRadius: radius.card, padding: 14, ...cardShadow },
@@ -104,7 +104,7 @@ const TrademarkList = () => {
       success: !active,
     })
     if (!ok) {
-      toast.error('Acción cancelada')
+      toast.info('Acción cancelada')
       return
     }
     try {
@@ -187,7 +187,7 @@ const TrademarkList = () => {
               <Pressable key={row.id} style={[styles.row, inactive && styles.rowInactive]} onPress={() => setSelected(row)}>
                 <View style={styles.logo}>
                   {logo ? (
-                    <Image source={{ uri: logo }} style={styles.logoImage} resizeMode="contain" />
+                    <Image source={{ uri: logo }} style={styles.logoImage} resizeMode="contain" resizeMethod="resize" />
                   ) : (
                     <Feather name="award" size={24} color={theme.navyText} />
                   )}

@@ -14,6 +14,7 @@ import {
   placeLabel,
   PLACE,
   processesOf,
+  processStatusLabel,
   processStatusTone,
   supplierLabel,
   unworkedMessage,
@@ -148,7 +149,7 @@ const ProductionOrderCard = ({ order, sheet, processes = [], sizes = [], levels 
                     {row.warning ? (
                       <StatusPill label={partial ? 'Trabajada en parte' : 'Fecha sin trabajar'} tone={partial ? 'warning' : 'danger'} />
                     ) : (
-                      <StatusPill label={row.status} tone={processStatusTone(row.status)} />
+                      <StatusPill label={processStatusLabel(row.status)} tone={processStatusTone(row.status)} />
                     )}
                   </View>
                   {row.warning ? <Text style={[styles.processNote, partial && styles.processNotePartial]}>{unworkedMessage(row.warning)}</Text> : null}
@@ -177,7 +178,7 @@ const ProductionOrderCard = ({ order, sheet, processes = [], sizes = [], levels 
                 {warning ? (
                   <StatusPill label={partial ? 'Trabajada en parte' : 'Fecha sin trabajar'} tone={partial ? 'warning' : 'danger'} />
                 ) : (
-                  <StatusPill label={process.status} tone={processStatusTone(process.status)} />
+                  <StatusPill label={processStatusLabel(process.status)} tone={processStatusTone(process.status)} />
                 )}
               </View>
               {warning ? <Text style={[styles.processNote, partial && styles.processNotePartial]}>{unworkedMessage(warning)}</Text> : null}

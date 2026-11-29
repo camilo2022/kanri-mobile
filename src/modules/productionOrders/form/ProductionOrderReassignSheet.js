@@ -6,7 +6,7 @@ import { useConfirm } from '../../../context/ConfirmContext'
 import { useToast } from '../../../context/ToastContext'
 import { useStyles, useTheme } from '../../../theme/ThemeContext'
 import { font } from '../../../theme/fonts'
-import { radius } from '../../../theme/layout'
+import { radius, navInsetOf } from '../../../theme/layout'
 import Button from '../../../components/Button'
 import FilterChips from '../../../components/FilterChips'
 import MultiSelectField from '../../../components/MultiSelectField'
@@ -234,7 +234,7 @@ const ProductionOrderReassignSheet = ({
     })
     setAsking(false)
     if (!ok) {
-      toast.error('Acción cancelada')
+      toast.info('Acción cancelada')
       return
     }
     onSave({ origins: originsToSave({ selected, curveById, destinationById, rowsById, sizes }), totals })
@@ -434,7 +434,7 @@ const ProductionOrderReassignSheet = ({
           ) : null}
         </ScrollView>
 
-        <View style={[styles.footer, { paddingBottom: insets.bottom + 12 }]}>
+        <View style={[styles.footer, { paddingBottom: navInsetOf(insets) + 12 }]}>
           <Button variant="save" icon="save" title="Guardar" disabled={asking} onPress={save} />
           <Button variant="light" title="Cancelar" onPress={onClose} />
         </View>

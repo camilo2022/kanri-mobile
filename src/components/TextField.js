@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Text, TextInput, View } from 'react-native'
+import { useErrorReveal, useFormKeyboard } from './FormScreen'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import { useStyles, useTheme } from '../theme/ThemeContext'
 import { font } from '../theme/fonts'
@@ -36,9 +37,13 @@ const TextField = ({ ref, label, icon, errors, right, style, onFocus, onBlur, ..
   const styles = useStyles(makeStyles)
   const { theme } = useTheme()
   const [focused, setFocused] = useState(false)
+  // Dentro de un FormScreen, al enfocarlo el formulario se desplaza para dejarlo visible sobre el teclado
+  const form = useFormKeyboard()
+  const wrapperRef = useRef(null)
+  useErrorReveal(wrapperRef, errors)
   const hasError = errors?.length > 0
   return (
-    <View style={[styles.wrapper, style]}>
+    <View ref={wrapperRef} collapsable={false} style={[styles.wrapper, style]}>
       {label ? <Text style={styles.label}>{label}</Text> : null}
       {/* collapsable={false}: en Android el shadowColor del foco cambiaba el aplanado de vistas, el TextInput se
           desmontaba y volvía a montar al enfocarlo, perdía el foco y el teclado se abría y cerraba en bucle */}
@@ -50,6 +55,7 @@ const TextField = ({ ref, label, icon, errors, right, style, onFocus, onBlur, ..
           style={styles.input}
           onFocus={(event) => {
             setFocused(true)
+            form?.reveal(wrapperRef.current)
             onFocus?.(event)
           }}
           onBlur={(event) => {

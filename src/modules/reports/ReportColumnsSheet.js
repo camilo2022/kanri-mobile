@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Feather from '@expo/vector-icons/Feather'
 import { useStyles, useTheme } from '../../theme/ThemeContext'
 import { font } from '../../theme/fonts'
-import { cardShadow, radius } from '../../theme/layout'
+import { cardShadow, radius, navInsetOf } from '../../theme/layout'
 import ActionSheet from '../../components/ActionSheet'
 import Button from '../../components/Button'
 import SearchInput from '../../components/SearchInput'
@@ -269,7 +269,7 @@ const ReportColumnsSheet = ({ availableFields = {}, selectedFields = [], onSave,
           ) : null}
         </ScrollView>
 
-        <View style={[styles.footer, { paddingBottom: insets.bottom + 12 }]}>
+        <View style={[styles.footer, { paddingBottom: navInsetOf(insets) + 12 }]}>
           <View style={styles.footerButton}>
             <Button title="Restablecer" variant="light" onPress={() => setFields(selectedFields)} />
           </View>

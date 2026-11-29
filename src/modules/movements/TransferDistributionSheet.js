@@ -1,11 +1,13 @@
 import { useState } from 'react'
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useStyles, useTheme } from '../../theme/ThemeContext'
 import { font } from '../../theme/fonts'
-import { cardShadow } from '../../theme/layout'
+import { cardShadow, navInsetOf } from '../../theme/layout'
 import Button from '../../components/Button'
 import { availableToContribute, maxContribution } from './transferModel'
+import FormScreen, { FormScroll } from '../../components/FormScreen'
+import useKeyboard from '../../hooks/useKeyboard'
 
 /**
  * "Distribuir unidades" (como el modal de la web): una talla necesita unidades que no tiene y las toma de otras tallas.
@@ -48,6 +50,7 @@ const TransferDistributionSheet = ({ target, shortage, sizes, remaining, distrib
   const styles = useStyles(makeStyles)
   const { theme } = useTheme()
   const insets = useSafeAreaInsets()
+  const keyboard = useKeyboard()
 
   // Aportes escritos por talla que da (números). Arranca con lo ya guardado para esta talla.
   const [draft, setDraft] = useState(() => ({ ...(distribution[target.id] || {}) }))
@@ -78,11 +81,11 @@ const TransferDistributionSheet = ({ target, shortage, sizes, remaining, distrib
 
   return (
     <Modal visible transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      <KeyboardAvoidingView style={styles.backdrop} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <FormScreen sheet contentStyle={styles.backdrop}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-        <View style={[styles.sheet, { paddingBottom: insets.bottom + 12 }]}>
+        <View style={[styles.sheet, { paddingBottom: keyboard.open ? 12 : navInsetOf(insets) + 12 }]}>
           <View style={styles.grabber} />
-          <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+          <FormScroll keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
             <Text style={styles.title}>Distribuir unidades</Text>
             <Text style={styles.body}>
               La talla <Text style={{ fontFamily: font.interSemi, color: theme.gray900 }}>{target.name}</Text> necesita{' '}
@@ -128,9 +131,9 @@ const TransferDistributionSheet = ({ target, shortage, sizes, remaining, distrib
               <Button title="Cancelar" variant="light" style={styles.button} onPress={onClose} />
               <Button title="Guardar" variant="save" style={styles.button} disabled={draftTotal !== shortage} onPress={save} />
             </View>
-          </ScrollView>
+          </FormScroll>
         </View>
-      </KeyboardAvoidingView>
+      </FormScreen>
     </Modal>
   )
 }

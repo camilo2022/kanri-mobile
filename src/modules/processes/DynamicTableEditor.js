@@ -96,7 +96,7 @@ const DynamicTableEditor = ({ data, models, errors, onSave }) => {
       danger: true,
     })
     if (!ok) {
-      toast.error('Acción cancelada')
+      toast.info('Acción cancelada')
       return
     }
     setStructure((current) => ({ ...current, body: current.body.filter((_, i) => i !== index) }))

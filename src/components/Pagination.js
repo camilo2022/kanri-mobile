@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { Pressable, Text, useWindowDimensions, View } from 'react-native'
 import Feather from '@expo/vector-icons/Feather'
 import { useStyles, useTheme } from '../theme/ThemeContext'
 import { font } from '../theme/fonts'
@@ -32,9 +32,11 @@ const makeStyles = (t) => ({
     backgroundColor: t.surface,
   },
   selectText: { fontFamily: font.poppins, fontSize: 14, color: t.text },
-  pages: { flexDirection: 'row', justifyContent: 'center', gap: 4, flexWrap: 'wrap' },
+  // Una sola línea: en pantallas angostas se muestran menos números (antes "»" saltaba a una segunda línea)
+  pages: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 4, flexWrap: 'nowrap' },
+  summary: { fontFamily: font.poppins, fontSize: 12, color: t.textMuted, textAlign: 'center' },
   page: {
-    minWidth: 40,
+    minWidth: 38,
     height: 40,
     borderRadius: 12,
     borderWidth: 1,
@@ -70,10 +72,15 @@ const Pagination = ({ current = 1, last = 1, perPage = 10, total, onPage, onPerP
   const styles = useStyles(makeStyles)
   const { theme } = useTheme()
   const [menu, setMenu] = useState(false)
+  const { width } = useWindowDimensions()
 
-  // Hasta 5 números centrados en la página actual
-  const start = Math.max(1, Math.min(current - 2, last - 4))
-  const end = Math.min(last, start + 4)
+  // Números centrados en la página actual: 5 si caben, 3 en teléfonos angostos (4 flechas + números + "…" en una línea)
+  const span = width >= 430 ? 5 : 3
+  const half = Math.floor(span / 2)
+  const start = Math.max(1, Math.min(current - half, last - span + 1))
+  const end = Math.min(last, start + span - 1)
+  const from = total ? (current - 1) * perPage + 1 : 0
+  const to = total ? Math.min(total, current * perPage) : 0
   const numbers = []
   for (let page = start; page <= end; page += 1) numbers.push(page)
 
@@ -107,6 +114,12 @@ const Pagination = ({ current = 1, last = 1, perPage = 10, total, onPage, onPerP
         <Nav icon="chevron-right" target={current + 1} disabled={current >= last} onPage={onPage} />
         <Nav icon="chevrons-right" target={last} disabled={current >= last} onPage={onPage} />
       </View>
+
+      {total != null && total > 0 ? (
+        <Text style={styles.summary}>
+          Mostrando {from}–{to} de {total} · Página {current} de {Math.max(1, last)}
+        </Text>
+      ) : null}
 
       <DropdownMenu visible={menu} onClose={() => setMenu(false)}>
         {PER_PAGE.map((value) => (

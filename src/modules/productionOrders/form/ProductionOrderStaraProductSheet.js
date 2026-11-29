@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native'
+import { Modal, Pressable, Text, View } from 'react-native'
 import Feather from '@expo/vector-icons/Feather'
 import { useConfirm } from '../../../context/ConfirmContext'
 import { useToast } from '../../../context/ToastContext'
@@ -10,6 +10,7 @@ import InfoLine from '../../../components/InfoLine'
 import { InputField } from '../../../components/forms'
 import ProductsService from '../../../services/products.service'
 import TrademarksService from '../../../services/trademarks.service'
+import FormScreen, { FormScroll } from '../../../components/FormScreen'
 
 /**
  * Crear el producto Stara de la ficha (el modal "Crear Producto" que abre "Agregar producto" en TableCurveSpecifications
@@ -99,7 +100,7 @@ const ProductionOrderStaraProductSheet = ({ visible, sheet, product, onClose, on
     })
     setAsking(false)
     if (!ok) {
-      toast.error('Acción cancelada')
+      toast.info('Acción cancelada')
       return
     }
     setSaving(true)
@@ -124,8 +125,8 @@ const ProductionOrderStaraProductSheet = ({ visible, sheet, product, onClose, on
   }
 
   return (
-    <Modal visible={visible && !asking} transparent animationType="slide" onRequestClose={close}>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <Modal visible={visible && !asking} transparent animationType="slide" onRequestClose={close} statusBarTranslucent>
+      <FormScreen sheet>
         <Pressable style={styles.backdrop} onPress={close}>
           <Pressable style={styles.sheet}>
             <View style={styles.head}>
@@ -134,7 +135,7 @@ const ProductionOrderStaraProductSheet = ({ visible, sheet, product, onClose, on
                 <Feather name="x" size={22} color={theme.gray600} />
               </Pressable>
             </View>
-            <ScrollView keyboardShouldPersistTaps="handled">
+            <FormScroll keyboardShouldPersistTaps="handled">
               <Text style={styles.hint}>La marca se detecta sola con el prefijo de la referencia.</Text>
               <InputField
                 icon="hash"
@@ -155,10 +156,10 @@ const ProductionOrderStaraProductSheet = ({ visible, sheet, product, onClose, on
                 <Button variant="save" icon="save" title="Guardar" loading={saving} disabled={saving || !code} onPress={save} />
                 <Button variant="light" title="Cancelar" onPress={close} />
               </View>
-            </ScrollView>
+            </FormScroll>
           </Pressable>
         </Pressable>
-      </KeyboardAvoidingView>
+      </FormScreen>
     </Modal>
   )
 }

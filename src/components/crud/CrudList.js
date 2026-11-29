@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native'
 import { useFocusEffect, useRouter } from 'expo-router'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Feather from '@expo/vector-icons/Feather'
 import { useAuth } from '../../context/AuthContext'
 import { useConfirm } from '../../context/ConfirmContext'
@@ -12,7 +13,7 @@ import { getPath } from '../../modules/catalogs'
 import { open } from '../../navigation/params'
 import { useStyles, useTheme } from '../../theme/ThemeContext'
 import { font } from '../../theme/fonts'
-import { cardShadow, radius, size, NAV_SPACE } from '../../theme/layout'
+import { cardShadow, radius, size, NAV_SPACE, navInsetOf } from '../../theme/layout'
 import { tintFor } from '../../theme/tints'
 import ActionSheet from '../ActionSheet'
 import DropdownMenu, { MenuItem } from '../DropdownMenu'
@@ -38,6 +39,7 @@ import Spinner from '../Spinner'
  * @param {string|number} [parentId] - Para sub-catálogos: id del registro padre
  * @param {Function} [onChildren] - (row) => void; agrega la acción del sub-catálogo a cada tarjeta
  * @param {string} [subtitle] - Texto extra bajo el encabezado (nombre del padre)
+ * @param {string} [parentName] - Nombre del padre: viaja al formulario para mostrar a qué registro pertenece
  */
 const SORTS = [
   { column: 'id', label: 'ID' },
@@ -46,10 +48,11 @@ const SORTS = [
 ]
 
 const makeStyles = (t) => ({
-  scroll: { paddingHorizontal: 12, paddingBottom: 110 + NAV_SPACE, gap: 12 },
+  // Relleno inferior: menú + botón flotante + aire, para que el "+" no tape la última tarjeta ni la paginación
+  scroll: { paddingHorizontal: 12, paddingBottom: 130 + NAV_SPACE, gap: 12 },
   parent: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: t.tints.blue.bg, borderRadius: radius.input, padding: 12 },
   parentText: { flex: 1, fontFamily: font.poppinsSemi, fontSize: 13, color: t.tints.blue.fg },
-  toolbar: { flexDirection: 'row', gap: 10, alignItems: 'center' },
+  toolbar: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' }, // arriba: el aviso del buscador no baja los botones
   sortButton: {
     width: size.input,
     height: size.input,
@@ -91,7 +94,9 @@ const FILTERS = [
   { value: false, label: 'Activos' },
 ]
 
-const CrudList = ({ config, basePath, parentId, onChildren, subtitle }) => {
+const CrudList = ({ config, basePath, parentId, onChildren, subtitle, parentName }) => {
+  const insets = useSafeAreaInsets()
+  const scrollRef = useRef(null)
   const router = useRouter()
   const toast = useToast()
   const confirm = useConfirm()
@@ -140,7 +145,7 @@ const CrudList = ({ config, basePath, parentId, onChildren, subtitle }) => {
       success: !active,
     })
     if (!ok) {
-      toast.error('Acción cancelada')
+      toast.info('Acción cancelada')
       return
     }
     try {
@@ -153,7 +158,18 @@ const CrudList = ({ config, basePath, parentId, onChildren, subtitle }) => {
   }
 
   // Rutas sin ids (ver navigation/params.js): en un sub-catálogo, `id` es el padre y `childId` el registro
-  const paramsFor = (row) => (parentId !== undefined ? { id: parentId, childId: row.id } : { id: row.id })
+  const paramsFor = (row) => (parentId !== undefined ? { id: parentId, childId: row.id, name: parentName } : { id: row.id })
+  // Al cambiar de página la lista vuelve arriba (antes quedaba el desplazamiento al final)
+  const changePage = (page) => {
+    scrollRef.current?.scrollTo?.({ y: 0, animated: false })
+    list.setPage(page)
+  }
+  const changePerPage = (perPage) => {
+    scrollRef.current?.scrollTo?.({ y: 0, animated: false })
+    list.setPerPage(perPage)
+  }
+  // Con el error de carga a pantalla completa no se muestran el conteo ni la paginación ("0 registros · 0 en total")
+  const failed = !loading && !!list.error && rows.length === 0
   // `settingsAction.params`: datos del registro que necesita la pantalla de configuración (países: su código ISO2)
   const settingsParamsFor = (row) => ({ ...paramsFor(row), ...Object.fromEntries((config.settingsAction?.params ?? []).map((key) => [key, row[key]])) })
 
@@ -227,7 +243,8 @@ const CrudList = ({ config, basePath, parentId, onChildren, subtitle }) => {
   return (
     <View style={{ flex: 1 }}>
       <ScrollView
-        contentContainerStyle={styles.scroll}
+        ref={scrollRef}
+        contentContainerStyle={[styles.scroll, { paddingBottom: 130 + NAV_SPACE + navInsetOf(insets) }]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={list.refresh} />}
@@ -255,7 +272,7 @@ const CrudList = ({ config, basePath, parentId, onChildren, subtitle }) => {
 
         {/* Sin fichas Todos/Activos en los catálogos que no se desactivan (países) */}
         {config.noTrashed ? null : <FilterChips options={FILTERS} value={params.with_trashed} onChange={list.setTrashed} />}
-        {!loading ? (
+        {!loading && !failed ? (
           <Text style={styles.count}>
             {pagination.total} {pagination.total === 1 ? 'registro' : 'registros'} · orden por {activeSort.label.toLowerCase()} {params.dir === 'asc' ? '↑' : '↓'}
           </Text>
@@ -333,10 +350,12 @@ const CrudList = ({ config, basePath, parentId, onChildren, subtitle }) => {
           })
         )}
 
-        <Pagination current={pagination.current_page} last={pagination.total_pages} perPage={params.per_page} total={pagination.total} onPage={list.setPage} onPerPage={list.setPerPage} />
+        {failed ? null : (
+          <Pagination current={pagination.current_page} last={pagination.total_pages} perPage={params.per_page} total={pagination.total} onPage={changePage} onPerPage={changePerPage} />
+        )}
       </ScrollView>
 
-      {!config.noCreate && can(`${config.perm}store`) ? <Fab label={`Agregar ${config.singular}`} onPress={() => open(router, `${basePath}/create`, parentId !== undefined ? { id: parentId } : {})} /> : null}
+      {!config.noCreate && can(`${config.perm}store`) ? <Fab label={`Agregar ${config.singular}`} onPress={() => open(router, `${basePath}/create`, parentId !== undefined ? { id: parentId, name: parentName } : {})} /> : null}
 
       <ActionSheet
         visible={!!selected}

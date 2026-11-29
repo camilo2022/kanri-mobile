@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native'
+import { Pressable, Text, View } from 'react-native'
 import Spinner from '../../components/Spinner'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useRouter } from 'expo-router'
 import Feather from '@expo/vector-icons/Feather'
 import { useRouteParams } from '../../navigation/params'
@@ -30,6 +29,7 @@ import { emptyCurve, initialHeaderOf, trademarkOfReference } from './transformat
 import { buildReassignedOrigins, buildStorePayload, destinationRowsOf, photoValue, unshownErrors } from './transformationPayload'
 import ProductionOrderReassignSheet from '../productionOrders/form/ProductionOrderReassignSheet'
 import { originOptionsOf } from '../productionOrders/form/productionOrderReassignModel'
+import FormScreen, { FormFooter, FormScroll } from '../../components/FormScreen'
 
 /**
  * Nueva transformación (/products/orders/transformation/create). Parámetros por memoria: `id` = producto de la
@@ -100,7 +100,6 @@ const TransformationCreateScreen = () => {
   const { id: productId, orderId } = useRouteParams(['id', 'orderId'])
   const styles = useStyles(makeStyles)
   const { theme } = useTheme()
-  const insets = useSafeAreaInsets()
   const router = useRouter()
   const toast = useToast()
   const confirm = useConfirm()
@@ -342,7 +341,7 @@ const TransformationCreateScreen = () => {
       cancelText: 'Cancelar',
     })
     if (!ok) {
-      toast.error('Acción cancelada')
+      toast.info('Acción cancelada')
       return
     }
     setSaving(true)
@@ -453,8 +452,8 @@ const TransformationCreateScreen = () => {
   const numericValue = (value) => (value === null || value === undefined ? '' : String(value))
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+    <FormScreen>
+      <FormScroll contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <View style={styles.hero}>
           <Text style={styles.heroTitle}>Origen: {origin.consecutive || `#${origin.id}`}</Text>
           <Text style={styles.heroText}>
@@ -725,11 +724,11 @@ const TransformationCreateScreen = () => {
             {message}
           </Text>
         ))}
-      </ScrollView>
+      </FormScroll>
 
-      <View style={[styles.footer, { paddingBottom: insets.bottom + NAV_SPACE + 12 }]}>
+      <FormFooter style={styles.footer}>
         <Button variant="save" title="Guardar" icon="save" loading={saving} disabled={saving} onPress={save} />
-      </View>
+      </FormFooter>
 
       {reassigning ? (
         <ProductionOrderReassignSheet
@@ -766,7 +765,7 @@ const TransformationCreateScreen = () => {
           }}
         />
       ) : null}
-    </KeyboardAvoidingView>
+    </FormScreen>
   )
 }
 

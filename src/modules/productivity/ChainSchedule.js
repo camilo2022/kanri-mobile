@@ -1,13 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  Text,
-  View,
-} from "react-native";
+import { Text, View } from "react-native";
 import Feather from "@expo/vector-icons/Feather";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import FormScreen, { FormFooter, FormScroll } from "../../components/FormScreen";
 import { useAuth } from "../../context/AuthContext";
 import { useConfirm } from "../../context/ConfirmContext";
 import { useToast } from "../../context/ToastContext";
@@ -262,7 +256,6 @@ const payloadOf = (list) =>
 const ChainSchedule = ({ id, shift, processName }) => {
   const styles = useStyles(makeStyles);
   const { theme } = useTheme();
-  const insets = useSafeAreaInsets();
   const toast = useToast();
   const confirm = useConfirm();
   const { can } = useAuth();
@@ -949,11 +942,8 @@ const ChainSchedule = ({ id, shift, processName }) => {
   const title = processName ?? shift.model?.name ?? "Turno";
 
   return (
-    <KeyboardAvoidingView
-      style={{ flex: 1 }}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-    >
-      <ScrollView
+    <FormScreen dirty={editable && dirty && !busy}>
+      <FormScroll
         contentContainerStyle={styles.scroll}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
@@ -1087,10 +1077,10 @@ const ChainSchedule = ({ id, shift, processName }) => {
             </PageCard>
           ))
         )}
-      </ScrollView>
+      </FormScroll>
 
       {editable && dirty ? (
-        <View style={[styles.footer, { paddingBottom: insets.bottom + NAV_SPACE + 12 }]}>
+        <FormFooter style={styles.footer}>
           <Button
             title="Descartar"
             variant="light"
@@ -1107,7 +1097,7 @@ const ChainSchedule = ({ id, shift, processName }) => {
             onPress={save}
             style={{ flex: 1.4 }}
           />
-        </View>
+        </FormFooter>
       ) : null}
 
       <ScheduleEmployeesSheet
@@ -1126,7 +1116,7 @@ const ChainSchedule = ({ id, shift, processName }) => {
         applying={busy}
         picking
       />
-    </KeyboardAvoidingView>
+    </FormScreen>
   );
 };
 

@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
 import FormGate, { useGateTask } from '../../components/FormGate'
-import { KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 import Spinner from '../../components/Spinner'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useRouter } from 'expo-router'
 import Feather from '@expo/vector-icons/Feather'
 import { useConfirm } from '../../context/ConfirmContext'
@@ -17,6 +16,8 @@ import Button from '../../components/Button'
 import { DateField, InputField, SelectField, SwitchField } from '../../components/forms'
 import MultiSelectField from '../../components/MultiSelectField'
 import { dataGet } from './helpers'
+import FormScreen, { FormFooter, FormScroll } from '../../components/FormScreen'
+import { useDirty } from '../../hooks/useDiscardGuard'
 
 /**
  * Crear o editar un insumo (supplyTypes/supplies/Create.js y Edit.js de la web) con el patrón móvil: secciones en
@@ -77,7 +78,6 @@ const SupplyFormContent = ({ supplyTypeId, supplyId }) => {
   const confirm = useConfirm()
   const styles = useStyles(makeStyles)
   const { theme } = useTheme()
-  const insets = useSafeAreaInsets()
   const editing = supplyId !== undefined && supplyId !== null
 
   const [supplyType, setSupplyType] = useState(null)
@@ -89,6 +89,8 @@ const SupplyFormContent = ({ supplyTypeId, supplyId }) => {
   const [loading, setLoading] = useState(true)
   useGateTask(loading)
   const [saving, setSaving] = useState(false)
+  // Salir con datos sin guardar pide confirmación (flecha, Atrás de Android y menú inferior)
+  const dirty = useDirty({ base, values }, !loading)
 
   usePageAction(`${editing ? 'Editar' : 'Crear'} Insumo`)
 
@@ -158,7 +160,7 @@ const SupplyFormContent = ({ supplyTypeId, supplyId }) => {
       cancelText: 'Cancelar',
     })
     if (!ok) {
-      toast.error('Acción cancelada')
+      toast.info('Acción cancelada')
       return
     }
     setSaving(true)
@@ -238,8 +240,8 @@ const SupplyFormContent = ({ supplyTypeId, supplyId }) => {
   const form = supplyType?.settings?.form ?? []
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+    <FormScreen dirty={dirty && !saving}>
+      <FormScroll contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         {loading ? (
           <View style={styles.loading}>
             <Spinner screen>
@@ -300,13 +302,13 @@ const SupplyFormContent = ({ supplyTypeId, supplyId }) => {
             </View>
           </>
         )}
-      </ScrollView>
+      </FormScroll>
       {loading ? null : (
-        <View style={[styles.footer, { paddingBottom: insets.bottom + NAV_SPACE + 12 }]}>
+        <FormFooter style={styles.footer}>
           <Button variant="save" icon="save" title="Guardar" loading={saving} onPress={save} />
-        </View>
+        </FormFooter>
       )}
-    </KeyboardAvoidingView>
+    </FormScreen>
   )
 }
 

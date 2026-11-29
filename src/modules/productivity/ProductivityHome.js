@@ -198,7 +198,7 @@ const ProductivityHome = () => {
       success: !active,
     })
     if (!ok) {
-      toast.error('Acción cancelada')
+      toast.info('Acción cancelada')
       return
     }
     try {

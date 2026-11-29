@@ -40,7 +40,7 @@ const PhotoActions = ({ uri, canRevert, onRevert }) => {
       ) : null}
       <Modal visible={zoom} transparent animationType="fade" onRequestClose={() => setZoom(false)}>
         <Pressable style={styles.backdrop} onPress={() => setZoom(false)}>
-          {uri ? <Image source={{ uri }} style={styles.image} resizeMode="contain" /> : null}
+          {uri ? <Image source={{ uri }} style={styles.image} resizeMode="contain" resizeMethod="resize" /> : null}
           <Pressable style={styles.close} onPress={() => setZoom(false)} hitSlop={8}>
             <Feather name="x" size={20} color={theme.textEmphasis} />
           </Pressable>

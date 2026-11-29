@@ -172,7 +172,7 @@ const SheetEditor = ({ sheet, original, error, catalogs, readOnly, canReassign =
       cancelText: 'Cancelar',
     })
     if (!ok) {
-      toast.error('Acción cancelada')
+      toast.info('Acción cancelada')
       return
     }
     onChange((current) => applyLocation(current, targetCategory, target))

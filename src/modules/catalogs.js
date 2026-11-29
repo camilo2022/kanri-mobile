@@ -460,6 +460,7 @@ CATALOGS.roles = {
   nameUpper: false,
   noToggle: true,
   nameHint: 'Solo minúsculas y guion bajo, por ejemplo: jefe_planta',
+  nameMax: 80,
   // Todos los roles llevan el mismo ícono (Feather) en vez de la inicial, como las tarjetas de reportes
   listIcon: 'shield',
   // Botón "Visualizar": muestra en solo lectura los permisos del rol (components/crud/RolePermissionsView.js)
@@ -478,6 +479,7 @@ CATALOGS.permissions = {
   nameUpper: false,
   noToggle: true,
   nameHint: 'Solo minúsculas, punto y guion bajo, por ejemplo: areas.store',
+  nameMax: 80,
   // Todos los permisos llevan el mismo ícono (Feather) en vez de la inicial, igual que los roles
   listIcon: 'key',
   fields: [
@@ -506,6 +508,7 @@ CATALOGS.modules = {
   noDescription: true,
   nameUpper: false,
   nameHint: 'Máximo 18 letras y espacios',
+  nameMax: 18,
   fields: [{ key: 'icon', label: 'Ícono', type: 'icon', icon: 'star', required: true }],
   children: {
     base: '/navegation/modules/submodules',
@@ -516,6 +519,7 @@ CATALOGS.modules = {
     singular: 'Submódulo',
     gender: 'm',
     parentKey: 'module_id',
+    nameMax: 18,
     label: 'Gestionar Submódulos',
     requires: ['find', 'store', 'update', 'delete', 'restore'],
     noDescription: true,

@@ -4,7 +4,7 @@ import Feather from '@expo/vector-icons/Feather'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useStyles, useTheme } from '../../theme/ThemeContext'
 import { font } from '../../theme/fonts'
-import { cardShadow, radius } from '../../theme/layout'
+import { cardShadow, radius, navInsetOf } from '../../theme/layout'
 import PressableScale from '../../components/PressableScale'
 import { tintByKey } from '../../theme/tints'
 import EfficiencyFace from '../../components/EfficiencyFace'
@@ -422,7 +422,7 @@ const FinishModal = ({ onClose, work, busy, error, onConfirm }) => {
           ) : null}
         </ScrollView>
 
-        <View style={[styles.footer, { paddingBottom: insets.bottom + 12 }]}>
+        <View style={[styles.footer, { paddingBottom: navInsetOf(insets) + 12 }]}>
           <Pressable style={[styles.footerBtn, styles.cancelBtn]} onPress={onClose} disabled={busy} accessibilityRole="button">
             <Text style={styles.cancelText}>Cancelar</Text>
           </Pressable>

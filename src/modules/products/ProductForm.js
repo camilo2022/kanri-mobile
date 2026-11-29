@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
-import { KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 import Spinner from '../../components/Spinner'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useRouter } from 'expo-router'
 import { useConfirm } from '../../context/ConfirmContext'
 import { useToast } from '../../context/ToastContext'
@@ -13,6 +12,8 @@ import Button from '../../components/Button'
 import { InputField, SelectField } from '../../components/forms'
 import PageCard from '../../components/PageCard'
 import { NAV_SPACE } from '../../theme/layout'
+import FormScreen, { FormFooter, FormScroll } from '../../components/FormScreen'
+import { useDirty } from '../../hooks/useDiscardGuard'
 
 /**
  * Crear o editar un producto (Products > Create.js y Edit.js de la web). Se envían `code`, `trademark_id` y
@@ -38,7 +39,6 @@ const ProductForm = ({ id }) => {
   const toast = useToast()
   const confirm = useConfirm()
   const styles = useStyles(makeStyles)
-  const insets = useSafeAreaInsets()
   const editing = id !== undefined && id !== null
   const [values, setValues] = useState({ code: '', trademark_id: null, category_id: null, subcategory_id: null })
   const [trademarks, setTrademarks] = useState([]) // { label, value, group } (solo al crear)
@@ -49,6 +49,8 @@ const ProductForm = ({ id }) => {
   const [errors, setErrors] = useState({})
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  // Salir con datos sin guardar pide confirmación (flecha, Atrás de Android y menú inferior)
+  const dirty = useDirty(values, !loading)
 
   usePageAction(editing ? 'Editar Producto' : 'Crear Producto')
 
@@ -135,7 +137,7 @@ const ProductForm = ({ id }) => {
       cancelText: 'Cancelar',
     })
     if (!ok) {
-      toast.error('Acción cancelada')
+      toast.info('Acción cancelada')
       return
     }
     setSaving(true)
@@ -163,8 +165,8 @@ const ProductForm = ({ id }) => {
   const group = editing ? (product?.trademark?.group?.[0]?.name ?? '') : (trademarks.find((item) => item.value === values.trademark_id)?.group ?? '')
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+    <FormScreen dirty={dirty && !saving}>
+      <FormScroll contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         {loading ? (
           <View style={styles.loading}>
             <Spinner screen>
@@ -239,13 +241,13 @@ const ProductForm = ({ id }) => {
             />
           </PageCard>
         )}
-      </ScrollView>
+      </FormScroll>
       {loading ? null : (
-        <View style={[styles.footer, { paddingBottom: insets.bottom + NAV_SPACE + 12 }]}>
+        <FormFooter style={styles.footer}>
           <Button variant="save" icon="save" title="Guardar" loading={saving} onPress={save} />
-        </View>
+        </FormFooter>
       )}
-    </KeyboardAvoidingView>
+    </FormScreen>
   )
 }
 

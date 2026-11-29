@@ -1,3 +1,4 @@
+import { isCancel as isAxiosCancel } from 'axios'
 import { Directory, File, Paths } from 'expo-file-system'
 import * as Sharing from 'expo-sharing'
 import api, { toApiError } from '../api/api'
@@ -51,12 +52,49 @@ export const reportFileName = (name) => {
   return `REPORT_${safe || 'Reporte'}.xlsx`
 }
 
+// Tiempo máximo de cada petición: generar trae una sola página (rápido); el Excel lleva todos los registros
+export const GENERATE_TIMEOUT = 60000
+export const EXPORT_TIMEOUT = 180000
+
+// Petición cancelada a propósito (otro Filtrar, salir de la pantalla): quien llama la ignora, no es un error real
+export const isCanceled = (error) => !!error?.canceled
+
+/**
+ * Error de generate / export con un mensaje claro: cancelada, tiempo agotado o error 5xx sin cuerpo JSON (un fallo
+ * fatal de PHP responde HTML). El resto usa el formato común de toApiError.
+ */
+const toReportError = (error, parse = toApiError) => {
+  if (isAxiosCancel(error) || error?.code === 'ERR_CANCELED') return { canceled: true }
+  if (error?.code === 'ECONNABORTED' || error?.code === 'ETIMEDOUT') {
+    return { error: { message: 'El reporte tardó demasiado en responder. Intenta de nuevo o agrega filtros para reducir la información.' } }
+  }
+  const body = parse(error)
+  const status = error?.response?.status
+  // Si el backend mandó su mensaje se respeta; si no (HTML, vacío o binario) se usa uno claro
+  if (status >= 500 && !body?.message && !body?.errors && !body?.error?.message) {
+    return { error: { message: `Error del servidor (${status}) al generar el reporte. Intenta de nuevo o agrega filtros.` } }
+  }
+  return body
+}
+
 const ReportsService = {
   all: (params) => call(() => api.get('/reports/all', { params })),
 
   find: (id) => call(() => api.get(`/reports/find/${id}`)),
 
-  generate: (id, payload) => call(() => api.post(`/reports/${id}/generate`, payload)),
+  /**
+   * Igual que la web: en pantalla se pide una página (`page`, `per_page`); sin `page` el backend devuelve TODOS los
+   * registros (es lo que usa el Excel) y con reportes grandes tarda o falla (500).
+   * @param {{ signal?: AbortSignal }} [options]
+   */
+  generate: async (id, payload, { signal } = {}) => {
+    try {
+      const response = await api.post(`/reports/${id}/generate`, payload, { signal, timeout: GENERATE_TIMEOUT })
+      return response.data
+    } catch (error) {
+      throw toReportError(error)
+    }
+  },
 
   // Rutas que vienen en la configuración del reporte (contexto, campos dinámicos y catálogos de filtros)
   fetchUrl: (url, params) => call(() => api.get(url, { params })),
@@ -71,9 +109,10 @@ const ReportsService = {
       response = await api.post(`/reports/${id}/export`, payload, {
         responseType: 'arraybuffer',
         headers: { Accept: XLSX_MIME },
+        timeout: EXPORT_TIMEOUT,
       })
     } catch (error) {
-      throw toExportError(error)
+      throw toReportError(error, toExportError)
     }
 
     const folder = new Directory(Paths.cache, 'kanri-exports')

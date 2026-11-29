@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native'
 import { useFocusEffect, useRouter } from 'expo-router'
 import Feather from '@expo/vector-icons/Feather'
 import api, { toApiError } from '../../api/api'
@@ -20,6 +19,9 @@ import Spinner from '../../components/Spinner'
 import StatusPill from '../../components/StatusPill'
 import { CATALOGS } from '../catalogs'
 import { open } from '../../navigation/params'
+import FormScreen, { FormFooter, FormScroll } from '../../components/FormScreen'
+import { useDirty } from '../../hooks/useDiscardGuard'
+import { REQUIRED_MESSAGE, requiredErrors } from '../../utils/required'
 
 /**
  * Reglas de validación de un tipo de documento (personTypes/documentTypes/Settings.js de la web). Cada regla es
@@ -136,7 +138,7 @@ export const DocumentValidationsScreen = ({ personTypeId, documentTypeId }) => {
       success: !active,
     })
     if (!ok) {
-      toast.error('Acción cancelada')
+      toast.info('Acción cancelada')
       return
     }
     try {
@@ -252,7 +254,6 @@ export const DocumentValidationForm = ({ documentTypeId, ruleId }) => {
   const toast = useToast()
   const confirm = useConfirm()
   const styles = useStyles(makeStyles)
-  const insets = useSafeAreaInsets()
   const editing = ruleId !== undefined && ruleId !== null
 
   const [documentType, setDocumentType] = useState(null)
@@ -260,6 +261,8 @@ export const DocumentValidationForm = ({ documentTypeId, ruleId }) => {
   const [errors, setErrors] = useState({})
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  // Salir con datos sin guardar pide confirmación (flecha, Atrás de Android y menú inferior)
+  const dirty = useDirty(values, !loading)
 
   usePageAction(`${editing ? 'Editar' : 'Nueva'} Validación`)
 
@@ -297,6 +300,14 @@ export const DocumentValidationForm = ({ documentTypeId, ruleId }) => {
   }
 
   const save = async () => {
+    if (saving) return
+    // Obligatorios ANTES de confirmar (antes pedía "¿Deseas continuar?" y luego marcaba los vacíos)
+    const missing = requiredErrors(values, ['regex', 'message'])
+    if (Object.keys(missing).length) {
+      setErrors((current) => ({ ...current, ...missing }))
+      toast.error('Completa los campos obligatorios.')
+      return
+    }
     const ok = await confirm({
       icon: 'question',
       title: `${editing ? 'Editar' : 'Crear'} Validación`,
@@ -306,7 +317,7 @@ export const DocumentValidationForm = ({ documentTypeId, ruleId }) => {
       cancelText: 'Cancelar',
     })
     if (!ok) {
-      toast.error('Acción cancelada')
+      toast.info('Acción cancelada')
       return
     }
     setSaving(true)
@@ -320,19 +331,21 @@ export const DocumentValidationForm = ({ documentTypeId, ruleId }) => {
       toast.success(response.message ?? 'Guardado')
       router.back()
     } catch (error) {
+      setSaving(false)
       if (error.errors) {
-        setErrors({ regex: ruleErrors(error.errors, 'regex'), message: ruleErrors(error.errors, 'message') })
+        // Un campo vacío muestra solo "Este campo es obligatorio." (no además "Debe ser una expresión regular válida.")
+        const only = (list) => (list.includes(REQUIRED_MESSAGE) ? [REQUIRED_MESSAGE] : list)
+        setErrors({ regex: only(ruleErrors(error.errors, 'regex')), message: only(ruleErrors(error.errors, 'message')) })
         toast.error(error.message ?? 'Error de validación.')
       } else {
         toast.error(error?.error?.message ?? 'No se pudo guardar')
       }
-      setSaving(false)
     }
   }
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 130 + NAV_SPACE }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+    <FormScreen dirty={dirty && !saving}>
+      <FormScroll contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 130 + NAV_SPACE }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <View style={styles.form}>
           {loading ? (
             <View style={styles.center}>
@@ -364,12 +377,12 @@ export const DocumentValidationForm = ({ documentTypeId, ruleId }) => {
             </>
           )}
         </View>
-      </ScrollView>
+      </FormScroll>
       {loading ? null : (
-        <View style={[styles.footer, { paddingBottom: insets.bottom + NAV_SPACE + 12 }]}>
+        <FormFooter style={styles.footer}>
           <Button variant="save" icon="save" title="Guardar" loading={saving} onPress={save} />
-        </View>
+        </FormFooter>
       )}
-    </KeyboardAvoidingView>
+    </FormScreen>
   )
 }

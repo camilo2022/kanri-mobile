@@ -15,6 +15,7 @@ const ResourceChildren = () => {
       config={{ ...parent.children }}
       basePath={`/${resource}/children`}
       parentId={id}
+      parentName={name}
       subtitle={`${parent.singular}: ${name ?? `#${id}`}`}
     />
   )

@@ -5,6 +5,7 @@ import Feather from '@expo/vector-icons/Feather'
 import { useStyles, useTheme } from '../../theme/ThemeContext'
 import { withAlpha } from '../../theme/color'
 import { font } from '../../theme/fonts'
+import { navInsetOf } from '../../theme/layout'
 
 /**
  * Foto de la ficha técnica en pantalla completa (en la web, al tocar la foto delantera o trasera del listado de
@@ -67,7 +68,7 @@ const PhotoViewer = ({ photo, onClose }) => {
         >
           {photos.map((item, index) => (
             <Pressable key={`${item.uri}-${index}`} style={[styles.page, { width, height }]} onPress={onClose}>
-              <Image source={{ uri: item.uri }} style={styles.image} resizeMode="contain" />
+              <Image source={{ uri: item.uri }} style={styles.image} resizeMode="contain" resizeMethod="resize" />
             </Pressable>
           ))}
         </ScrollView>
@@ -93,7 +94,7 @@ const PhotoViewer = ({ photo, onClose }) => {
                 <Feather name="chevron-right" size={24} color={theme.onBrand} />
               </Pressable>
             ) : null}
-            <View style={[styles.dots, { bottom: insets.bottom + 28 }]}>
+            <View style={[styles.dots, { bottom: navInsetOf(insets) + 28 }]}>
               {photos.map((item, index) => (
                 <Pressable key={index} onPress={() => go(index)} hitSlop={8} style={[styles.dot, index === page && styles.dotActive]} accessibilityLabel={item.title ?? `Foto ${index + 1}`} />
               ))}

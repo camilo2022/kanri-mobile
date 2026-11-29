@@ -31,7 +31,7 @@ const FIELD_LABELS = {
   observations: 'Observaciones',
   created_at: 'Creado',
   updated_at: 'Actualizado',
-  deleted_at: 'Eliminado',
+  deleted_at: 'Desactivado',
   garment_type_id: 'Tipo de prenda',
   wash_tone_id: 'Tono de lavado',
   color_id: 'Color',
@@ -216,7 +216,7 @@ const AuditChanges = ({ audit }) => {
   }
 
   const emptyOld = audit.event === 'created' ? '—' : 'sin valor'
-  const emptyNew = audit.event === 'deleted' ? 'eliminado' : 'sin valor'
+  const emptyNew = audit.event === 'deleted' ? 'desactivado' : 'sin valor'
 
   return (
     <View style={styles.box}>

@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
-import { KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { Text, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { useConfirm } from '../../context/ConfirmContext'
 import { useToast } from '../../context/ToastContext'
@@ -13,6 +12,8 @@ import Button from '../../components/Button'
 import { InputField } from '../../components/forms'
 import Spinner from '../../components/Spinner'
 import { CATALOGS } from '../catalogs'
+import FormScreen, { FormFooter, FormScroll } from '../../components/FormScreen'
+import { useDirty } from '../../hooks/useDiscardGuard'
 
 /**
  * Crear o editar una parada de un tipo (stopTypes/stops/Create.js y Edit.js de la web). El rango de tiempo solo se
@@ -41,7 +42,6 @@ const StopForm = ({ stopTypeId, stopId }) => {
   const toast = useToast()
   const confirm = useConfirm()
   const styles = useStyles(makeStyles)
-  const insets = useSafeAreaInsets()
   const editing = stopId !== undefined && stopId !== null
 
   const [hasRange, setHasRange] = useState(false)
@@ -49,6 +49,8 @@ const StopForm = ({ stopTypeId, stopId }) => {
   const [errors, setErrors] = useState({})
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  // Salir con datos sin guardar pide confirmación (flecha, Atrás de Android y menú inferior)
+  const dirty = useDirty(values, !loading)
 
   usePageAction(`${editing ? 'Editar' : 'Crear'} ${config.singular}`)
 
@@ -100,7 +102,7 @@ const StopForm = ({ stopTypeId, stopId }) => {
       cancelText: 'Cancelar',
     })
     if (!ok) {
-      toast.error('Acción cancelada')
+      toast.info('Acción cancelada')
       return
     }
     setSaving(true)
@@ -127,8 +129,8 @@ const StopForm = ({ stopTypeId, stopId }) => {
   }
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+    <FormScreen dirty={dirty && !saving}>
+      <FormScroll contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         {loading ? (
           <View style={styles.loading}>
             <Spinner screen>
@@ -175,13 +177,13 @@ const StopForm = ({ stopTypeId, stopId }) => {
             ) : null}
           </View>
         )}
-      </ScrollView>
+      </FormScroll>
       {loading ? null : (
-        <View style={[styles.footer, { paddingBottom: insets.bottom + NAV_SPACE + 12 }]}>
+        <FormFooter style={styles.footer}>
           <Button variant="save" icon="save" title="Guardar" loading={saving} onPress={save} />
-        </View>
+        </FormFooter>
       )}
-    </KeyboardAvoidingView>
+    </FormScreen>
   )
 }
 

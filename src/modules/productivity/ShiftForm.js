@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
-import { KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 import Spinner from '../../components/Spinner'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useRouter } from 'expo-router'
 import Feather from '@expo/vector-icons/Feather'
 import { useConfirm } from '../../context/ConfirmContext'
@@ -17,6 +16,8 @@ import PageCard from '../../components/PageCard'
 import { DateField, InputField } from '../../components/forms'
 import { TimeField } from './TimeField'
 import { IN_PROGRESS, shiftStatus } from './shiftModel'
+import FormScreen, { FormFooter, FormScroll } from '../../components/FormScreen'
+import { useDirty } from '../../hooks/useDiscardGuard'
 
 // Igual que el modelo de la web: el turno cuelga del proceso (App\Models\Process)
 const MODEL_TYPE = 'App\\Models\\Process'
@@ -61,7 +62,6 @@ const ShiftForm = ({ id, processId }) => {
   const confirm = useConfirm()
   const styles = useStyles(makeStyles)
   const { theme } = useTheme()
-  const insets = useSafeAreaInsets()
   const editing = id !== undefined && id !== null
 
   const [form, setForm] = useState({ date: '', goal_hour: '', start_time: '', end_time: '' })
@@ -70,6 +70,8 @@ const ShiftForm = ({ id, processId }) => {
   const [errors, setErrors] = useState({})
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  // Salir con datos sin guardar pide confirmación (flecha, Atrás de Android y menú inferior)
+  const dirty = useDirty(form, !loading)
 
   usePageAction(editing ? 'Editar Turno' : 'Programar Turno')
 
@@ -133,7 +135,7 @@ const ShiftForm = ({ id, processId }) => {
       cancelText: 'Cancelar',
     })
     if (!ok) {
-      toast.error('Acción cancelada')
+      toast.info('Acción cancelada')
       return
     }
     setSaving(true)
@@ -170,8 +172,8 @@ const ShiftForm = ({ id, processId }) => {
   const general = [errors.id, errors.model_id].flat().filter(Boolean)
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+    <FormScreen dirty={dirty && !saving}>
+      <FormScroll contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <View style={styles.processCard}>
           <Text style={styles.processLabel}>{editing ? 'Turno de' : 'Se creará en'}</Text>
           <Text style={styles.processName}>{process?.name ?? '—'}</Text>
@@ -212,12 +214,12 @@ const ShiftForm = ({ id, processId }) => {
           </Locked>
           <TimeField label="Hora de fin" required errors={errors.end_time} value={form.end_time} onChange={(value) => setField('end_time', value)} />
         </PageCard>
-      </ScrollView>
+      </FormScroll>
 
-      <View style={[styles.footer, { paddingBottom: insets.bottom + NAV_SPACE + 12 }]}>
+      <FormFooter style={styles.footer}>
         <Button variant="save" icon="save" title="Guardar" loading={saving} disabled={incomplete} onPress={save} />
-      </View>
-    </KeyboardAvoidingView>
+      </FormFooter>
+    </FormScreen>
   )
 }
 

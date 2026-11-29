@@ -44,7 +44,8 @@ const useCrudList = (fetcher, listKey, extraParams, initial) => {
         setPagination(response.data?.meta?.pagination ?? { total: 0, current_page: 1, total_pages: 1, per_page: 10 })
       } catch (error) {
         if (id !== request.current) return
-        const message = error?.error?.message ?? error?.message ?? 'No se pudieron cargar los datos'
+        // Un 422 del buscador (p. ej. "No se permiten etiquetas HTML ni scripts.") trae el motivo en errors.search
+        const message = [].concat(error?.errors?.search ?? [])[0] ?? error?.error?.message ?? error?.message ?? 'No se pudieron cargar los datos'
         // Sin datos que mostrar, el error ocupa la pantalla (con la mascota); si ya había lista, solo se avisa
         setError(message)
         if (hasRows.current) toast.error(message)

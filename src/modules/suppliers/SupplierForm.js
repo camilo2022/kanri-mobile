@@ -20,11 +20,13 @@ import StatusPill from '../../components/StatusPill'
 import { fileUrl } from '../trademarks/fileUrl'
 import { birthDateLimits } from '../../utils/birthDate'
 import { NAV_SPACE } from '../../theme/layout'
+import { COUNTRIES, EMPTY_LOCATION, LocationFields, PhoneFields, locationChange, locationFromPerson, locationPayload } from '../people/LocationFields'
 
 /**
  * Crear o editar un proveedor de un tipo (SupplierTypes > suppliers > Create.js y Edit.js de la web).
  * El formulario cambia según los `settings` del tipo:
- *  - has_person: pide los datos de la persona (documento, nombres, género, fecha de nacimiento, sangre, contacto).
+ *  - has_person: pide los datos de la persona (documento, nombres, género, fecha de nacimiento, sangre, contacto). La
+ *    ubicación (país › departamento › ciudad, barrio) y el teléfono con indicativo son los de personas (../people/LocationFields.js).
  *  - has_account_bank: pide banco, tipo y número de cuenta, y el certificado bancario (PDF, máximo 10 MB).
  * Se envía como multipart. Los textos pasan a MAYÚSCULAS, como en la web.
  *
@@ -96,8 +98,9 @@ const EMPTY_PERSON = {
   gender_id: null,
   birth_date: '',
   blood_type_id: null,
+  email: '',
   address: '',
-  phone: '',
+  ...EMPTY_LOCATION,
 }
 const EMPTY_BANK = { id: null, bank_id: null, account_type_id: null, account_number: '' }
 
@@ -221,6 +224,7 @@ const SupplierForm = ({ typeId, id }) => {
   const gendersList = useOptions(hasPerson ? GENDERS : null)
   const bloodTypesList = useOptions(hasPerson ? BLOOD_TYPES : null)
   const personTypes = useOptions(hasPerson ? PERSON_TYPES : null)
+  const countriesList = useOptions(hasPerson ? COUNTRIES : null)
   // Los tipos de documento dependen del tipo de persona
   const documentSource = useMemo(
     () => (hasPerson && person.person_type_id ? { url: `/typification/person_types/document_types/all/${person.person_type_id}`, listKey: 'document_types' } : null),
@@ -237,7 +241,7 @@ const SupplierForm = ({ typeId, id }) => {
   const accountTypes = accountTypesList.options.filter((option) => bankTypeIds.includes(String(option.value)))
 
   // El formulario no se muestra hasta tener el proveedor y todos sus catálogos; una vez listo no vuelve a taparse
-  const catalogsReady = !gendersList.loading && !bloodTypesList.loading && !personTypes.loading && !documentTypes.loading && !banksList.loading && !accountTypesList.loading
+  const catalogsReady = !gendersList.loading && !bloodTypesList.loading && !personTypes.loading && !countriesList.loading && !documentTypes.loading && !banksList.loading && !accountTypesList.loading
   const [ready, setReady] = useState(false)
   if (!loading && type && catalogsReady && !ready) setReady(true)
 
@@ -270,8 +274,9 @@ const SupplierForm = ({ typeId, id }) => {
             gender_id: record.gender_id ?? null,
             birth_date: String(record.birth_date ?? '').slice(0, 10),
             blood_type_id: record.blood_type_id ?? null,
+            email: record.email ?? '',
             address: record.address ?? '',
-            phone: String(record.phone ?? ''),
+            ...locationFromPerson(record),
           })
         }
         const account = supplier.bank_account?.[0]
@@ -309,6 +314,12 @@ const SupplierForm = ({ typeId, id }) => {
       return next
     })
     clear(`person.${key}`, key === 'person_type_id' ? 'person.document_type_id' : `person.${key}`)
+  }
+  // País, departamento, ciudad, barrio e indicativo: un nivel limpia los de abajo (ver ../people/LocationFields.js)
+  const setLocationField = (key, value) => {
+    const { patch, clear: keys } = locationChange(key, value)
+    setPerson((current) => ({ ...current, ...patch }))
+    clear(...keys.map((name) => `person.${name}`))
   }
   const setBankField = (key, value) => {
     setBank((current) => ({ ...current, [key]: value, ...(key === 'bank_id' ? { account_type_id: null } : {}) }))
@@ -381,7 +392,7 @@ const SupplierForm = ({ typeId, id }) => {
       }
       if (hasPerson) {
         // person_type_id solo sirve para filtrar los tipos de documento; el backend no lo recibe
-        payload.person = { ...person }
+        payload.person = locationPayload({ ...person, email: person.email.trim().toLowerCase() })
         delete payload.person.person_type_id
         if (!editing) delete payload.person.id
       }
@@ -512,6 +523,18 @@ const SupplierForm = ({ typeId, id }) => {
                   placeholder="Entre 5 y 14 dígitos"
                 />
                 <InputField
+                  icon="mail"
+                  label="Correo"
+                  value={person.email}
+                  onChangeText={(text) => setPersonField('email', text)}
+                  errors={errors['person.email']}
+                  keyboardType="email-address"
+                  autoComplete="email"
+                  maxLength={255}
+                  placeholder="correo@ejemplo.com (opcional)"
+                />
+                <LocationFields values={person} onChange={setLocationField} errorsOf={(key) => errors[`person.${key}`]} countries={countriesList.options} />
+                <InputField
                   icon="map-pin"
                   label="Dirección"
                   required
@@ -522,17 +545,7 @@ const SupplierForm = ({ typeId, id }) => {
                   placeholder="Dirección"
                   maxLength={255}
                 />
-                <InputField
-                  icon="phone"
-                  label="Teléfono"
-                  required
-                  value={person.phone}
-                  onChangeText={(text) => setPersonField('phone', digits(text))}
-                  errors={errors['person.phone']}
-                  keyboardType="phone-pad"
-                  maxLength={10}
-                  placeholder="10 dígitos"
-                />
+                <PhoneFields values={person} onChange={setLocationField} errorsOf={(key) => errors[`person.${key}`]} countries={countriesList.options} />
                 <DateField
                   icon="calendar"
                   label="Fecha de Nacimiento"

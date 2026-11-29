@@ -78,6 +78,7 @@ const makeStyles = (t) => ({
 })
 
 const formatValue = (field, value) => {
+  if (field.format) return field.format(value)
   if (value === null || value === undefined || value === '') return '—'
   if (field.type === 'switch') return value ? 'Sí' : 'No'
   if (field.type === 'select' && typeof value === 'object') return value?.title ?? value?.name ?? '—'
@@ -102,7 +103,7 @@ const CrudList = ({ config, basePath, parentId, onChildren, subtitle }) => {
 
   const service = useMemo(() => createCrudService(config.base), [config.base])
   const fetcher = useCallback((params) => service.all(params, parentId), [service, parentId])
-  const list = useCrudList(fetcher, config.listKey)
+  const list = useCrudList(fetcher, config.listKey, undefined, config.initialSort)
   const { params, rows, pagination, loading, refreshing } = list
 
   usePageAction(`Listar ${config.title}`)
@@ -153,6 +154,8 @@ const CrudList = ({ config, basePath, parentId, onChildren, subtitle }) => {
 
   // Rutas sin ids (ver navigation/params.js): en un sub-catálogo, `id` es el padre y `childId` el registro
   const paramsFor = (row) => (parentId !== undefined ? { id: parentId, childId: row.id } : { id: row.id })
+  // `settingsAction.params`: datos del registro que necesita la pantalla de configuración (países: su código ISO2)
+  const settingsParamsFor = (row) => ({ ...paramsFor(row), ...Object.fromEntries((config.settingsAction?.params ?? []).map((key) => [key, row[key]])) })
 
   const actionsFor = (row) => {
     const inactive = !!row.deleted_at
@@ -164,13 +167,16 @@ const CrudList = ({ config, basePath, parentId, onChildren, subtitle }) => {
         disabled: !row.has_audits || !can(`${config.perm}audit`),
         onPress: () => open(router, '/audit_timeline', { path: config.base, permission: `${config.perm}audit`, id: row.id, title: row.name }),
       },
-      {
+    ]
+    // Los catálogos de solo lectura (países) no se editan
+    if (!config.noEdit) {
+      actions.push({
         icon: 'edit-2',
         label: 'Editar',
         disabled: inactive || !can(`${config.perm}find`) || !can(`${config.perm}update`),
         onPress: () => open(router, `${basePath}/edit`, paramsFor(row)),
-      },
-    ]
+      })
+    }
     if (onChildren) {
       actions.push({
         icon: 'layers',
@@ -193,7 +199,7 @@ const CrudList = ({ config, basePath, parentId, onChildren, subtitle }) => {
         icon: 'settings',
         label: config.settingsAction.label ?? 'Configurar',
         disabled: inactive || !can(config.settingsAction.perm),
-        onPress: () => open(router, `${basePath}/settings`, paramsFor(row)),
+        onPress: () => open(router, `${basePath}/settings`, settingsParamsFor(row)),
       })
     }
     if (config.viewAction) {
@@ -215,7 +221,7 @@ const CrudList = ({ config, basePath, parentId, onChildren, subtitle }) => {
   }
 
   // Columnas ordenables como en la web: módulos y submódulos no tienen descripción; roles y permisos se ordenan también por título
-  const sorts = [SORTS[0], SORTS[1], ...((config.fields ?? []).some((field) => field.key === 'title') ? [{ column: 'title', label: 'Título' }] : []), ...(config.noDescription ? [] : [SORTS[2]])]
+  const sorts = config.sorts ?? [SORTS[0], SORTS[1], ...((config.fields ?? []).some((field) => field.key === 'title') ? [{ column: 'title', label: 'Título' }] : []), ...(config.noDescription ? [] : [SORTS[2]])]
   const activeSort = sorts.find((item) => item.column === params.column) ?? sorts[0]
 
   return (
@@ -235,7 +241,7 @@ const CrudList = ({ config, basePath, parentId, onChildren, subtitle }) => {
 
         <View style={styles.toolbar}>
           <View style={{ flex: 1, minWidth: 0 }}>
-            <SearchInput placeholder={`Buscar ${singularLower}...`} onSearch={list.setSearch} />
+            <SearchInput placeholder={config.searchPlaceholder ?? `Buscar ${singularLower}...`} onSearch={list.setSearch} />
           </View>
           {config.settingsAction?.global && can(config.settingsAction.perm) ? (
             <Pressable style={styles.sortButton} onPress={() => open(router, `${basePath}/settings`)} accessibilityLabel="Configurar">
@@ -247,7 +253,8 @@ const CrudList = ({ config, basePath, parentId, onChildren, subtitle }) => {
           </Pressable>
         </View>
 
-        <FilterChips options={FILTERS} value={params.with_trashed} onChange={list.setTrashed} />
+        {/* Sin fichas Todos/Activos en los catálogos que no se desactivan (países) */}
+        {config.noTrashed ? null : <FilterChips options={FILTERS} value={params.with_trashed} onChange={list.setTrashed} />}
         {!loading ? (
           <Text style={styles.count}>
             {pagination.total} {pagination.total === 1 ? 'registro' : 'registros'} · orden por {activeSort.label.toLowerCase()} {params.dir === 'asc' ? '↑' : '↓'}
@@ -263,7 +270,10 @@ const CrudList = ({ config, basePath, parentId, onChildren, subtitle }) => {
         ) : list.error && rows.length === 0 ? (
           <ErrorState error={list.error} onRetry={list.reload} />
         ) : rows.length === 0 ? (
-          <EmptyState title="No hay datos para mostrar" text={`Prueba con otra búsqueda o agrega ${article === 'la' ? 'una nueva' : 'un nuevo'} ${singularLower}.`} />
+          <EmptyState
+            title="No hay datos para mostrar"
+            text={config.noCreate ? 'Prueba con otra búsqueda.' : `Prueba con otra búsqueda o agrega ${article === 'la' ? 'una nueva' : 'un nuevo'} ${singularLower}.`}
+          />
         ) : (
           rows.map((row, index) => {
             const inactive = !!row.deleted_at
@@ -326,7 +336,7 @@ const CrudList = ({ config, basePath, parentId, onChildren, subtitle }) => {
         <Pagination current={pagination.current_page} last={pagination.total_pages} perPage={params.per_page} total={pagination.total} onPage={list.setPage} onPerPage={list.setPerPage} />
       </ScrollView>
 
-      {can(`${config.perm}store`) ? <Fab label={`Agregar ${config.singular}`} onPress={() => open(router, `${basePath}/create`, parentId !== undefined ? { id: parentId } : {})} /> : null}
+      {!config.noCreate && can(`${config.perm}store`) ? <Fab label={`Agregar ${config.singular}`} onPress={() => open(router, `${basePath}/create`, parentId !== undefined ? { id: parentId } : {})} /> : null}
 
       <ActionSheet
         visible={!!selected}

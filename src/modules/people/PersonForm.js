@@ -18,6 +18,7 @@ import { fileUrl } from '../trademarks/fileUrl'
 import PhotoPicker from './PhotoPicker'
 import Spinner from '../../components/Spinner'
 import { birthDateLimits, MAX_AGE, MIN_AGE } from '../../utils/birthDate'
+import { COUNTRIES, EMPTY_LOCATION, LocationFields, PhoneFields, locationChange, locationFromPerson, locationPayload } from './LocationFields'
 
 const PHOTO_TYPE_ID = 1
 const PHOTO_SUBTYPE_ID = 8
@@ -26,8 +27,9 @@ const PHOTO_SUBTYPE_ID = 8
  * Crear y editar persona (people/Create.js y people/Edit.js de la web). El tipo de persona solo sirve para
  * cargar los tipos de documento (no se envía). Se guarda como multipart porque puede llevar foto; si al editar no
  * se elige una foto nueva, no se envía y se conserva la actual. El backend valida nombres solo con letras,
- * documento numérico (5 a 14 dígitos y las reglas del tipo de documento), teléfono de 10 dígitos y fecha anterior
- * a hoy.
+ * documento numérico (5 a 14 dígitos y las reglas del tipo de documento), correo único, la ubicación en su último
+ * nivel (país › departamento › ciudad), el teléfono con las reglas del país de su indicativo y fecha anterior a hoy.
+ * La ubicación y el teléfono son los mismos campos del proveedor (./LocationFields.js).
  */
 const makeStyles = (t) => ({
   scroll: { paddingHorizontal: 12, paddingTop: 4, paddingBottom: 130 + NAV_SPACE, gap: 14 },
@@ -49,8 +51,9 @@ const EMPTY = {
   document: '',
   names: '',
   last_names: '',
+  email: '',
   address: '',
-  phone: '',
+  ...EMPTY_LOCATION,
   birth_date: '',
   blood_type_id: null,
   gender_id: null,
@@ -68,6 +71,7 @@ const PersonFormContent = ({ id }) => {
   const { options: genders } = useOptions(GENDERS)
   const { options: bloodTypes } = useOptions(BLOOD_TYPES)
   const { options: personTypes } = useOptions(PERSON_TYPES)
+  const { options: countries } = useOptions(COUNTRIES)
   const [values, setValues] = useState(EMPTY)
   const [documentTypes, setDocumentTypes] = useState({ forType: null, items: [] })
   const [photo, setPhoto] = useState(null) // archivo nuevo { uri, name, type }
@@ -92,8 +96,9 @@ const PersonFormContent = ({ id }) => {
           document: String(person.document ?? ''),
           names: person.names ?? '',
           last_names: person.last_names ?? '',
+          email: person.email ?? '',
           address: person.address ?? '',
-          phone: String(person.phone ?? ''),
+          ...locationFromPerson(person),
           birth_date: person.birth_date ? String(person.birth_date).slice(0, 10) : '',
           blood_type_id: person.blood_type?.id ?? person.blood_type_id ?? null,
           gender_id: person.gender?.id ?? person.gender_id ?? null,
@@ -136,6 +141,13 @@ const PersonFormContent = ({ id }) => {
     setErrors((current) => ({ ...current, [key]: undefined }))
   }
 
+  // País, departamento, ciudad, barrio e indicativo: un nivel limpia los de abajo (ver LocationFields.js)
+  const changeLocation = (key, value) => {
+    const { patch, clear } = locationChange(key, value)
+    setValues((current) => ({ ...current, ...patch }))
+    setErrors((current) => ({ ...current, ...Object.fromEntries(clear.map((name) => [name, undefined])) }))
+  }
+
   // Al cambiar el tipo de persona se limpia el tipo de documento, porque ya no pertenece a la nueva lista
   const changePersonType = (next) => {
     setValues((current) => ({ ...current, person_type_id: next, document_type_id: null }))
@@ -158,8 +170,10 @@ const PersonFormContent = ({ id }) => {
     setSaving(true)
     try {
       // person_type_id es solo de la interfaz: el backend no lo usa
-      const { person_type_id: _personType, ...payload } = values
+      const { person_type_id: _personType, ...rest } = values
+      const payload = locationPayload(rest)
       payload.names = payload.names.trim()
+      payload.email = payload.email.trim().toLowerCase()
       payload.last_names = payload.last_names.trim()
       payload.address = payload.address.trim()
       // Como la web: el backend guarda la foto con su tipo y subtipo de archivo (1 = archivos personales, 8 = foto);
@@ -285,7 +299,19 @@ const PersonFormContent = ({ id }) => {
             </View>
 
             <View style={styles.card}>
-              <Text style={styles.cardTitle}>Contacto</Text>
+              <Text style={styles.cardTitle}>Contacto y ubicación</Text>
+              <InputField
+                icon="mail"
+                label="Correo"
+                value={values.email}
+                onChangeText={(text) => set('email', text)}
+                errors={errors.email}
+                keyboardType="email-address"
+                autoComplete="email"
+                maxLength={255}
+                placeholder="correo@ejemplo.com (opcional)"
+              />
+              <LocationFields values={values} onChange={changeLocation} errorsOf={(key) => errors[key]} countries={countries} />
               <InputField
                 icon="map-pin"
                 label="Dirección"
@@ -297,17 +323,7 @@ const PersonFormContent = ({ id }) => {
                 maxLength={255}
                 placeholder="Dirección"
               />
-              <InputField
-                icon="phone"
-                label="Teléfono"
-                required
-                value={values.phone}
-                onChangeText={(text) => set('phone', digits(text))}
-                errors={errors.phone}
-                keyboardType="number-pad"
-                maxLength={10}
-                placeholder="10 dígitos"
-              />
+              <PhoneFields values={values} onChange={changeLocation} errorsOf={(key) => errors[key]} countries={countries} />
             </View>
           </>
         )}

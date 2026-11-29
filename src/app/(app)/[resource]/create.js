@@ -6,7 +6,8 @@ import NotAvailable from '../../../components/NotAvailable'
 const ResourceCreate = () => {
   const { resource } = useLocalSearchParams()
   const config = CATALOGS[resource]
-  return config ? <CrudForm config={config} /> : <NotAvailable />
+  // Los catálogos de solo lectura (países) no tienen formulario de crear
+  return config && !config.noCreate ? <CrudForm config={config} /> : <NotAvailable />
 }
 
 export default ResourceCreate

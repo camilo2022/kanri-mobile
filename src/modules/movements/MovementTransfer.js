@@ -247,7 +247,9 @@ const MovementTransfer = ({ movement, sizes, saldo, transferable = null, canSave
   const referenceName = reference?.label
   const originLabel = `${movement.production_order_detail?.model?.code ?? '-'}-${movement.production_order_detail?.production_order?.cut ?? '-'} | ${movement.production_order_detail?.destination ?? '-'}`
 
-  const processChip = (process) => (
+  // `icon`: como la web, los procesos anteriores (p. ej. devolver a Terminación) llevan la flecha hacia atrás y el
+  // actual (al reasignar) la de recargar
+  const processChip = (process, icon = 'arrow-right') => (
     <Pressable
       key={process.id}
       disabled={!canTransferProcess || saving}
@@ -259,8 +261,9 @@ const MovementTransfer = ({ movement, sizes, saldo, transferable = null, canSave
       accessibilityRole="button"
       accessibilityLabel={`Trasladar a ${process.name}`}
     >
+      {icon === 'arrow-left' ? <Feather name={icon} size={14} color={theme.onBrand} /> : null}
       <Text style={styles.chipText}>{process.name}</Text>
-      <Feather name="arrow-right" size={14} color={theme.onBrand} />
+      {icon === 'arrow-left' ? null : <Feather name={icon} size={14} color={theme.onBrand} />}
     </Pressable>
   )
 
@@ -301,19 +304,19 @@ const MovementTransfer = ({ movement, sizes, saldo, transferable = null, canSave
         {before.length > 0 ? (
           <>
             <Text style={styles.label}>ANTERIORES</Text>
-            <View style={styles.chips}>{before.map(processChip)}</View>
+            <View style={styles.chips}>{before.map((process) => processChip(process, 'arrow-left'))}</View>
           </>
         ) : null}
         {reassigning ? (
           <>
             <Text style={styles.label}>ACTUAL</Text>
-            <View style={styles.chips}>{processChip(current)}</View>
+            <View style={styles.chips}>{processChip(current, 'refresh-cw')}</View>
           </>
         ) : null}
         {after.length > 0 ? (
           <>
             <Text style={styles.label}>SIGUIENTES</Text>
-            <View style={styles.chips}>{after.map(processChip)}</View>
+            <View style={styles.chips}>{after.map((process) => processChip(process))}</View>
           </>
         ) : null}
         {before.length === 0 && after.length === 0 && !reassigning ? (

@@ -20,6 +20,11 @@
  *  settingsAction  { perm, label?, global? }: botón de configuración. Por registro (bancos: /banks/settings) aparece en la hoja de
  *                  acciones; con `global` (colecciones) es un botón junto al buscador. La pantalla vive en app/(app)/<lista>/settings.js
  *  permissionsAction  agrega "Gestionar permisos" (ruta <lista>/<id>/permissions; permisos <perm>authorization.assign|remove)
+ *                  En `settingsAction`, `params: ['iso2']` pasa además esos datos del registro a la pantalla de configuración
+ *  Solo lectura (países): `noCreate` sin botón "+", `noEdit` sin "Editar", `noTrashed` sin fichas Todos/Activos (el
+ *  catálogo no se desactiva). `sorts` reemplaza las columnas del menú de orden, `initialSort` el orden inicial
+ *  ({ column, dir }) y `searchPlaceholder` el texto del buscador.
+ *  En `fields`, `format: (valor) => texto` cambia cómo se muestra el dato en la tarjeta (indicativo con "+")
  *
  * Tipos de campo extra (`fields`): 'text' | 'number' | 'switch' | 'date' | 'select' | 'icon'
  *  - text: `upper: true` pasa a mayúsculas · `placeholder`
@@ -264,6 +269,8 @@ export const CATALOGS = {
     listIcon: 'maximize',
     fields: [SIZE_CODE, FINISHED],
     nameHint: 'T04, T06… (T + número par), XXS a XXL o U. Descripción: Talla 04; código: 04',
+    // "Configurar" de la web (sizes/Settings.js): regex y mensaje del nombre, la descripción y el código de las tallas
+    settingsAction: { perm: 'sizes.settings', global: true },
   },
   collections: {
     nameMax: 6,
@@ -388,6 +395,44 @@ export const CATALOGS = {
     listIcon: 'list',
     // El formulario propio (modules/typologies/TypologyForm.js) pide además los procesos asociados
     fields: [CODE],
+  },
+  // Países (countries/List.js de la web): solo listado, sin crear, editar ni desactivar. Cada país tiene las reglas con
+  // las que se valida el teléfono de las personas ("Validaciones del teléfono": modules/countries/PhoneValidations.js)
+  countries: {
+    base: '/locations/countries',
+    listKey: 'countries',
+    itemKey: 'country',
+    perm: 'locations.countries.',
+    title: 'Países',
+    singular: 'País',
+    gender: 'm',
+    listIcon: 'globe',
+    noDescription: true,
+    noCreate: true,
+    noEdit: true,
+    noToggle: true,
+    noTrashed: true,
+    searchPlaceholder: 'Buscar país, código o indicativo...',
+    initialSort: { column: 'name', dir: 'asc' },
+    sorts: [
+      { column: 'name', label: 'País' },
+      { column: 'iso2', label: 'Código' },
+      { column: 'phone_code', label: 'Indicativo' },
+    ],
+    settingsAction: { perm: 'locations.countries.settings', label: 'Validaciones del teléfono', params: ['iso2'] },
+    fields: [
+      { key: 'iso2', label: 'Código', type: 'text' },
+      { key: 'phone_code', label: 'Indicativo', type: 'text', format: (value) => (value ? `+${value}` : '—') },
+      {
+        key: 'settings.validations',
+        label: 'Reglas del teléfono',
+        type: 'text',
+        format: (value) => {
+          const active = (value ?? []).filter((rule) => !rule.deleted_at).length
+          return active ? String(active) : 'Sin reglas'
+        },
+      },
+    ],
   },
 }
 

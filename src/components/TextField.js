@@ -40,7 +40,9 @@ const TextField = ({ ref, label, icon, errors, right, style, onFocus, onBlur, ..
   return (
     <View style={[styles.wrapper, style]}>
       {label ? <Text style={styles.label}>{label}</Text> : null}
-      <View style={[styles.field, focused && styles.fieldFocused, hasError && styles.fieldError]}>
+      {/* collapsable={false}: en Android el shadowColor del foco cambiaba el aplanado de vistas, el TextInput se
+          desmontaba y volvía a montar al enfocarlo, perdía el foco y el teclado se abría y cerraba en bucle */}
+      <View collapsable={false} style={[styles.field, focused && styles.fieldFocused, hasError && styles.fieldError]}>
         {icon ? <Ionicons name={icon} size={19} color={focused ? theme.focus : theme.gray500} style={styles.icon} /> : null}
         <TextInput
           ref={ref}

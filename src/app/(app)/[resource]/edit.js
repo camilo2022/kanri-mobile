@@ -7,7 +7,8 @@ import { useRouteParams } from '../../../navigation/params'
 const ResourceEdit = () => {
   const { resource, id } = useRouteParams(['id'])
   const config = CATALOGS[resource]
-  return config ? <CrudForm config={config} id={id} /> : <NotAvailable />
+  // Los catálogos de solo lectura (países) no tienen formulario de editar
+  return config && !config.noEdit ? <CrudForm config={config} id={id} /> : <NotAvailable />
 }
 
 export default ResourceEdit

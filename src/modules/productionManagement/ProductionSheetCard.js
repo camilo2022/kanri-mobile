@@ -25,27 +25,18 @@ const makeStyles = (t) => ({
   info: { gap: 2 },
   infoLine: { fontFamily: font.inter, fontSize: 12, color: t.gray600 },
   infoLabel: { fontFamily: font.interSemi, color: t.gray700 },
-  photos: { flexDirection: 'row', gap: 10 },
-  photo: { width: 92, height: 104, borderRadius: 12, borderWidth: 1, borderColor: t.border, backgroundColor: t.surfaceAlt, padding: 3, alignItems: 'center', justifyContent: 'center' },
-  photoImage: { width: '100%', height: '100%', borderRadius: 9 },
-  photoCaption: { fontFamily: font.inter, fontSize: 11, color: t.textMuted, textAlign: 'center', marginTop: 2 },
-  photoEmpty: { fontFamily: font.inter, fontSize: 12, color: t.gray400 },
+  // Pila de fotos como en Colecciones y Productos: la delantera al frente y la trasera detrás, un poco girada
+  stack: { width: 92, height: 100 },
+  stackBack: { position: 'absolute', left: 18, top: 0, transform: [{ rotate: '9deg' }], opacity: 0.9 },
+  stackFront: { position: 'absolute', left: 0, top: 8, transform: [{ rotate: '-3deg' }] },
+  stackSingle: { position: 'relative', left: 0, top: 6 },
+  thumb: { width: 66, height: 84, borderRadius: 10, borderWidth: 1, borderColor: t.border, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  thumbImage: { width: '100%', height: '100%' },
+  badge: { position: 'absolute', right: 0, bottom: 0, minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: t.navy },
+  badgeText: { fontFamily: font.interBold, fontSize: 11, color: t.onBrand },
+  photoEmpty: { fontFamily: font.inter, fontSize: 11, color: t.gray400 },
   orders: { gap: 10 },
 })
-
-const Photo = ({ uri, caption, onOpen }) => {
-  const styles = useStyles(makeStyles)
-  return (
-    <View>
-      <Pressable style={styles.photo} disabled={!uri} onPress={onOpen} accessibilityRole="imagebutton" accessibilityLabel={`Ver ${caption}`}>
-        {/* resizeMethod="resize": Android decodifica la foto al tamaño de la miniatura (92x104) y no a resolución completa;
-            con cientos de fichas a la vez las fotos completas agotaban la memoria (OutOfMemoryError en G. de Producción) */}
-        {uri ? <Image source={{ uri }} style={styles.photoImage} resizeMode="contain" resizeMethod="resize" /> : <Text style={styles.photoEmpty}>N/A</Text>}
-      </Pressable>
-      <Text style={styles.photoCaption}>{caption}</Text>
-    </View>
-  )
-}
 
 /**
  * `onEditOrder(order)` abre la edición de la orden; `onReassignOrder(order)` la reasignación de curva; `onAddOrder()`
@@ -61,6 +52,13 @@ const ProductionSheetCard = ({ sheet, status = 'all', levels = [], processes = [
   const category = subcategory?.category?.[0]
   const sizes = brand?.sizes ?? []
   const value = (text) => text || 'N/A'
+  const front = sheet.photo_d?.path
+  const back = sheet.photo_t?.path
+  const openGallery = () => {
+    const code = sheet.product?.code ?? ''
+    const photos = [front && { uri: front, title: `${code} · Delantera` }, back && { uri: back, title: `${code} · Trasera` }].filter(Boolean)
+    if (photos.length) setPhoto({ photos, index: 0 })
+  }
 
   if (orders.length === 0 && status !== 'all') return null
 
@@ -102,10 +100,24 @@ const ProductionSheetCard = ({ sheet, status = 'all', levels = [], processes = [
         </Text>
       </View>
 
-      <View style={styles.photos}>
-        <Photo uri={sheet.photo_d?.path} caption="Delantera" onOpen={() => setPhoto({ uri: sheet.photo_d?.path, title: `${sheet.product?.code ?? ''} · Delantera` })} />
-        <Photo uri={sheet.photo_t?.path} caption="Trasera" onOpen={() => setPhoto({ uri: sheet.photo_t?.path, title: `${sheet.product?.code ?? ''} · Trasera` })} />
-      </View>
+      {/* Tocar la pila abre la galería (delantera y trasera). resizeMethod="resize": Android decodifica la foto al tamaño de
+          la miniatura y no a resolución completa; con cientos de fichas a la vez las fotos completas agotaban la memoria
+          (OutOfMemoryError en G. de Producción) */}
+      <Pressable style={styles.stack} disabled={!front && !back} onPress={openGallery} accessibilityRole="imagebutton" accessibilityLabel="Ver fotos de la ficha">
+        {front && back ? (
+          <View style={[styles.thumb, styles.stackBack]}>
+            <Image source={{ uri: back }} style={styles.thumbImage} resizeMode="contain" resizeMethod="resize" />
+          </View>
+        ) : null}
+        <View style={[styles.thumb, front && back ? styles.stackFront : styles.stackSingle]}>
+          {front || back ? <Image source={{ uri: front ?? back }} style={styles.thumbImage} resizeMode="contain" resizeMethod="resize" /> : <Text style={styles.photoEmpty}>N/A</Text>}
+        </View>
+        {front && back ? (
+          <View style={styles.badge}>
+            <Text style={styles.badgeText}>2</Text>
+          </View>
+        ) : null}
+      </Pressable>
 
       {orders.length === 0 ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>

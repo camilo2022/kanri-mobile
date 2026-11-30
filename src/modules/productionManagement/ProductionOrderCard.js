@@ -43,10 +43,19 @@ const makeStyles = (t) => ({
   sizes: { fontFamily: font.inter, fontSize: 12, color: t.textMuted, marginLeft: 100 },
   empty: { fontFamily: font.inter, fontSize: 12, color: t.textMuted, marginLeft: 100 },
   totals: { fontFamily: font.inter, fontSize: 12, color: t.gray700 },
+  // Procesos como la tablita de Gestión de Colecciones: encabezado gris, filas con borde y columnas centradas
+  table: { borderRadius: radius.input, borderWidth: 1, borderColor: t.border, overflow: 'hidden', backgroundColor: t.surface },
+  tableHead: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6, paddingHorizontal: 10, paddingRight: 4, backgroundColor: t.tertiaryBg },
+  th: { fontFamily: font.interSemi, fontSize: 10, letterSpacing: 0.5, color: t.gray500, textTransform: 'uppercase', textAlign: 'center' },
+  trow: { paddingVertical: 8, paddingHorizontal: 10, paddingRight: 4, gap: 2 },
+  trowBorder: { borderTopWidth: 1, borderTopColor: t.border },
+  colProcess: { flex: 1.5, flexBasis: 0, minWidth: 0, alignItems: 'center', justifyContent: 'center' },
+  colDate: { flex: 1, flexBasis: 0, minWidth: 0, alignItems: 'center', justifyContent: 'center' },
+  colStatus: { width: 96, alignItems: 'center', justifyContent: 'center' },
   process: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  processName: { flex: 1, fontFamily: font.inter, fontSize: 13, color: t.gray700 },
-  processTypology: { fontFamily: font.inter, fontSize: 11, color: t.textMuted },
-  processDate: { fontFamily: font.inter, fontSize: 12, color: t.textMuted },
+  processName: { fontFamily: font.inter, fontSize: 13, color: t.gray700, textAlign: 'center' },
+  processTypology: { fontFamily: font.inter, fontSize: 11, color: t.textMuted, textAlign: 'center' },
+  processDate: { fontFamily: font.inter, fontSize: 12, color: t.textMuted, textAlign: 'center' },
   processNote: { fontFamily: font.inter, fontSize: 12, color: t.dangerDark, marginBottom: 2 },
   processNotePartial: { color: t.warningDark },
   off: { fontFamily: font.inter, fontSize: 11, color: t.textMuted },
@@ -137,32 +146,43 @@ const ProductionOrderCard = ({ order, sheet, processes = [], sizes = [], levels 
       <Text style={styles.label}>PROCESOS</Text>
       {rows ? (
         <>
-          {rows
-            .filter((row) => row.enabled)
-            .map((row) => {
-              const partial = row.warning?.status === 'partial'
-              return (
-                <View key={row.process.id} style={{ gap: 2 }}>
-                  <View style={styles.process}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.processName} numberOfLines={1}>
-                        {row.process.name}
-                      </Text>
-                      {row.typology ? <Text style={styles.processTypology}>{row.typology}</Text> : null}
+          <View style={styles.table}>
+            <View style={styles.tableHead}>
+              <Text style={[styles.th, styles.colProcess]}>Proceso</Text>
+              <Text style={[styles.th, styles.colDate]}>Fecha</Text>
+              <Text style={[styles.th, styles.colStatus]}>Estado</Text>
+            </View>
+            {rows
+              .filter((row) => row.enabled)
+              .map((row, index) => {
+                const partial = row.warning?.status === 'partial'
+                return (
+                  <View key={row.process.id} style={[styles.trow, index > 0 && styles.trowBorder]}>
+                    <View style={styles.process}>
+                      <View style={styles.colProcess}>
+                        <Text style={styles.processName} numberOfLines={2}>
+                          {row.process.name}
+                        </Text>
+                        {row.typology ? <Text style={styles.processTypology}>{row.typology}</Text> : null}
+                      </View>
+                      <View style={styles.colDate}>
+                        <Text style={[styles.processDate, row.warning && { color: partial ? theme.warningDark : theme.dangerDark }]}>
+                          {row.locked ? 'PENDIENTE' : formatDay(row.date)}
+                        </Text>
+                      </View>
+                      <View style={styles.colStatus}>
+                        {row.warning ? (
+                          <StatusPill label={partial ? 'Trabajada en parte' : 'Fecha sin trabajar'} tone={partial ? 'warning' : 'danger'} />
+                        ) : (
+                          <StatusPill label={processStatusLabel(row.status)} tone={processStatusTone(row.status)} />
+                        )}
+                      </View>
                     </View>
-                    <Text style={[styles.processDate, row.warning && { color: partial ? theme.warningDark : theme.dangerDark }]}>
-                      {row.locked ? 'PENDIENTE' : formatDay(row.date)}
-                    </Text>
-                    {row.warning ? (
-                      <StatusPill label={partial ? 'Trabajada en parte' : 'Fecha sin trabajar'} tone={partial ? 'warning' : 'danger'} />
-                    ) : (
-                      <StatusPill label={processStatusLabel(row.status)} tone={processStatusTone(row.status)} />
-                    )}
+                    {row.warning ? <Text style={[styles.processNote, partial && styles.processNotePartial]}>{unworkedMessage(row.warning)}</Text> : null}
                   </View>
-                  {row.warning ? <Text style={[styles.processNote, partial && styles.processNotePartial]}>{unworkedMessage(row.warning)}</Text> : null}
-                </View>
-              )
-            })}
+                )
+              })}
+          </View>
           {offRows.length > 0 ? (
             <Text style={styles.off}>
               {order.production_place ? 'No aplica en este lugar' : 'Sin lugar de producción'}: {offRows.map((row) => row.process.name).join(', ')}
@@ -172,26 +192,39 @@ const ProductionOrderCard = ({ order, sheet, processes = [], sizes = [], levels 
       ) : processesOf(order).length === 0 ? (
         <Text style={styles.empty}>Sin procesos programados</Text>
       ) : (
-        processesOf(order).map((process) => {
-          const warning = unworkedOf(unworkedDates, order.id, process)
-          const partial = warning?.status === 'partial'
-          return (
-            <View key={process.id} style={{ gap: 2 }}>
-              <View style={styles.process}>
-                <Text style={styles.processName} numberOfLines={1}>
-                  {process.name}
-                </Text>
-                <Text style={[styles.processDate, warning && { color: partial ? theme.warningDark : theme.dangerDark }]}>{formatDay(process.date)}</Text>
-                {warning ? (
-                  <StatusPill label={partial ? 'Trabajada en parte' : 'Fecha sin trabajar'} tone={partial ? 'warning' : 'danger'} />
-                ) : (
-                  <StatusPill label={processStatusLabel(process.status)} tone={processStatusTone(process.status)} />
-                )}
+        <View style={styles.table}>
+          <View style={styles.tableHead}>
+            <Text style={[styles.th, styles.colProcess]}>Proceso</Text>
+            <Text style={[styles.th, styles.colDate]}>Fecha</Text>
+            <Text style={[styles.th, styles.colStatus]}>Estado</Text>
+          </View>
+          {processesOf(order).map((process, index) => {
+            const warning = unworkedOf(unworkedDates, order.id, process)
+            const partial = warning?.status === 'partial'
+            return (
+              <View key={process.id} style={[styles.trow, index > 0 && styles.trowBorder]}>
+                <View style={styles.process}>
+                  <View style={styles.colProcess}>
+                    <Text style={styles.processName} numberOfLines={2}>
+                      {process.name}
+                    </Text>
+                  </View>
+                  <View style={styles.colDate}>
+                    <Text style={[styles.processDate, warning && { color: partial ? theme.warningDark : theme.dangerDark }]}>{formatDay(process.date)}</Text>
+                  </View>
+                  <View style={styles.colStatus}>
+                    {warning ? (
+                      <StatusPill label={partial ? 'Trabajada en parte' : 'Fecha sin trabajar'} tone={partial ? 'warning' : 'danger'} />
+                    ) : (
+                      <StatusPill label={processStatusLabel(process.status)} tone={processStatusTone(process.status)} />
+                    )}
+                  </View>
+                </View>
+                {warning ? <Text style={[styles.processNote, partial && styles.processNotePartial]}>{unworkedMessage(warning)}</Text> : null}
               </View>
-              {warning ? <Text style={[styles.processNote, partial && styles.processNotePartial]}>{unworkedMessage(warning)}</Text> : null}
-            </View>
-          )
-        })
+            )
+          })}
+        </View>
       )}
 
       {onEdit || onReassign ? (

@@ -10,7 +10,7 @@ import { MOCK, installMock } from '../dev/mockApi'
 const api = axios.create({
   baseURL: API_URL,
   timeout: 30000,
-  headers: { Accept: 'application/json' },
+  headers: { Accept: 'application/json', 'X-Kanri-Client': 'mobile' },
 })
 
 api.interceptors.request.use((config) => {

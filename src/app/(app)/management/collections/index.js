@@ -29,7 +29,8 @@ const makeStyles = (t) => ({
   card: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: t.surface, borderRadius: radius.card, padding: 14, ...cardShadow },
   icon: { width: 48, height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: t.navy },
   body: { flex: 1, gap: 3 },
-  name: { fontFamily: font.montserratBold, fontSize: 15, color: t.textEmphasis },
+  head: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 },
+  name: { flex: 1, fontFamily: font.montserratBold, fontSize: 15, color: t.textEmphasis },
   description: { fontFamily: font.inter, fontSize: 13, color: t.gray600 },
   meta: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 2 },
   metaText: { fontFamily: font.inter, fontSize: 12, color: t.textMuted },
@@ -69,11 +70,10 @@ const CollectionPickerScreen = () => {
       showsVerticalScrollIndicator={false}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={list.refresh} />}
     >
-      <Text style={styles.intro}>Elige una colección para gestionar sus fichas técnicas.</Text>
       <SearchInput placeholder="Buscar colección..." onSearch={list.setSearch} />
       {!loading ? (
         <Text style={styles.count}>
-          {pagination.total} {pagination.total === 1 ? 'colección' : 'colecciones'} · más recientes primero
+          {pagination.total} {pagination.total === 1 ? 'colección' : 'colecciones'}
         </Text>
       ) : null}
 
@@ -102,16 +102,18 @@ const CollectionPickerScreen = () => {
               <Feather name="folder" size={22} color={theme.onBrand} />
             </View>
             <View style={styles.body}>
-              <Text style={styles.name} numberOfLines={2}>
-                {collection.name}
-              </Text>
+              <View style={styles.head}>
+                <Text style={styles.name} numberOfLines={2}>
+                  {collection.name}
+                </Text>
+                <StatusPill label={collection.settings?.code ?? 'Sin código'} tone="info" />
+              </View>
               {collection.description ? (
                 <Text style={styles.description} numberOfLines={2}>
                   {collection.description}
                 </Text>
               ) : null}
               <View style={styles.meta}>
-                <StatusPill label={collection.settings?.code ?? 'Sin código'} tone="info" />
                 {isCurrent(collection.settings) ? <StatusPill label="Vigente" tone="success" /> : null}
                 <Text style={styles.metaText}>
                   {formatDate(collection.settings?.start_date)} — {formatDate(collection.settings?.end_date)}

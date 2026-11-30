@@ -28,7 +28,8 @@ export async function fetchSheetData(productId) {
   const [productBody, sheetBody, processesBody, typologies, ...catalogs] = await Promise.all([
     ProductsService.find(productId),
     TechnicalSheetsService.find(productId),
-    processesService.all({ in_technical_sheet: true }),
+    // with_trashed_children: trae también los subprocesos y operaciones desactivados que la ficha ya tenga marcados (solo para verlos)
+    processesService.all({ in_technical_sheet: true, with_trashed_children: true }),
     fetchHeaderCatalog('typologies'),
     ...Object.keys(HEADER_CATALOGS)
       .filter((name) => name !== 'typologies')
@@ -117,7 +118,8 @@ export default function useTechnicalSheetData(productId) {
       let url = meta.url
       if (param && value && url.includes(`{${param}}`)) url = url.replace(`{${param}}`, value)
       try {
-        const body = await TechnicalSheetsService.catalog(url)
+        // Al editar una ficha existente, el catálogo trae también los desactivados (para mostrar lo que ya está guardado)
+        const body = await TechnicalSheetsService.catalog(url, state.sheet ? { with_trashed: 1 } : undefined)
         if (!mounted.current) return
         const list = Array.isArray(body?.data?.[key]) ? body.data[key] : []
         setState((prev) => ({ ...prev, catalogsData: { ...prev.catalogsData, [cacheKey]: byId(list) } }))
@@ -125,7 +127,7 @@ export default function useTechnicalSheetData(productId) {
         requested.current.delete(cacheKey)
       }
     },
-    [state.models],
+    [state.models, state.sheet],
   )
 
   /** Catálogo dependiente que falta para una fila (selectdinamic con param) */

@@ -37,10 +37,10 @@ const makeStyles = (t) => ({
   hint: { fontFamily: font.inter, fontSize: 12, color: t.textMuted, marginTop: -10, marginBottom: 14 },
 })
 
-// Foto de logo (subtipo 9) y portada del catálogo (subtipo 10), dentro del tipo 2 "Archivos multimedia"
+// Foto de logo (subtipo 11) y portada del catálogo (subtipo 12), dentro del tipo 2 "Archivos multimedia"
 const PHOTO_TYPE = 2
-const LOGO_SUBTYPE = 9
-const COVER_SUBTYPE = 10
+const LOGO_SUBTYPE = 11
+const COVER_SUBTYPE = 12
 
 const GROUPS = { url: '/classification/groups/all', params: { with_user: false }, listKey: 'groups' }
 

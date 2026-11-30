@@ -21,8 +21,8 @@ import CollectionProgress from '../../../../modules/collectionManagement/Collect
 import PickerSheet from '../../../../modules/collectionManagement/PickerSheet'
 import SheetCard from '../../../../modules/collectionManagement/SheetCard'
 import { applyLocation, buildPayload, formatDate, isNewSheet, sheetReference, statusLabel } from '../../../../modules/collectionManagement/sheetModel'
-import { open, useRouteParams } from '../../../../navigation/params'
 import { DISCARD_QUESTION } from '../../../../hooks/useDiscardGuard'
+import { open, useRouteParams } from '../../../../navigation/params'
 
 /**
  * Gestión de Colecciones, paso 2 (/management/collections/view): la colección activa. Arriba el resumen (código,
@@ -36,8 +36,7 @@ import { DISCARD_QUESTION } from '../../../../hooks/useDiscardGuard'
  */
 const ALL = 'all'
 const sheetsOf = (sub) => sub.sheets
-// Fichas de una subcategoría: las cargadas o, si la marca aún no se trajo, el conteo del backend
-const countOf = (sub) => Math.max(sub.sheets.length, sub.count ?? 0)
+const totalOf = (subs) => subs.reduce((sum, sub) => sum + sub.total, 0)
 
 const makeStyles = (t) => ({
   scroll: { paddingHorizontal: 12, paddingBottom: 110 + NAV_SPACE, gap: 14 },
@@ -86,7 +85,7 @@ const CollectionScreen = () => {
   const { can } = useAuth()
   const canSave = can('management.collections.save')
   const manager = useCollectionManagement()
-  const { catalogs, catalogError, collection, loadingCollection, merged, drafts, errors, draftCount, tree, hasExtras } = manager
+  const { catalogs, catalogError, collection, loadingCollection, loadingSheets, loadedScopes, merged, drafts, errors, draftCount, tree, hasExtras } = manager
   const unsaved = draftCount > 0 || hasExtras
 
   const [brandId, setBrandId] = useState(null)
@@ -125,6 +124,20 @@ const CollectionScreen = () => {
   const brand = tree.find((item) => String(item.id) === String(brandId)) ?? tree[0]
   const category = brand?.categories.find((item) => String(item.id) === String(categoryId)) ?? brand?.categories[0]
 
+  // El backend no manda las fichas con la colección: se piden por marca y categoría al elegirlas (como la web) y otra vez
+  // si la colección se recarga. Si falla, no se reintenta solo (se recarga con sincronizar o deslizando)
+  const scope = brand && category ? `${brand.id}:${category.id}` : null
+  const [failedScope, setFailedScope] = useState(null)
+  useEffect(() => {
+    if (!loaded || !scope || loadedScopes[scope] || failedScope === scope) return
+    manager.loadSheets(id, brand.id, category.id).catch((error) => {
+      setFailedScope(scope)
+      toast.error(error?.error?.message ?? error?.message ?? 'No se pudieron cargar las fichas técnicas')
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded, scope, loadedScopes, failedScope])
+  const sheetsLoading = !!scope && !loadedScopes[scope] && failedScope !== scope
+
   // Subcategorías que se pueden asociar a la categoría elegida (se piden al abrir la hoja)
   const openPicker = (kind) => {
     setPicker(kind)
@@ -141,7 +154,6 @@ const CollectionScreen = () => {
   // Lo no guardado (fichas pendientes y asociaciones hechas a mano) solo vive en memoria: al salir se avisa, como
   // "Cambiar colección" en la web, y si se confirma se descarta
   usePreventRemove(unsaved && !leaving, async ({ repeat }) => {
-    // Mismo texto en toda la app: al salir con la flecha o con el menú inferior se veía otro aviso distinto
     const ok = await confirm(DISCARD_QUESTION)
     if (!ok) {
       toast.info('Acción cancelada')
@@ -153,15 +165,6 @@ const CollectionScreen = () => {
   })
 
   const allSheets = useMemo(() => Object.values(merged), [merged])
-  // Total de la colección completa con los conteos del árbol del backend (antes solo contaba la marca cargada)
-  const brandIds = Object.keys(manager.skeleton ?? {})
-  const loadedCount = brandIds.filter((key) => manager.loadedBrands[String(manager.skeleton[key]?.id ?? key)]).length
-  const allBrandsLoaded = brandIds.length === 0 || loadedCount === brandIds.length
-  const collectionTotal = useMemo(
-    () => tree.reduce((sum, item) => sum + item.categories.reduce((acc, cat) => acc + cat.subcategories.reduce((n, sub) => n + Math.max(sub.sheets.length, sub.count ?? 0), 0), 0), 0),
-    [tree],
-  )
-  const progressNote = allBrandsLoaded ? null : `Cargando estados · ${loadedCount} de ${brandIds.length} marcas`
   // Fichas con errores del último guardado
   const failed = (sheet) => !!errors[sheet.id]
   const anyFailed = (list) => list.some(failed)
@@ -176,19 +179,6 @@ const CollectionScreen = () => {
   }, [categorySheets, category, subcategoryId, query])
 
   const subcategory = category?.subcategories.find((s) => String(s.id) === String(subcategoryId))
-
-  // Fichas de la marca elegida: se piden al elegirla (una vez; quedan en caché), como la web
-  const brandKey = brand ? String(brand.id) : null
-  const brandReady = !brandKey || !!manager.loadedBrands[brandKey]
-  useEffect(() => {
-    if (!loaded || !brandKey || manager.loadedBrands[brandKey] || manager.loadingBrands[brandKey]) return
-    manager
-      .loadBrand(id, brandKey)
-      // Luego, en segundo plano, las demás marcas (para el avance de la colección completa)
-      .then(() => manager.loadAllBrands(id))
-      .catch((error) => toast.error(error?.error?.message ?? error?.message ?? 'No se pudieron cargar las fichas de la marca'))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loaded, brandKey, id])
 
   const chooseBrand = (value) => {
     setBrandId(value)
@@ -234,6 +224,7 @@ const CollectionScreen = () => {
         toast.info('Catálogos sincronizados. La colección no se recargó para no perder los cambios sin guardar.')
         return
       }
+      setFailedScope(null)
       await Promise.all([manager.loadCatalogs(true), manager.loadCollection(id)])
       toast.success('Información sincronizada')
     } catch (error) {
@@ -369,11 +360,7 @@ const CollectionScreen = () => {
     return (
       <View style={[styles.center, { flex: 1, justifyContent: 'center' }]}>
         <Spinner screen>
-          <Text style={styles.centerText}>{loadingCollection
-            ? manager.loadProgress?.total
-              ? `CARGANDO FICHAS · ${manager.loadProgress.done} DE ${manager.loadProgress.total} MARCAS`
-              : 'CARGANDO COLECCIÓN...'
-            : 'CARGANDO INFORMACIÓN...'}</Text>
+          <Text style={styles.centerText}>{loadingCollection ? 'CARGANDO COLECCIÓN...' : 'CARGANDO INFORMACIÓN...'}</Text>
         </Spinner>
         {catalogError && !manager.loadingCatalogs ? (
           <View style={[styles.warnBox, { marginHorizontal: 20, marginTop: 12 }]}>
@@ -413,7 +400,7 @@ const CollectionScreen = () => {
             </Pressable>
           </View>
           <View style={styles.divider} />
-          <CollectionProgress sheets={allSheets} total={collectionTotal} complete={allBrandsLoaded} note={progressNote} />
+          <CollectionProgress sheets={allSheets} title="AVANCE · FICHAS CARGADAS" />
           {canSave && draftCount > 0 ? (
             <View style={styles.saveBox}>
               <Text style={styles.saveText}>
@@ -438,8 +425,7 @@ const CollectionScreen = () => {
           <ChipRow
             options={tree.map((item) => {
               const subs = item.categories.flatMap((c) => c.subcategories)
-              const list = subs.flatMap(sheetsOf)
-              return { value: item.id, label: item.name, count: subs.reduce((sum, sub) => sum + countOf(sub), 0), alert: anyFailed(list) }
+              return { value: item.id, label: item.name, count: totalOf(subs), alert: anyFailed(subs.flatMap(sheetsOf)) }
             })}
             value={brand?.id}
             onChange={chooseBrand}
@@ -455,8 +441,7 @@ const CollectionScreen = () => {
             {brand.categories.length === 0 ? <Text style={[styles.emptyText, { textAlign: 'left', marginBottom: 8 }]}>Esta marca aún no tiene categorías asociadas.</Text> : null}
             <ChipRow
               options={brand.categories.map((item) => {
-                const list = item.subcategories.flatMap(sheetsOf)
-                return { value: item.id, label: item.name, count: item.subcategories.reduce((sum, sub) => sum + countOf(sub), 0), alert: anyFailed(list) }
+                return { value: item.id, label: item.name, count: totalOf(item.subcategories), alert: anyFailed(item.subcategories.flatMap(sheetsOf)) }
               })}
               value={category?.id}
               onChange={chooseCategory}
@@ -472,8 +457,8 @@ const CollectionScreen = () => {
             <Level icon="folder-plus" title="Subcategorías" />
             <ChipRow
               options={[
-                { value: ALL, label: 'Todas', count: category.subcategories.reduce((sum, sub) => sum + countOf(sub), 0), alert: anyFailed(categorySheets) },
-                ...category.subcategories.map((item) => ({ value: item.id, label: item.name, count: countOf(item), alert: anyFailed(item.sheets) })),
+                { value: ALL, label: 'Todas', count: totalOf(category.subcategories), alert: anyFailed(categorySheets) },
+                ...category.subcategories.map((item) => ({ value: item.id, label: item.name, count: item.total, alert: anyFailed(item.sheets) })),
               ]}
               value={subcategoryId}
               onChange={setSubcategoryId}
@@ -489,14 +474,13 @@ const CollectionScreen = () => {
             <Level icon="file-text" title="Fichas técnicas" />
             <SearchInput placeholder="Buscar por referencia o código..." onSearch={setQuery} delay={250} />
             <Text style={styles.count}>
-              {/* Mientras llegan las fichas de la marca no se muestra "0 fichas" como si fuera un dato real */}
-              {brandReady ? `${visibleSheets.length} ${visibleSheets.length === 1 ? 'ficha' : 'fichas'}` : '— fichas (cargando…)'}
+              {visibleSheets.length} {visibleSheets.length === 1 ? 'ficha' : 'fichas'}
               {subcategory ? ` en ${subcategory.name}` : ` en ${category.name}`}
             </Text>
-            {!brandReady ? (
+            {sheetsLoading || (loadingSheets && visibleSheets.length === 0) ? (
               <View style={styles.center}>
-                <Spinner>
-                  <Text style={styles.centerText}>CARGANDO FICHAS DE {String(brand?.name ?? '').toUpperCase()}...</Text>
+                <Spinner screen>
+                  <Text style={styles.centerText}>CARGANDO FICHAS...</Text>
                 </Spinner>
               </View>
             ) : visibleSheets.length === 0 ? (

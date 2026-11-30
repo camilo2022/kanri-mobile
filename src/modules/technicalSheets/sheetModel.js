@@ -10,9 +10,9 @@ export const PROCESS_MODEL = 'App\\Models\\Process'
 export const SUBPROCESS_MODEL = 'App\\Models\\Subprocess'
 export const OPERATION_MODEL = 'App\\Models\\Operation'
 
-// Foto delantera/trasera: tipo 3 y subtipo 9 (los mismos de la web). El backend exige el nombre "<código>-D" o "-T"
+// Foto delantera/trasera: tipo 3 y subtipo 11 (los mismos de la web). El backend exige el nombre "<código>-D" o "-T"
 export const PHOTO_TYPE_ID = 3
-export const PHOTO_SUBTYPE_ID = 9
+export const PHOTO_SUBTYPE_ID = 11
 
 export const DEFAULT_STATUS = 'Pendiente'
 
@@ -180,7 +180,7 @@ export const findSchema = (processes, modelType, id) => {
  * que ya estaban guardados. Las claves llevan tipo e id, así un proceso y un subproceso con el mismo id no se pisan
  * (la web usa solo el id).
  */
-export const buildDetails = (processes, savedDetails = [], { autoAdd = true } = {}) => {
+export const buildDetails = (processes, savedDetails = [], { autoAdd = true, washToneId } = {}) => {
   const details = {}
   const dinamicValues = {}
   const staticValues = {}
@@ -204,27 +204,114 @@ export const buildDetails = (processes, savedDetails = [], { autoAdd = true } = 
     place(item.model_type, item.model_id, findSchema(processes, item.model_type, item.model_id), withDinamic)
   })
 
-  // Como la web (Create y Edit; la edición de un proceso no lo hace): los subprocesos automáticos que aún no están en la
-  // ficha se agregan con el estado de su proceso
+  // Como la web (Create y Edit; la edición de un proceso no lo hace): los subprocesos automáticos que aplican y aún no están
+  // en la ficha se agregan con el estado de su proceso (los que no aplican, como LAVADO 3 sin EFECTO TRAPO, no entran)
   if (autoAdd) {
-    processes.forEach((process) => {
-      toList(process.subprocesses)
-        .filter(isAutomatic)
-        .forEach((subprocess) => {
-          const key = keyOf(SUBPROCESS_MODEL, subprocess.id)
-          if (details[key]) return
-          place(SUBPROCESS_MODEL, subprocess.id, subprocess.settings?.schema, true)
-          details[key] = { ...details[key], status: details[keyOf(PROCESS_MODEL, process.id)]?.status ?? DEFAULT_STATUS }
-        })
-    })
+    const synced = syncAutomaticDetails({ details, dinamicValues, staticValues, removedDetails: [] }, processes, washToneId, { removeStale: false })
+    return { details: synced.details, dinamicValues: synced.dinamicValues, staticValues: synced.staticValues }
   }
 
   return { details, dinamicValues, staticValues }
 }
 
-/** Subprocesos u operaciones que todavía no están en la ficha (para poder agregarlos) */
+/** Subprocesos u operaciones que todavía no están en la ficha y siguen activos (para poder agregarlos) */
 export const availableChildren = (items, details, modelType) =>
-  toList(items).filter((item) => !details[keyOf(modelType, item.id)])
+  toList(items).filter((item) => !details[keyOf(modelType, item.id)] && !item.deleted_at)
+
+/** Lo Aprobado queda cerrado: no se editan sus tablas ni se agregan o quitan sus subprocesos u operaciones (el backend lo valida) */
+export const isApproved = (details, key) => details?.[key]?.status === 'Aprobado'
+
+const sameId = (a, b) => Number(a) === Number(b)
+
+// Un subproceso (o alguna de sus operaciones activas) ya marcado en la ficha
+const isMarked = (subprocess, details) =>
+  !!details?.[keyOf(SUBPROCESS_MODEL, subprocess.id)] ||
+  toList(subprocess.operations).some((operation) => !operation.deleted_at && details?.[keyOf(OPERATION_MODEL, operation.id)])
+
+// Condición de tono del subproceso anterior hacia este: sin tonos o sin tono de la ficha, siempre pasa
+const passesTone = (previous, subprocess, washToneId) => {
+  const condition = previous?.settings?.next_conditions?.[subprocess.id]
+  const tones = condition?.wash_tone_ids ?? []
+  if (!tones.length || !washToneId) return true
+  const listed = tones.map(Number).includes(Number(washToneId))
+  return condition?.except ? !listed : listed
+}
+
+/**
+ * ¿La ficha lleva el subproceso? (subprocessApplies de utils/technicalSheetStatus.js de la web). Un automático con «Solo si
+ * hace el anterior» solo va si la ficha trae alguno de sus anteriores (p. ej. LAVADO 3 solo con EFECTO TRAPO).
+ */
+export const subprocessApplies = (subprocess, process, details, washToneId, visited = []) => {
+  if (!isAutomatic(subprocess) && !isMarked(subprocess, details)) return false
+  if (!subprocess?.settings?.only_after_previous) return true
+  if (visited.includes(subprocess.id)) return false
+
+  const subprocesses = toList(process?.subprocesses)
+  const opensLine = subprocesses.some((item) =>
+    toList(item.operations).some(
+      (operation) =>
+        !operation.deleted_at &&
+        details?.[keyOf(OPERATION_MODEL, operation.id)] &&
+        (operation.after_subprocesses ?? []).some((next) => sameId(next.id, subprocess.id)),
+    ),
+  )
+
+  return (
+    opensLine ||
+    subprocesses.some(
+      (previous) =>
+        !previous.deleted_at &&
+        (previous.after_subprocesses ?? []).some((next) => sameId(next.id, subprocess.id)) &&
+        !previous?.settings?.next_conditions?.[subprocess.id]?.returns &&
+        passesTone(previous, subprocess, washToneId) &&
+        subprocessApplies(previous, process, details, washToneId, [...visited, subprocess.id]),
+    )
+  )
+}
+
+/**
+ * Agrega a la ficha los subprocesos automáticos que aplican y quita los que ya no (syncAutomaticDetails de la web). Recibe y
+ * devuelve { details, dinamicValues, staticValues, removedDetails }; si nada cambia devuelve el mismo objeto. Lo quitado que
+ * ya estaba guardado (`savedKeys`) se anota en removedDetails, como los retiros manuales.
+ */
+export const syncAutomaticDetails = (state, processes, washToneId, { removeStale = true, savedKeys = new Set() } = {}) => {
+  let { details, dinamicValues, staticValues, removedDetails } = state
+  let changed = false
+
+  processes.forEach((process) => {
+    const processKey = keyOf(PROCESS_MODEL, process.id)
+    if (!state.details[processKey]) return
+
+    toList(process.subprocesses)
+      .filter((subprocess) => isAutomatic(subprocess) && !subprocess.deleted_at)
+      .forEach((subprocess) => {
+        const key = keyOf(SUBPROCESS_MODEL, subprocess.id)
+        const applies = subprocessApplies(subprocess, process, state.details, washToneId)
+
+        if (applies && !details[key]) {
+          const detail = { ...newDetail(SUBPROCESS_MODEL, subprocess.id, subprocess.settings?.schema, true), status: state.details[processKey].status ?? DEFAULT_STATUS }
+          details = { ...details, [key]: detail }
+          dinamicValues = { ...dinamicValues, [key]: {} }
+          staticValues = { ...staticValues, [key]: {} }
+          changed = true
+        }
+
+        if (removeStale && !applies && details[key]) {
+          const keys = [key, ...toList(subprocess.operations).map((operation) => keyOf(OPERATION_MODEL, operation.id))]
+          const omit = (map) => Object.fromEntries(Object.entries(map).filter(([item]) => !keys.includes(item)))
+          details = omit(details)
+          dinamicValues = omit(dinamicValues)
+          staticValues = omit(staticValues)
+          if (savedKeys.has(key) && !(removedDetails ?? []).some((item) => keyOf(item.model_type, item.model_id) === key)) {
+            removedDetails = [...(removedDetails ?? []), { model_type: SUBPROCESS_MODEL, model_id: Number(subprocess.id), parent_key: processKey }]
+          }
+          changed = true
+        }
+      })
+  })
+
+  return changed ? { ...state, details, dinamicValues, staticValues, removedDetails } : state
+}
 
 // Filas dinámicas: un campo 'derived' toma su valor del catálogo de su campo `depend`
 const findModel = (models, predicate) => Object.values(models ?? {}).find(predicate)
@@ -279,7 +366,11 @@ export const selectOptions = (field, catalogsData, models, row) => {
   } else {
     items = catalogsData[field.model]
   }
-  return toList(items).map((item) => ({ value: item.id, label: readLabel(item, optionPath) }))
+  // Los desactivados no se ofrecen, salvo el que ya tiene guardada la celda (la ficha lo conserva)
+  const current = row?.[field.field]
+  return toList(items)
+    .filter((item) => !item.deleted_at || String(item.id) === String(current))
+    .map((item) => ({ value: item.id, label: readLabel(item, optionPath) }))
 }
 
 /** Catálogo que falta para un selectdinamic con `param` (el valor del padre en la fila), o null si no hace falta */

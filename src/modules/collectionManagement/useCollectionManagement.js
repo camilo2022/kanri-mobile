@@ -9,14 +9,14 @@ import { normalizeSheet } from './sheetModel'
  *
  *   catalogs   procesos, insumos, tipos de prenda, tonos, botas, marcas, categorías y tipologías
  *   collection la colección abierta, con `sheets` (fichas por id, normalizadas)
+ *   serverTree el árbol marca → categoría → subcategoría que manda el backend (con `technical_sheets_count`); las fichas
+ *              completas no vienen con la colección: se piden por marca y categoría (`loadSheets`, como la web)
+ *   loadedScopes categorías (`marca:categoría`) cuyas fichas ya se pidieron
  *   extras     marcas, categorías y subcategorías asociadas a mano que todavía no tienen fichas guardadas
  *              (solo viven en memoria, igual que en la web)
  *   drafts     fichas modificadas o nuevas aún sin guardar, por id (el `technicalSheetsModified` de Redux en la web):
  *              se editan una por una y se guardan juntas con "Guardar cambios", o cada una desde su editor
  *   errors     errores del backend del último guardado fallido, por id de ficha
- *   skeleton   árbol de la colección que manda el backend (marcas → categorías → subcategorías con su conteo), sin fichas
- *   loadedBrands / loadingBrands  marcas cuyas fichas ya se trajeron / se están trayendo (como la web: las fichas de
- *              una marca se piden solo al elegirla, find?trademark_id=, y quedan en caché)
  */
 const INITIAL = {
   catalogs: null,
@@ -24,13 +24,13 @@ const INITIAL = {
   loadingCatalogs: false,
   collection: null,
   loadingCollection: false,
+  serverTree: {},
+  loadedScopes: {},
+  loadingSheets: false,
   sheets: {},
   extras: { brands: {}, categories: {}, subcategories: {} },
   drafts: {},
   errors: {},
-  skeleton: {},
-  loadedBrands: {},
-  loadingBrands: {},
 }
 
 let state = INITIAL
@@ -103,65 +103,59 @@ const loadCatalogs = (force = false) => {
   return catalogsPromise
 }
 
-/**
- * Abre una colección: UNA petición con el árbol de marcas (sin fichas). Las fichas de cada marca se piden al elegirla
- * (loadBrand). Antes se pedían todas las marcas al abrir (1 + 14 peticiones, ~16 s en C62026). Lanza el error del
- * backend si falla.
- */
+/** Abre una colección con su árbol de marcas, categorías y subcategorías (sin fichas); lanza el error del backend si falla. */
 const loadCollection = async (id) => {
-  setState({ loadingCollection: true, loadProgress: null })
+  setState({ loadingCollection: true })
   try {
-    const response = await CollectionManagementService.find(id, {})
+    const response = await CollectionManagementService.find(id)
     const collection = response.data.collection
-    const sheets = {}
-    for (const raw of collection.technical_sheets ?? []) {
-      sheets[raw.id] = normalizeSheet(raw)
-    }
-    // Las fichas van aparte (por id); la colección queda liviana
     const rest = { ...collection }
     delete rest.technical_sheets
     delete rest.tree
     setState({
       collection: rest,
-      sheets,
-      skeleton: collection.tree ?? {},
-      loadedBrands: {},
-      loadingBrands: {},
+      serverTree: collection.tree ?? {},
+      loadedScopes: {},
+      sheets: {},
       extras: INITIAL.extras,
       drafts: {},
       errors: {},
       loadingCollection: false,
-      loadProgress: null,
     })
     return rest
   } catch (error) {
-    setState({ loadingCollection: false, loadProgress: null })
+    setState({ loadingCollection: false })
     throw error
   }
 }
 
-const clearCollection = () => setState({ collection: null, sheets: {}, skeleton: {}, loadedBrands: {}, loadingBrands: {}, extras: INITIAL.extras, drafts: {}, errors: {} })
+const sheetScope = (sheet) => `${sheet.product?.trademark?.id}:${sheet.product?.subcategory?.category?.[0]?.id}`
 
-/** Trae (una sola vez) las fichas de una marca de la colección abierta y las suma a las demás. */
-const loadBrand = async (collectionId, brandId) => {
-  const key = String(brandId)
-  if (state.loadedBrands[key] || state.loadingBrands[key]) return
-  setState((prev) => ({ loadingBrands: { ...prev.loadingBrands, [key]: true } }))
+/**
+ * Pide las fichas de una categoría de una marca (GET find con trademark_id y category_id, como la web) y las suma a las
+ * ya cargadas. Si esa categoría ya se pidió no vuelve a pedirla, salvo con `force`. Los borradores no se tocan.
+ */
+const loadSheets = async (collectionId, brandId, categoryId, force = false) => {
+  const scope = `${brandId}:${categoryId}`
+  if (!force && state.loadedScopes[scope]) return
+  setState({ loadingSheets: true })
   try {
-    const response = await CollectionManagementService.find(collectionId, { trademark_id: brandId })
-    if (String(state.collection?.id) !== String(collectionId)) return
-    const fresh = {}
-    for (const raw of response?.data?.collection?.technical_sheets ?? []) fresh[raw.id] = normalizeSheet(raw)
-    setState((prev) => ({
-      sheets: { ...prev.sheets, ...fresh },
-      loadedBrands: { ...prev.loadedBrands, [key]: true },
-      loadingBrands: without(prev.loadingBrands, key),
-    }))
+    const response = await CollectionManagementService.find(collectionId, { trademark_id: brandId, category_id: categoryId })
+    const fetched = {}
+    for (const raw of response.data.collection.technical_sheets ?? []) {
+      fetched[raw.id] = normalizeSheet(raw)
+    }
+    setState((prev) => {
+      const kept = Object.fromEntries(Object.entries(prev.sheets).filter(([, sheet]) => sheetScope(sheet) !== scope))
+      return { sheets: { ...kept, ...fetched }, loadedScopes: { ...prev.loadedScopes, [scope]: true }, loadingSheets: false }
+    })
   } catch (error) {
-    setState((prev) => ({ loadingBrands: without(prev.loadingBrands, key) }))
+    setState({ loadingSheets: false })
     throw error
   }
 }
+
+const clearCollection = () => setState({ collection: null, serverTree: {}, loadedScopes: {}, sheets: {}, extras: INITIAL.extras, drafts: {}, errors: {} })
 
 const without = (map, id) => {
   const next = { ...map }
@@ -239,15 +233,23 @@ const addSubcategory = (brandId, categoryId, subcategory) => {
   }))
 }
 
-/**
- * Marca → categoría → subcategoría → fichas, armado con las fichas, el árbol del backend (`skeleton`: así se ven todas
- * las marcas aunque sus fichas aún no se hayan pedido; cada subcategoría trae `count`) y lo que se asoció a mano.
- */
-export const buildTree = (sheets, extras, skeleton = {}) => {
+/** Marca → categoría → subcategoría → fichas, armado con las fichas más lo que se asoció a mano. */
+export const buildTree = (sheets, extras, serverTree = {}, loadedScopes = {}) => {
   const brands = {}
   const brand = (trademark) => (brands[trademark.id] ??= { id: trademark.id, name: trademark.name, categories: {} })
   const category = (b, cat) => (b.categories[cat.id] ??= { id: cat.id, name: cat.name, subcategories: {} })
-  const subcategory = (c, sub) => (c.subcategories[sub.id] ??= { id: sub.id, name: sub.name, sheets: [] })
+  const subcategory = (c, sub) => (c.subcategories[sub.id] ??= { id: sub.id, name: sub.name, sheets: [], serverCount: 0 })
+
+  // Base: lo que manda el backend (con el número de fichas de cada subcategoría, aunque no se hayan cargado)
+  Object.values(serverTree).forEach((trademark) => {
+    const b = brand(trademark)
+    Object.values(trademark.categories ?? {}).forEach((cat) => {
+      const c = category(b, cat)
+      Object.values(cat.subcategories ?? {}).forEach((sub) => {
+        subcategory(c, sub).serverCount = sub.technical_sheets_count ?? 0
+      })
+    })
+  })
 
   // Primero lo que ya existe por las fichas y después lo asociado a mano: así una categoría o subcategoría asociada a una
   // marca (o categoría) que solo existe por sus fichas encuentra su padre y se ve
@@ -257,16 +259,6 @@ export const buildTree = (sheets, extras, skeleton = {}) => {
     const cat = sub?.category?.[0]
     if (!trademark || !sub || !cat) return
     subcategory(category(brand(trademark), cat), sub).sheets.push(sheet)
-  })
-  Object.values(skeleton ?? {}).forEach((trademark) => {
-    if (!trademark?.id) return
-    const b = brand(trademark)
-    Object.values(trademark.categories ?? {}).forEach((cat) => {
-      const c = category(b, cat)
-      Object.values(cat.subcategories ?? {}).forEach((sub) => {
-        subcategory(c, sub).count = Number(sub.technical_sheets_count) || 0
-      })
-    })
   })
   Object.values(extras.brands).forEach((trademark) => brand(trademark))
   Object.entries(extras.categories).forEach(([brandId, items]) => {
@@ -278,47 +270,22 @@ export const buildTree = (sheets, extras, skeleton = {}) => {
     if (parent) Object.values(items).forEach((sub) => subcategory(parent, sub))
   })
   const byName = (a, b) => String(a.name).localeCompare(String(b.name))
+  // Cantidad que se muestra: las fichas reales si la categoría ya se cargó; si no, la del backend
+  const withTotal = (b, c, sub) => ({ ...sub, total: loadedScopes[`${b.id}:${c.id}`] ? sub.sheets.length : Math.max(sub.sheets.length, sub.serverCount) })
   return Object.values(brands)
     .sort(byName)
     .map((b) => ({
       ...b,
       categories: Object.values(b.categories)
         .sort(byName)
-        .map((c) => ({ ...c, subcategories: Object.values(c.subcategories).sort(byName) })),
+        .map((c) => ({ ...c, subcategories: Object.values(c.subcategories).sort(byName).map((sub) => withTotal(b, c, sub)) })),
     }))
-}
-
-/**
- * Trae en segundo plano (de a 2) las fichas de las marcas que faltan, para que el avance de la colección y los estados
- * sean de la colección completa sin bloquear la pantalla (la marca elegida ya se ve).
- */
-let backgroundFor = null
-const loadAllBrands = async (collectionId) => {
-  if (backgroundFor === String(collectionId)) return
-  backgroundFor = String(collectionId)
-  const pending = Object.values(state.skeleton ?? {})
-    .map((brand) => brand?.id)
-    .filter((brandId) => brandId !== undefined && brandId !== null && !state.loadedBrands[String(brandId)])
-  let next = 0
-  const worker = async () => {
-    while (next < pending.length && String(state.collection?.id) === String(collectionId)) {
-      const brandId = pending[next++]
-      try {
-        await loadBrand(collectionId, brandId)
-      } catch {
-        // Si una marca falla aquí se reintenta al elegirla
-      }
-    }
-  }
-  await Promise.all([worker(), worker()])
-  if (backgroundFor === String(collectionId)) backgroundFor = null
 }
 
 const actions = {
   loadCatalogs,
-  loadAllBrands,
   loadCollection,
-  loadBrand,
+  loadSheets,
   clearCollection,
   upsertSheet,
   setDraft,
@@ -335,7 +302,7 @@ const useCollectionManagement = () => {
   const current = useSyncExternalStore(subscribe, () => state, () => state)
   // Lo que se ve: las fichas guardadas con los borradores encima (y las filas nuevas)
   const merged = useMemo(() => ({ ...current.sheets, ...current.drafts }), [current.sheets, current.drafts])
-  const tree = useMemo(() => buildTree(merged, current.extras, current.skeleton), [merged, current.extras, current.skeleton])
+  const tree = useMemo(() => buildTree(merged, current.extras, current.serverTree, current.loadedScopes), [merged, current.extras, current.serverTree, current.loadedScopes])
   const hasExtras = useMemo(
     () =>
       Object.keys(current.extras.brands).length > 0 ||

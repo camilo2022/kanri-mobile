@@ -183,7 +183,7 @@ const TransformationCreateScreen = () => {
   if (!seeded && !data.loading && data.sheet) {
     setSeeded(true)
     setForm((prev) => ({ ...prev, ...initialHeaderOf(data.sheet) }))
-    setTables(buildDetails(data.processes, data.sheet.technical_sheet_details ?? []))
+    setTables(buildDetails(data.processes, data.sheet.technical_sheet_details ?? [], { washToneId: data.sheet.wash_tone_id }))
     const initialSupplies = {}
     ;(data.sheet.supplies ?? []).forEach((supply) => {
       const typeId = supply.supply_type?.[0]?.id
@@ -588,6 +588,7 @@ const TransformationCreateScreen = () => {
           <InputField
             icon="message-square"
             label="Observación"
+            upper
             multiline
             value={form.observation ?? ''}
             onChangeText={(value) => setField('observation', value)}

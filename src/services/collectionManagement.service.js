@@ -94,13 +94,8 @@ const sortKeyOf = (collection) => {
 const byMostRecent = (a, b) => sortKeyOf(b).localeCompare(sortKeyOf(a)) || Number(b.id ?? 0) - Number(a.id ?? 0)
 
 const CollectionManagementService = {
-  /**
-   * Colección con todas sus fichas técnicas (GET /management/collections/find/{id}, permiso
-   * management.collections.find). Con `params` (trademark_id, category_id, subcategory_id) devuelve la respuesta tal
-   * cual; sin `params` junta las fichas de todas las marcas (ver findWithAllSheets).
-   */
-  find: (id, params, onProgress) =>
-    params ? get(`/management/collections/find/${id}`, params) : findWithAllSheets((key, query) => get(`/management/collections/find/${key}`, query), id, onProgress),
+  /** Colección con su árbol marca → categoría → subcategoría (GET /management/collections/find/{id}, permiso management.collections.find). Con trademark_id y category_id (y subcategory_id) trae además las fichas técnicas de esa categoría. */
+  find: (id, params) => get(`/management/collections/find/${id}`, params),
 
   /**
    * Guarda una ficha (POST /management/collections/save, permiso management.collections.save). Devuelve

@@ -10,7 +10,7 @@ import Pagination from '../../../components/Pagination'
 import SearchInput from '../../../components/SearchInput'
 import { useToast } from '../../../context/ToastContext'
 import { suppliesService } from '../../../services/supplyTypes.service'
-import { rollBelongsTo, rollTotals, rollViewOf } from './productionOrderFormModel'
+import { rollTotals, rollViewOf } from './productionOrderFormModel'
 
 /**
  * Rollos de tela a utilizar (la tabla TableRolls de la web) y su listado (el modal "Listado de Rollos Disponibles").
@@ -207,14 +207,22 @@ const RollPicker = ({ visible, onClose, rolloType, fabricId, excludedIds, onAdd 
   // `key` identifica la petición de la que vienen los datos: mientras no coincida con la actual, se muestra la carga
   const [result, setResult] = useState({ supplies: [], last: 1, key: '' })
   const [selected, setSelected] = useState({})
-  const requestKey = visible && rolloType ? `${rolloType.id}|${JSON.stringify(params)}` : ''
+  // El servidor filtra los rollos de la tela elegida (supply_id); sin tela no hay nada que pedir
+  const requestKey = visible && rolloType && fabricId ? `${rolloType.id}|${fabricId}|${JSON.stringify(params)}` : ''
   const loading = !!requestKey && result.key !== requestKey
+
+  // Otra tela, otra lista: vuelve a la primera página (como la web)
+  const [listedFabric, setListedFabric] = useState(fabricId)
+  if (listedFabric !== fabricId) {
+    setListedFabric(fabricId)
+    setParams((current) => ({ ...current, page: 1 }))
+  }
 
   useEffect(() => {
     if (!requestKey) return undefined
     let active = true
     suppliesService
-      .all(params, rolloType.id)
+      .all({ ...params, supply_id: fabricId }, rolloType.id)
       .then((body) => {
         if (!active) return
         setResult({
@@ -235,7 +243,7 @@ const RollPicker = ({ visible, onClose, rolloType, fabricId, excludedIds, onAdd 
   }, [requestKey])
 
   const rows = result.supplies
-    .filter((supply) => rollBelongsTo(supply, fabricId) && !excludedIds.includes(supply.id))
+    .filter((supply) => !excludedIds.includes(supply.id))
     .map((supply) => rollViewOf(supply, rolloType?.settings?.form ?? []))
 
   const toggle = (item) =>

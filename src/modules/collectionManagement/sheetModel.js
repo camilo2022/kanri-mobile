@@ -234,7 +234,7 @@ const photoPayload = (photo, suffix, code) => {
     return {
       file: { uri: photo.uri, name: `${code || 'SIN-REFERENCIA'}-${suffix}.${extensionOf(type)}`, type },
       photo_type_id: 3,
-      photo_subtype_id: 9,
+      photo_subtype_id: 11,
     }
   }
   return { id: photo.id, name: photo.name, file_type_id: photo.file_type_id, file_subtype_id: photo.file_subtype_id }

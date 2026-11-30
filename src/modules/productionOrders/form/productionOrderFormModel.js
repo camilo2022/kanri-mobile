@@ -13,7 +13,7 @@ export const MODEL_SUPPLY = 'App\\Models\\Supply'
 export const MODEL_PIECE = 'App\\Models\\Piece'
 
 // Tipo y subtipo de foto con que la web guarda el archivo de trazos
-export const STROKES_PHOTO = { photo_type_id: 3, photo_subtype_id: 13 }
+export const STROKES_PHOTO = { photo_type_id: 3, photo_subtype_id: 15 }
 
 // Destinos de la curva, en el mismo orden que la web
 export const DESTINATIONS = ['NACIONAL', 'MEDELLIN', 'STARA']
@@ -234,9 +234,6 @@ export const rollViewOf = (supply, form = []) => {
     fields,
   }
 }
-
-/** ¿El rollo es de la tela elegida? (la web filtra por supply_id.id, en la página que ya trajo) */
-export const rollBelongsTo = (supply, fabricId) => Number(supply.supply_id?.id) === Number(fabricId)
 
 /** Piezas que la web manda: una fila por pieza con su cantidad (aunque no tenga pieza, el backend lo rechaza) */
 export const piecesDetails = (pieces) =>

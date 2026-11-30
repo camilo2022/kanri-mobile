@@ -240,6 +240,7 @@ const ProductionOrderGeneralSection = ({
         <InputField
           icon="message-square"
           label="Observación"
+          upper
           multiline
           value={general.observation ?? ''}
           onChangeText={(value) => onChange('observation', value)}

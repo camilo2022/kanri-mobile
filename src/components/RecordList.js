@@ -14,18 +14,12 @@ import DropdownMenu, { MenuItem } from './DropdownMenu'
 import ErrorState from './ErrorState'
 import EmptyState from './EmptyState'
 import Fab from './Fab'
-import FilterChips from './FilterChips'
 import Pagination from './Pagination'
 import PressableScale from './PressableScale'
 import Reveal from './Reveal'
 import SearchInput from './SearchInput'
 import StatusPill from './StatusPill'
 import Spinner from './Spinner'
-
-const FILTERS = [
-  { value: true, label: 'Todos' },
-  { value: false, label: 'Activos' },
-]
 
 const makeStyles = (t) => ({
   scroll: { paddingHorizontal: 12, paddingBottom: 110 + NAV_SPACE, gap: 12 },
@@ -136,7 +130,7 @@ export const useToggleActive = ({ service, singular, feminine = false, offNote =
 
 /**
  * Marco de un listado con tarjetas propias (usuarios, personas, empleados), con el mismo patrón móvil que
- * crud/CrudList: buscador y botón de orden arriba, fichas Todos/Activos, conteo, una tarjeta por registro que al
+ * crud/CrudList: buscador y botón de orden arriba, conteo, una tarjeta por registro que al
  * tocarse abre la hoja de acciones, paginación del servidor y botón flotante "+" para agregar.
  * Lo que cambia entre módulos es la tarjeta (`renderItem`) y las acciones de la hoja (`actionsFor`).
  *
@@ -207,7 +201,6 @@ const RecordList = ({
           </Pressable>
         </View>
 
-        <FilterChips options={FILTERS} value={params.with_trashed} onChange={list.setTrashed} />
         {!loading ? (
           <Text style={styles.count}>
             {pagination.total} {pagination.total === 1 ? 'registro' : 'registros'} · orden por {activeSort.label.toLowerCase()}{' '}

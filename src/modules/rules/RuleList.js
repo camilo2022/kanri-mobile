@@ -17,7 +17,6 @@ import { tintFor } from '../../theme/tints'
 import ActionSheet from '../../components/ActionSheet'
 import DropdownMenu, { MenuItem } from '../../components/DropdownMenu'
 import Fab from '../../components/Fab'
-import FilterChips from '../../components/FilterChips'
 import Pagination from '../../components/Pagination'
 import SearchInput from '../../components/SearchInput'
 import StatusPill from '../../components/StatusPill'
@@ -35,11 +34,6 @@ const SORTS = [
   { column: 'name', label: 'Nombre' },
   { column: 'created_at', label: 'Creación' },
   { column: 'updated_at', label: 'Actualización' },
-]
-
-const FILTERS = [
-  { value: true, label: 'Todas' },
-  { value: false, label: 'Activas' },
 ]
 
 const makeStyles = (t) => ({
@@ -208,7 +202,6 @@ const RuleList = () => {
           </Pressable>
         </View>
 
-        <FilterChips options={FILTERS} value={params.with_trashed} onChange={list.setTrashed} />
         {!loadingAll ? (
           <Text style={styles.count}>
             {pagination.total} {pagination.total === 1 ? 'regla' : 'reglas'} · orden por {activeSort.label.toLowerCase()}{' '}

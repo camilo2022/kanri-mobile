@@ -25,6 +25,7 @@ import { open } from '../../navigation/params'
 import FormScreen, { FormFooter, FormScroll } from '../../components/FormScreen'
 import { useDirty } from '../../hooks/useDiscardGuard'
 import { REQUIRED_MESSAGE, requiredErrors } from '../../utils/required'
+import { flagEmoji } from '../../utils/countryFlag'
 
 /**
  * Validaciones del teléfono de un país (countries/Settings.js de la web, permiso locations.countries.settings).
@@ -88,6 +89,7 @@ const makeStyles = (t) => ({
   scroll: { paddingHorizontal: 12, paddingBottom: 110 + NAV_SPACE, gap: 12 },
   parent: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: t.tints.blue.bg, borderRadius: radius.input, padding: 12 },
   parentText: { flex: 1, fontFamily: font.poppinsSemi, fontSize: 13, color: t.tints.blue.fg },
+  parentFlag: { fontSize: 20, lineHeight: 24 },
   count: { fontFamily: font.inter, fontSize: 12, color: t.textMuted },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: t.surface, borderRadius: radius.card, padding: 14, ...cardShadow },
   rowInactive: { opacity: 0.6 },
@@ -219,7 +221,11 @@ export const PhoneValidationsScreen = ({ countryId, iso2 }) => {
           <>
             {/* Información del país (nombre e indicativo), como la cabecera de la web */}
             <View style={styles.parent}>
-              <Feather name="globe" size={16} color={theme.tints.blue.fg} />
+              {flagEmoji(country?.iso2 ?? iso2) ? (
+                <Text style={styles.parentFlag}>{flagEmoji(country?.iso2 ?? iso2)}</Text>
+              ) : (
+                <Feather name="globe" size={16} color={theme.tints.blue.fg} />
+              )}
               <Text style={styles.parentText}>
                 País: {country?.name ?? `#${countryId}`} · Indicativo {phoneCode(country)}
               </Text>

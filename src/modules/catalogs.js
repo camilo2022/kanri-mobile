@@ -21,7 +21,8 @@
  *                  acciones; con `global` (colecciones) es un botón junto al buscador. La pantalla vive en app/(app)/<lista>/settings.js
  *  permissionsAction  agrega "Gestionar permisos" (ruta <lista>/<id>/permissions; permisos <perm>authorization.assign|remove)
  *                  En `settingsAction`, `params: ['iso2']` pasa además esos datos del registro a la pantalla de configuración
- *  Solo lectura (países): `noCreate` sin botón "+", `noEdit` sin "Editar", `noTrashed` sin fichas Todos/Activos (el
+ *  `listFlag: 'iso2'` dibuja en el círculo de la tarjeta la bandera del país que da ese campo (utils/countryFlag.js)
+ *  Solo lectura (países): `noCreate` sin botón "+", `noEdit` sin "Editar" (el
  *  catálogo no se desactiva). `sorts` reemplaza las columnas del menú de orden, `initialSort` el orden inicial
  *  ({ column, dir }) y `searchPlaceholder` el texto del buscador.
  *  En `fields`, `format: (valor) => texto` cambia cómo se muestra el dato en la tarjeta (indicativo con "+")
@@ -406,12 +407,13 @@ export const CATALOGS = {
     title: 'Países',
     singular: 'País',
     gender: 'm',
+    // El círculo de cada tarjeta muestra la bandera del país (a partir de su código ISO2); sin código, el globo
     listIcon: 'globe',
+    listFlag: 'iso2',
     noDescription: true,
     noCreate: true,
     noEdit: true,
     noToggle: true,
-    noTrashed: true,
     searchPlaceholder: 'Buscar país, código o indicativo...',
     initialSort: { column: 'name', dir: 'asc' },
     sorts: [

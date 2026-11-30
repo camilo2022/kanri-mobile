@@ -15,7 +15,6 @@ import { cardShadow, radius, NAV_SPACE } from '../../theme/layout'
 import ActionSheet from '../../components/ActionSheet'
 import DropdownMenu, { MenuItem } from '../../components/DropdownMenu'
 import Fab from '../../components/Fab'
-import FilterChips from '../../components/FilterChips'
 import Pagination from '../../components/Pagination'
 import SearchInput from '../../components/SearchInput'
 import StatusPill from '../../components/StatusPill'
@@ -24,7 +23,7 @@ import { fileUrl } from './fileUrl'
 import ErrorState from '../../components/ErrorState'
 
 /**
- * Listado de marcas (Trademarks > List.js de la web) con el patrón móvil: buscador y orden arriba, fichas de filtro,
+ * Listado de marcas (Trademarks > List.js de la web) con el patrón móvil: buscador y orden arriba,
  * una tarjeta por marca (logo, nombre, descripción y grupo) que al tocarla abre la hoja de acciones (Editar,
  * Configuración, Desactivar / Activar) y botón flotante "+" para crear. Los permisos son los mismos de la web.
  */
@@ -32,11 +31,6 @@ const SORTS = [
   { column: 'id', label: 'ID' },
   { column: 'name', label: 'Nombre' },
   { column: 'description', label: 'Descripción' },
-]
-
-const FILTERS = [
-  { value: true, label: 'Todos' },
-  { value: false, label: 'Activos' },
 ]
 
 const makeStyles = (t) => ({
@@ -158,7 +152,6 @@ const TrademarkList = () => {
           </Pressable>
         </View>
 
-        <FilterChips options={FILTERS} value={params.with_trashed} onChange={list.setTrashed} />
         {!loading ? (
           <Text style={styles.count}>
             {pagination.total} {pagination.total === 1 ? 'marca' : 'marcas'} · orden por {activeSort.label.toLowerCase()}{' '}

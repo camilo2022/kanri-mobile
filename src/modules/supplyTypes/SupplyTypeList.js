@@ -16,7 +16,6 @@ import { cardShadow, radius, NAV_SPACE } from '../../theme/layout'
 import ActionSheet from '../../components/ActionSheet'
 import DropdownMenu, { MenuItem } from '../../components/DropdownMenu'
 import Fab from '../../components/Fab'
-import FilterChips from '../../components/FilterChips'
 import Pagination from '../../components/Pagination'
 import SearchInput from '../../components/SearchInput'
 import StatusPill from '../../components/StatusPill'
@@ -25,8 +24,8 @@ import useExcelTransfer from './useExcelTransfer'
 import ErrorState from '../../components/ErrorState'
 
 /**
- * Listado de tipos de insumo (supplyTypes/List.js de la web) con el patrón móvil: buscador y orden, fichas
- * Todos/Activos, una tarjeta por registro (al tocarla se abre la hoja con Editar, Gestionar insumos,
+ * Listado de tipos de insumo (supplyTypes/List.js de la web) con el patrón móvil: buscador y orden,
+ * una tarjeta por registro (al tocarla se abre la hoja con Editar, Gestionar insumos,
  * Configuraciones, Descargar/Cargar información en Excel y Desactivar/Activar) y botón flotante "+" para agregar.
  */
 const PERM = 'typification.supply_types.'
@@ -35,11 +34,6 @@ const SORTS = [
   { column: 'id', label: 'ID' },
   { column: 'name', label: 'Nombre' },
   { column: 'description', label: 'Descripción' },
-]
-
-const FILTERS = [
-  { value: true, label: 'Todos' },
-  { value: false, label: 'Activos' },
 ]
 
 const PARAGRAPHS = { fabric: 'Tela', roll: 'Rollo' }
@@ -162,7 +156,6 @@ const SupplyTypeList = () => {
           </Pressable>
         </View>
 
-        <FilterChips options={FILTERS} value={params.with_trashed} onChange={list.setTrashed} />
         {!loading ? (
           <Text style={styles.count}>
             {pagination.total} {pagination.total === 1 ? 'registro' : 'registros'} · orden por {activeSort.label.toLowerCase()} {params.dir === 'asc' ? '↑' : '↓'}

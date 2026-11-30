@@ -15,7 +15,6 @@ import ActionSheet from '../../components/ActionSheet'
 import DropdownMenu, { MenuItem } from '../../components/DropdownMenu'
 import Button from '../../components/Button'
 import Fab from '../../components/Fab'
-import FilterChips from '../../components/FilterChips'
 import Pagination from '../../components/Pagination'
 import SearchInput from '../../components/SearchInput'
 import StatusPill from '../../components/StatusPill'
@@ -26,7 +25,7 @@ import ErrorState from '../../components/ErrorState'
 
 /**
  * Listado de procesos, subprocesos u operaciones (List.js de cada nivel en la web) con el patrón móvil: buscador y
- * orden, fichas Todos/Activos, una tarjeta por registro (al tocarla se abre la hoja con Editar, Gestionar hijos,
+ * orden, una tarjeta por registro (al tocarla se abre la hoja con Editar, Gestionar hijos,
  * Configuraciones, Generar QR y Desactivar/Activar) y botón flotante "+" para agregar.
  *
  * @param {'process'|'subprocess'|'operation'} props.level
@@ -37,11 +36,6 @@ const SORTS = [
   { column: 'id', label: 'ID' },
   { column: 'name', label: 'Nombre' },
   { column: 'description', label: 'Descripción' },
-]
-
-const FILTERS = [
-  { value: true, label: 'Todos' },
-  { value: false, label: 'Activos' },
 ]
 
 const makeStyles = (t) => ({
@@ -218,7 +212,6 @@ const WorkflowList = ({ level, ids, subtitle }) => {
           </Pressable>
         </View>
 
-        <FilterChips options={FILTERS} value={params.with_trashed} onChange={list.setTrashed} />
         {level === 'process' ? <Button variant="light" size="sm" icon="share-2" title="Ver líneas de proceso" onPress={() => open(router, '/processes/lines', {})} /> : null}
         {!loading ? (
           <Text style={styles.count}>

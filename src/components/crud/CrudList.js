@@ -15,13 +15,13 @@ import { useStyles, useTheme } from '../../theme/ThemeContext'
 import { font } from '../../theme/fonts'
 import { cardShadow, radius, size, NAV_SPACE, navInsetOf } from '../../theme/layout'
 import { tintFor } from '../../theme/tints'
+import { flagEmoji } from '../../utils/countryFlag'
 import ActionSheet from '../ActionSheet'
 import DropdownMenu, { MenuItem } from '../DropdownMenu'
 import ErrorState from '../ErrorState'
 import EmptyState from '../EmptyState'
 import Fab from '../Fab'
 import NavIcon from '../NavIcon'
-import FilterChips from '../FilterChips'
 import Pagination from '../Pagination'
 import PressableScale from '../PressableScale'
 import Reveal from '../Reveal'
@@ -31,7 +31,7 @@ import Spinner from '../Spinner'
 
 /**
  * Listado genérico de un catálogo (equivalente a las páginas List.js de la web) con el patrón móvil: buscador y
- * orden arriba, fichas de filtro, una tarjeta por registro (al tocarla se abre la hoja de acciones: Editar,
+ * orden arriba, una tarjeta por registro (al tocarla se abre la hoja de acciones: Editar,
  * Desactivar/Activar, Visualizar, sub-catálogo), paginación del servidor y botón flotante "+" para agregar.
  *
  * @param {Object} config - Entrada de CATALOGS (o su `children`)
@@ -67,6 +67,7 @@ const makeStyles = (t) => ({
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: t.surface, borderRadius: radius.card, padding: 14, ...cardShadow },
   rowInactive: { opacity: 0.6 },
   badge: { width: size.iconBox, height: size.iconBox, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  flag: { fontSize: 26, lineHeight: 32, textAlign: 'center' },
   badgeText: { fontFamily: font.montserratBold, fontSize: 16 },
   body: { flex: 1, gap: 2 },
   name: { fontFamily: font.montserratBold, fontSize: 15, color: t.textEmphasis },
@@ -88,11 +89,6 @@ const formatValue = (field, value) => {
   if (field.type === 'date') return String(value).slice(0, 10).split('-').reverse().join('/')
   return String(value)
 }
-
-const FILTERS = [
-  { value: true, label: 'Todos' },
-  { value: false, label: 'Activos' },
-]
 
 const CrudList = ({ config, basePath, parentId, onChildren, subtitle, parentName }) => {
   const insets = useSafeAreaInsets()
@@ -270,8 +266,6 @@ const CrudList = ({ config, basePath, parentId, onChildren, subtitle, parentName
           </Pressable>
         </View>
 
-        {/* Sin fichas Todos/Activos en los catálogos que no se desactivan (países) */}
-        {config.noTrashed ? null : <FilterChips options={FILTERS} value={params.with_trashed} onChange={list.setTrashed} />}
         {!loading && !failed ? (
           <Text style={styles.count}>
             {pagination.total} {pagination.total === 1 ? 'registro' : 'registros'} · orden por {activeSort.label.toLowerCase()} {params.dir === 'asc' ? '↑' : '↓'}
@@ -303,11 +297,17 @@ const CrudList = ({ config, basePath, parentId, onChildren, subtitle, parentName
             )
             // Cada registro lleva un tinte distinto (estable por su id), como las listas de las apps de referencia
             const tint = tintFor(theme, Number(row.id) || index)
+            // `listFlag`: campo con el código ISO2 del país (países); el círculo muestra su bandera
+            const flag = config.listFlag ? flagEmoji(row[config.listFlag]) : ''
             return (
               <Reveal key={row.id} index={index}>
                 <PressableScale scaleTo={0.975} style={[styles.row, inactive && styles.rowInactive]} onPress={() => setSelected(row)} accessibilityRole="button">
-                  <View style={[styles.badge, { backgroundColor: config.listIcon ? theme.navy : tint.bg }]}>
-                    {config.listIcon ? (
+                  <View style={[styles.badge, { backgroundColor: config.listIcon && !flag ? theme.navy : tint.bg }]}>
+                    {flag ? (
+                      <Text style={styles.flag} accessibilityLabel={`Bandera de ${row.name}`}>
+                        {flag}
+                      </Text>
+                    ) : config.listIcon ? (
                       <Feather name={config.listIcon} size={22} color={theme.onBrand} />
                     ) : iconField && row[iconField.key] ? (
                       <NavIcon name={row[iconField.key]} size={18} color={tint.fg} />

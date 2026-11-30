@@ -15,7 +15,6 @@ import { cardShadow, radius, NAV_SPACE } from '../../theme/layout'
 import ActionSheet from '../../components/ActionSheet'
 import DropdownMenu, { MenuItem } from '../../components/DropdownMenu'
 import Fab from '../../components/Fab'
-import FilterChips from '../../components/FilterChips'
 import Pagination from '../../components/Pagination'
 import SearchInput from '../../components/SearchInput'
 import StatusPill from '../../components/StatusPill'
@@ -33,11 +32,6 @@ const SORTS = [
   { column: 'id', label: 'ID' },
   { column: 'name', label: 'Nombre' },
   { column: 'description', label: 'Descripción' },
-]
-
-const FILTERS = [
-  { value: true, label: 'Todos' },
-  { value: false, label: 'Activos' },
 ]
 
 const makeStyles = (t) => ({
@@ -156,7 +150,6 @@ const SupplierTypeList = () => {
           </Pressable>
         </View>
 
-        <FilterChips options={FILTERS} value={params.with_trashed} onChange={list.setTrashed} />
         {!loading ? (
           <Text style={styles.count}>
             {pagination.total} {pagination.total === 1 ? 'tipo' : 'tipos'} · orden por {activeSort.label.toLowerCase()}{' '}

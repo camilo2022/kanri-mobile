@@ -23,7 +23,7 @@ import { NAV_SPACE } from '../../../theme/layout'
 /**
  * Inicio (el "dashboard" móvil): saludo, tarjeta destacada con el usuario y sus números (módulos, opciones, roles),
  * los módulos como accesos rápidos en un grid de 2 columnas, para que los nombres largos no se desborden (cada uno abre la pestaña Módulos con sus opciones
- * desplegadas) y un bloque de atajos (perfil, búsqueda, auditoría, actualizar permisos).
+ * desplegadas) y un bloque de atajos (perfil, búsqueda, actualizar permisos).
  * Todo sale de lo que ya entrega GET /auth/user: no hay llamadas nuevas.
  */
 const makeStyles = (t) => ({
@@ -46,7 +46,7 @@ const Home = () => {
   const toast = useToast()
   const styles = useStyles(makeStyles)
   const { theme } = useTheme()
-  const { user, navegation, can, reload, permissions } = useAuth()
+  const { user, navegation, reload, permissions } = useAuth()
 
   // Inicio por rol (homePath de la web): el operario entra directo a «Mis puestos»
   const redirected = useRef(false)
@@ -151,9 +151,6 @@ const Home = () => {
             <View style={{ paddingHorizontal: 12 }}>
               <ListRow card={false} first icon="user" tint="blue" title="Mi perfil" subtitle="Datos personales, cargo, roles y permisos" onPress={() => router.navigate('/profile')} />
               <ListRow card={false} icon="search" tint="purple" title="Buscar una opción" subtitle="Encuentra cualquier pantalla por su nombre" onPress={() => router.navigate('/menu')} />
-              {can('audits.all') ? (
-                <ListRow card={false} icon="clock" tint="amber" title="Auditoría" subtitle="Quién hizo qué y cuándo" onPress={() => router.navigate('/audits')} />
-              ) : null}
               <ListRow card={false} icon="refresh-cw" tint="green" title="Actualizar permisos" subtitle="Vuelve a cargar tus módulos y accesos" onPress={refreshPermissions} />
             </View>
             <Text style={styles.shortcutHint}>Los módulos y permisos son los mismos que tienes en la web.</Text>

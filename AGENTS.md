@@ -39,3 +39,8 @@ Docs: https://docs.expo.dev/eas/index.md
 - If `ios/` and `android/` directories do not exist, they are generated (Continuous Native Generation). Never create or edit them by hand — configure native behavior in `app.json` and config plugins.
 - Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build: `npx expo run:ios|android` locally, or `eas build --profile development`.
 - Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies. Docs: https://docs.expo.dev/versions/latest/index.md
+
+## Emulador y flujo de trabajo
+
+- Para montar el emulador Android, ver los cambios en Expo Go y las reglas de trabajo con el agente, lee `docs/EMULADOR_Y_FLUJO_DE_TRABAJO.md` antes de empezar.
+- Después de cada cambio de código, recarga el emulador y revisa el resultado; haz commit y push a `main` solo cuando la persona lo pida.

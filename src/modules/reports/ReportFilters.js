@@ -11,13 +11,17 @@ import MultiSelectField from '../../components/MultiSelectField'
  * "Filtros aplicables" de la web. Los filtros se agregan desde una hoja ("Agregar filtro"), igual que el menú de la
  * web, y cada uno se puede quitar (salvo los que vienen visibles por defecto).
  * Los filtros de lista son selección múltiple; los de fecha son un rango "desde / hasta".
+ * Es un acordeón y arranca cerrado: con varios filtros visibles empujaban el resultado fuera de la pantalla. Cerrado
+ * solo se ve la cabecera; el error de validación y el aviso de origen requerido se muestran siempre.
  *
  * @param {Object} state - Lo que devuelve useReport()
  * @param {string|string[]} [error] - Error de validación del backend para los filtros (422)
  */
 const makeStyles = (t) => ({
-  head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 12 },
-  sectionText: { fontFamily: font.interBold, fontSize: 11, letterSpacing: 0.8, color: t.gray500 },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  headOpen: { marginBottom: 12 },
+  sectionText: { flex: 1, fontFamily: font.interBold, fontSize: 11, letterSpacing: 0.8, color: t.gray500 },
+  actions: { flexDirection: 'row', marginBottom: 12 },
   badge: { backgroundColor: t.infoSoft, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3 },
   badgeText: { fontFamily: font.interBold, fontSize: 11, color: t.navyText },
   addButton: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, borderWidth: 1, borderColor: t.border, backgroundColor: t.tertiaryBg },
@@ -35,34 +39,47 @@ const ReportFilters = ({ state, error }) => {
   const styles = useStyles(makeStyles)
   const { theme } = useTheme()
   const [adding, setAdding] = useState(false)
+  const [open, setOpen] = useState(false)
   const blocked = state.contextRequired
   const canAdd = !blocked && state.availableFilterKeys.length > 0
   const message = Array.isArray(error) ? error[0] : error
 
   return (
     <View>
-      <View style={styles.head}>
+      <Pressable
+        style={[styles.head, open && styles.headOpen]}
+        onPress={() => setOpen((value) => !value)}
+        accessibilityRole="button"
+        accessibilityLabel="Filtros aplicables"
+        accessibilityState={{ expanded: open }}
+      >
         <Text style={styles.sectionText}>FILTROS APLICABLES</Text>
         {state.visibleFilterKeys.length > 0 ? (
           <View style={styles.badge}>
             <Text style={styles.badgeText}>{state.visibleFilterKeys.length} visibles</Text>
           </View>
         ) : null}
-        <Pressable style={[styles.addButton, !canAdd && styles.disabled]} onPress={() => setAdding(true)} disabled={!canAdd}>
-          <Feather name="sliders" size={15} color={theme.navyText} />
-          <Text style={styles.addText}>Agregar filtro</Text>
-        </Pressable>
-      </View>
+        <Feather name={open ? 'chevron-up' : 'chevron-down'} size={18} color={theme.gray500} />
+      </Pressable>
 
       {message ? <Text style={styles.error}>{message}</Text> : null}
 
       {blocked ? <Text style={styles.note}>Selecciona primero el origen de la información para usar los filtros.</Text> : null}
 
-      {!blocked && state.visibleFilterKeys.length === 0 ? (
+      {open ? (
+        <View style={styles.actions}>
+          <Pressable style={[styles.addButton, !canAdd && styles.disabled]} onPress={() => setAdding(true)} disabled={!canAdd}>
+            <Feather name="sliders" size={15} color={theme.navyText} />
+            <Text style={styles.addText}>Agregar filtro</Text>
+          </Pressable>
+        </View>
+      ) : null}
+
+      {open && !blocked && state.visibleFilterKeys.length === 0 ? (
         <Text style={styles.note}>No hay filtros agregados. Toca “Agregar filtro” para limitar la información.</Text>
       ) : null}
 
-      {!blocked
+      {open && !blocked
         ? state.visibleFilterKeys.map((key) => {
             const item = state.filters[key]
             if (!item) return null

@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native'
 import Spinner from '../../components/Spinner'
 import { useRouter } from 'expo-router'
@@ -8,7 +8,7 @@ import { usePageAction } from '../../context/ChromeContext'
 import { useStyles, useTheme } from '../../theme/ThemeContext'
 import { font } from '../../theme/fonts'
 import { cardShadow, radius, NAV_SPACE } from '../../theme/layout'
-import FilterChips from '../../components/FilterChips'
+import DropdownMenu, { MenuHeader, MenuItem } from '../../components/DropdownMenu'
 import Pagination from '../../components/Pagination'
 import SearchInput from '../../components/SearchInput'
 import StatusPill from '../../components/StatusPill'
@@ -19,22 +19,23 @@ import { movementRow, movementTone } from './movementModel'
 import ErrorState from '../../components/ErrorState'
 
 /**
- * Listado de movimientos (/movements, igual que movements/List.js de la web): buscador, orden, paginación del servidor
- * y tarjetas. La web muestra 15 columnas en una tabla; aquí cada movimiento es una tarjeta con su referencia, sus
- * datos y las cantidades (lote, aprobado, inventario, pendiente). Al tocarla se abre /movements/{id}.
+ * Listado de movimientos (/movements, igual que movements/List.js de la web): buscador, filtro, paginación del
+ * servidor y tarjetas. La web muestra 15 columnas en una tabla; aquí cada movimiento es una tarjeta con su
+ * referencia, sus datos y las cantidades (lote, aprobado, inventario, pendiente). Al tocarla se abre /movements/{id}.
  *
- * Filtros: el backend no filtra por estado, así que las fichas ordenan por fecha. Solo se piden columnas que el
- * backend acepta (id, created_at, updated_at, name, description, deleted_at): la web también ordena por marca,
- * estado o referencia, y el backend responde 422 a esas columnas.
+ * Filtro: el único que tiene la web es "Solo con inventario" / "Todos los movimientos"; va en el icono de filtro
+ * junto al buscador, como en los demás módulos. No hay orden: la web no lo ofrece y el listado llega del más
+ * reciente al más antiguo.
  */
-const SORTS = [
-  { value: 'recent', label: 'Recientes', column: 'created_at', dir: 'desc' },
-  { value: 'oldest', label: 'Antiguos', column: 'created_at', dir: 'asc' },
-  { value: 'updated', label: 'Actualizados', column: 'updated_at', dir: 'desc' },
+const STOCK_FILTERS = [
+  { value: true, label: 'Solo con inventario', icon: 'cube-outline' },
+  { value: false, label: 'Todos los movimientos', icon: 'layers-outline' },
 ]
 
 const makeStyles = (t) => ({
   scroll: { paddingHorizontal: 12, paddingBottom: 40 + NAV_SPACE, gap: 12 },
+  toolbar: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' }, // arriba: el aviso del buscador no baja el botón
+  filterButton: { width: 50, height: 50, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: t.surface, borderWidth: 1, borderColor: t.border },
   count: { fontFamily: font.inter, fontSize: 12, color: t.textMuted },
   card: { backgroundColor: t.surface, borderRadius: radius.card, padding: 14, gap: 8, ...cardShadow },
   top: { flexDirection: 'row', alignItems: 'center', gap: 8 },
@@ -129,11 +130,7 @@ const MovementList = () => {
   )
   const list = useCrudList(fetcher, 'movements', undefined, { column: 'created_at', dir: 'desc', with_stock: true })
   const { rows, pagination, params, loading, refreshing } = list
-
-  const activeSort = useMemo(
-    () => SORTS.find((sort) => sort.column === params.column && sort.dir === params.dir)?.value ?? null,
-    [params.column, params.dir],
-  )
+  const [filterMenu, setFilterMenu] = useState(false)
 
   if (!allowed) {
     return (
@@ -143,28 +140,22 @@ const MovementList = () => {
     )
   }
 
-  const changeSort = (value) => {
-    const sort = SORTS.find((item) => item.value === value)
-    if (sort) list.setSort(sort.column, sort.dir)
-  }
-
   return (
+    <>
     <ScrollView
       contentContainerStyle={styles.scroll}
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={list.refresh} />}
     >
-      <SearchInput placeholder="Buscar por referencia, marca, colección..." onSearch={list.setSearch} />
-      <FilterChips options={SORTS} value={activeSort} onChange={changeSort} />
-      <FilterChips
-        options={[
-          { value: true, label: 'Solo con inventario', icon: 'package' },
-          { value: false, label: 'Todos los movimientos', icon: 'layers' },
-        ]}
-        value={params.with_stock}
-        onChange={(with_stock) => list.setFilter({ with_stock })}
-      />
+      <View style={styles.toolbar}>
+        <View style={{ flex: 1 }}>
+          <SearchInput placeholder="Buscar por referencia, marca, colección..." onSearch={list.setSearch} />
+        </View>
+        <Pressable style={styles.filterButton} onPress={() => setFilterMenu(true)} accessibilityLabel="Filtrar">
+          <Feather name="sliders" size={20} color={theme.gray700} />
+        </Pressable>
+      </View>
 
       {!loading ? (
         <Text style={styles.count}>
@@ -209,6 +200,23 @@ const MovementList = () => {
         onPerPage={list.setPerPage}
       />
     </ScrollView>
+
+    <DropdownMenu visible={filterMenu} onClose={() => setFilterMenu(false)}>
+      <MenuHeader title="Filtrar" />
+      {STOCK_FILTERS.map((item) => (
+        <MenuItem
+          key={String(item.value)}
+          icon={item.icon}
+          label={item.label}
+          active={params.with_stock === item.value}
+          onPress={() => {
+            setFilterMenu(false)
+            list.setFilter({ with_stock: item.value })
+          }}
+        />
+      ))}
+    </DropdownMenu>
+    </>
   )
 }
 

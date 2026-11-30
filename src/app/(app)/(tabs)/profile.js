@@ -30,8 +30,9 @@ import { fileUrl } from '../../../modules/trademarks/fileUrl'
  * los permisos de ese rol que el usuario tiene asignados (GET /authorization/roles/find/{id}). Los permisos salen en una
  * hoja desde abajo, así se ven al instante aunque el usuario tenga muchos roles y la lista quede lejos.
  *
- * Presentación: tarjeta destacada con la foto (aro de marca), fila de indicadores, tarjetas de datos con ícono por
- * línea, roles como fichas y "Cerrar sesión" abajo (lo mismo que hace el menú del avatar).
+ * Presentación: tarjeta destacada con la foto (aro de marca), indicadores de roles y permisos, tarjetas de datos con
+ * ícono por línea, "Roles y permisos" plegable (cerrada al abrir) con los roles como fichas y "Cerrar sesión" abajo
+ * (lo mismo que hace el menú del avatar).
  */
 const makeStyles = (t) => ({
   scroll: { paddingHorizontal: 12, paddingBottom: 36 + NAV_SPACE },
@@ -91,6 +92,8 @@ const Profile = () => {
   const { theme } = useTheme()
   const insets = useSafeAreaInsets()
   const [selected, setSelected] = useState(null)
+  // "Roles y permisos" arranca plegado: con varios roles la lista alargaba mucho la pantalla
+  const [rolesOpen, setRolesOpen] = useState(false)
   const [rolePermissions, setRolePermissions] = useState([])
   const [loading, setLoading] = useState(false)
   const [assistantKey, setAssistantKey] = useState(null)
@@ -194,7 +197,6 @@ const Profile = () => {
         <Reveal index={1} style={styles.stats}>
           <StatTile icon="shield" tint="blue" value={roles.length} label={roles.length === 1 ? 'Rol' : 'Roles'} />
           <StatTile icon="key" tint="purple" value={own.size} label={own.size === 1 ? 'Permiso' : 'Permisos'} />
-          <StatTile icon="calendar" tint="green" value={date(employee?.start_date) ?? '—'} label="Ingreso" />
         </Reveal>
 
         <Reveal index={2}>
@@ -211,11 +213,11 @@ const Profile = () => {
         </Reveal>
 
         <Reveal index={3}>
-          <PageCard title="Salud">
-            <InfoLine first icon="shield" label="Riesgos (ARL)" value={employee?.risk_manager?.name} />
+          <PageCard title="Datos empleados">
+            <InfoLine first icon="shield" label="ARL" value={employee?.risk_manager?.name} />
             <InfoLine icon="heart" label="Salud (EPS)" value={employee?.health_entity?.name} />
-            <InfoLine icon="database" label="Pensión" value={employee?.pension_fund?.name} />
-            <InfoLine icon="home" label="Compensación" value={employee?.compensation_fund?.name} />
+            <InfoLine icon="database" label="Fondo de pensión" value={employee?.pension_fund?.name} />
+            <InfoLine icon="home" label="Caja de compensación" value={employee?.compensation_fund?.name} />
           </PageCard>
         </Reveal>
 
@@ -229,7 +231,7 @@ const Profile = () => {
         </Reveal>
 
         <Reveal index={5}>
-          <PageCard title="Roles y permisos">
+          <PageCard title="Roles y permisos" open={rolesOpen} onToggle={() => setRolesOpen((value) => !value)}>
             {roles.length === 0 ? (
               <Text style={styles.muted}>No tienes roles asignados.</Text>
             ) : (

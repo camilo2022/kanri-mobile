@@ -270,6 +270,7 @@ const SupplyTypeSettings = ({ id }) => {
                         <View style={styles.fieldMeta}>
                           <StatusPill label={typeLabel(field.type)} tone="info" />
                           {field.rules?.includes('required') ? <StatusPill label="Obligatorio" tone="warning" /> : null}
+                          {field.type === 'photo' || (field.type === 'associated' && !field.model) ? <StatusPill label={field.cardinality === 'multiple' ? 'Varias fotos' : 'Una foto'} tone="gray" /> : null}
                           {field.type === 'selectdinamic' ? <StatusPill label={field.cardinality === 'multiple' ? 'Varios valores' : 'Un valor'} tone="gray" /> : null}
                           <Text style={styles.fieldKey}>{field.field}</Text>
                         </View>

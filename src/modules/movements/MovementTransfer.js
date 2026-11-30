@@ -437,7 +437,7 @@ const MovementTransfer = ({ movement, sizes, saldo, transferable = null, canSave
               <TextInput
                 style={styles.textarea}
                 value={observation}
-                onChangeText={(text) => setObservation(text.slice(0, 500))}
+                onChangeText={(text) => setObservation(text.toUpperCase().slice(0, 500))}
                 placeholder="Escribe una observación sobre el traslado (opcional)..."
                 placeholderTextColor={theme.gray400}
                 multiline

@@ -41,6 +41,8 @@ export const FIELD_TYPES = [
   { value: 'select', label: 'Select estático (opciones definidas)', short: 'Lista fija' },
   { value: 'selectdinamic', label: 'Select dinámico (dependiente de modelo)', short: 'Lista del sistema' },
   { value: 'derived', label: 'Campo derivado (calculado desde otra columna)', short: 'Derivado', onlyProcess: true },
+  { value: 'photo', label: 'Foto (imagen)', short: 'Foto', onlySupply: true },
+  { value: 'associated', label: 'Asociado a (depende de otro campo)', short: 'Asociado', onlySupply: true },
 ]
 
 /** Nombre corto de un tipo para las etiquetas de las tarjetas. */
@@ -88,7 +90,18 @@ const makeStyles = (t) => ({
   optionRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   optionInput: { flex: 1 },
   optionRemove: { marginTop: 30 },
-  addOption: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 46, borderRadius: radius.button, borderWidth: 1, borderStyle: 'dashed', borderColor: t.navy, marginBottom: 12 },
+  addOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    minHeight: 46,
+    borderRadius: radius.button,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: t.navy,
+    marginBottom: 12,
+  },
   addOptionText: { fontFamily: font.poppinsSemi, fontSize: 14, color: t.navyText },
   errorRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
   errorText: { flexShrink: 1, fontFamily: font.inter, fontSize: 12, color: t.danger },
@@ -183,8 +196,18 @@ const SchemaFieldEditor = ({
   // Si el backend marcó un error dentro de este campo, se muestra aunque esté plegado
   const hasErrors = Object.keys(errors).some((key) => key.startsWith(`${basePath}.`) && errors[key])
 
-  const set = (patch) => onChange({ ...field, ...patch })
+  // Las claves en undefined se quitan del campo (así no viajan al backend)
+  const set = (patch) => onChange(Object.fromEntries(Object.entries({ ...field, ...patch }).filter(([, value]) => value !== undefined)))
   const setRules = (next) => set({ rules: next })
+
+  // Fotos: el campo Foto y el «asociado a» sin catálogo (solo en los formularios de insumos)
+  const isPhoto = type === 'photo' || (type === 'associated' && !field.model)
+  // Orígenes posibles de un «asociado a»: otros campos de varios valores del mismo formulario
+  const originOptions = siblings
+    .filter((other) => other.id !== field.id && other.field && other.type !== 'photo' && other.type !== 'associated' && other.cardinality === 'multiple')
+    .map((other) => ({ value: other.field, label: other.label || other.field }))
+  const sizesModel = models.sizes?.model
+  const requiredRules = rules.filter((rule) => rule === 'required' || rule === 'nullable')
 
   const changeType = (next) => {
     // Cambiar el tipo reinicia las reglas y los datos propios del tipo anterior, como en la web
@@ -194,30 +217,36 @@ const SchemaFieldEditor = ({
     })
     if (noLabel) delete base.label
     // Celdas de la tabla estática (noLabel): la web les pone reglas base por tipo (TableStaticComponent: defaultRules)
-    const initial = noLabel
-      ? (STATIC_DEFAULT_RULES[next] ?? [])
-      : next === 'derived'
-        ? ['required']
-        : next === 'number' && variant === 'supply'
-          ? ['numeric']
-          : []
+    const initial = noLabel ? (STATIC_DEFAULT_RULES[next] ?? []) : next === 'derived' ? ['required'] : next === 'number' && variant === 'supply' ? ['numeric'] : []
+    // Foto y «asociado a» empiezan con una sola foto
+    if (next === 'photo' || next === 'associated') base.cardinality = 'single'
     onChange({ ...base, rules: initial })
+  }
+
+  // «Qué se asocia»: un catálogo del sistema o una foto
+  const changeAssociated = (key) => {
+    if (key === 'photo') {
+      set({ model: undefined, path: undefined, finished_product: undefined, rules: requiredRules })
+      return
+    }
+    const entry = models[key]
+    if (!entry) return
+    set({ model: entry.model, path: entry.option, finished_product: undefined, rules: [...requiredRules, `exists:subitems,id,item_id,${entry.model}::ITEM_ID`] })
   }
 
   const changeModel = (key) => {
     const entry = models[key]
     if (!entry) return
     const cleaned = rules.filter((rule) => !rule.startsWith('exists') && !rule.startsWith('unique'))
-    const next =
-      entry.field === 'employee_id'
-        ? [...cleaned, 'exists:employees,id,deleted_at,NULL', 'unique:users,employee_id']
-        : [...cleaned, `exists:subitems,id,item_id,${entry.model}::ITEM_ID`]
+    const next = entry.field === 'employee_id' ? [...cleaned, 'exists:employees,id,deleted_at,NULL', 'unique:users,employee_id'] : [...cleaned, `exists:subitems,id,item_id,${entry.model}::ITEM_ID`]
     const patch = { model: entry.model, rules: next }
     if (entry.field) patch.field = entry.field
     if (entry.param) patch.param = entry.param
     if (variant === 'supply') {
       patch.path = entry.option
       patch.cardinality = field.cardinality || 'single'
+      // El filtro de tallas solo aplica al catálogo de tallas
+      if (entry.model !== sizesModel) patch.finished_product = undefined
     }
     set(patch)
   }
@@ -231,156 +260,267 @@ const SchemaFieldEditor = ({
     setRules([...rest, checked ? 'required' : 'nullable'])
   }
 
-  const typeOptions = FIELD_TYPES.filter((item) => !item.onlyProcess || variant === 'process')
+  // «Asociado a» solo se ofrece si hay un campo de varios valores del que depender
+  const typeOptions = FIELD_TYPES.filter(
+    (item) => (!item.onlyProcess || variant === 'process') && (!item.onlySupply || variant === 'supply') && (item.value !== 'associated' || originOptions.length > 0 || type === 'associated'),
+  )
+  const associatedOptions = [
+    ...Object.entries(models)
+      .filter(([key, entry]) => !entry.param && key !== 'employees')
+      .map(([key, entry]) => ({ value: key, label: entry.label })),
+    { value: 'photo', label: 'FOTO' },
+  ]
+  const associatedKey = field.model ? Object.keys(models).find((key) => models[key]?.model === field.model) : 'photo'
+  const sizesFilter = !!sizesModel && field.model === sizesModel && (type === 'selectdinamic' || type === 'associated')
   const dependColumns = Object.values(models).find((entry) => entry.field === field.depend)?.columns ?? {}
   const title = (noLabel ? field.field : field.label || field.field) || 'Nuevo campo'
 
   return (
     <View style={[styles.card, flat && styles.flat]}>
       {flat ? null : (
-      <Pressable style={styles.head} onPress={collapsible ? onToggle : undefined} disabled={!collapsible} accessibilityLabel={open ? 'Plegar campo' : 'Desplegar campo'}>
-        <View style={styles.number}>
-          <Text style={styles.numberText}>{index + 1}</Text>
-        </View>
-        <View style={styles.headBody}>
-          <Text style={styles.headTitle} numberOfLines={1}>
-            {title}
-          </Text>
-          <View style={styles.headMeta}>
-            <StatusPill label={typeLabel(type)} tone={type ? 'info' : 'gray'} />
-            {rules.includes('required') ? <StatusPill label="Obligatorio" tone="warning" /> : null}
-            {hasErrors ? <StatusPill label="Revisar" tone="danger" /> : null}
-            {!noLabel && field.field ? <Text style={styles.headField}>{field.field}</Text> : null}
+        <Pressable style={styles.head} onPress={collapsible ? onToggle : undefined} disabled={!collapsible} accessibilityLabel={open ? 'Plegar campo' : 'Desplegar campo'}>
+          <View style={styles.number}>
+            <Text style={styles.numberText}>{index + 1}</Text>
           </View>
-        </View>
-        {collapsible ? <Feather name={open ? 'chevron-up' : 'chevron-down'} size={20} color={theme.gray500} /> : null}
-        {onRemove ? (
-          <Pressable style={[styles.iconButton, styles.remove]} onPress={onRemove} accessibilityLabel="Eliminar campo" hitSlop={4}>
-            <Feather name="trash-2" size={18} color={theme.danger} />
-          </Pressable>
-        ) : null}
-      </Pressable>
+          <View style={styles.headBody}>
+            <Text style={styles.headTitle} numberOfLines={1}>
+              {title}
+            </Text>
+            <View style={styles.headMeta}>
+              <StatusPill label={typeLabel(type)} tone={type ? 'info' : 'gray'} />
+              {rules.includes('required') ? <StatusPill label="Obligatorio" tone="warning" /> : null}
+              {hasErrors ? <StatusPill label="Revisar" tone="danger" /> : null}
+              {!noLabel && field.field ? <Text style={styles.headField}>{field.field}</Text> : null}
+            </View>
+          </View>
+          {collapsible ? <Feather name={open ? 'chevron-up' : 'chevron-down'} size={20} color={theme.gray500} /> : null}
+          {onRemove ? (
+            <Pressable style={[styles.iconButton, styles.remove]} onPress={onRemove} accessibilityLabel="Eliminar campo" hitSlop={4}>
+              <Feather name="trash-2" size={18} color={theme.danger} />
+            </Pressable>
+          ) : null}
+        </Pressable>
       )}
 
-        <Appear visible={open} style={[styles.body, flat && styles.flatBody]}>
-          {noLabel ? null : (
-            <InputField icon="type" label="Nombre visible" required upper value={field.label} onChangeText={(text) => set({ label: text })} errors={at('label')} placeholder="Como se verá en el formulario" />
-          )}
+      <Appear visible={open} style={[styles.body, flat && styles.flatBody]}>
+        {noLabel ? null : (
           <InputField
-            icon="code"
-            label="Nombre valor"
+            icon="type"
+            label="Nombre visible"
             required
-            value={field.field}
-            onChangeText={(text) => set({ field: text.toLowerCase() })}
-            errors={at('field')}
-            placeholder="nombre_valor (minúsculas y guion bajo)"
-            autoCorrect={false}
+            upper
+            value={field.label}
+            onChangeText={(text) => set({ label: text })}
+            errors={at('label')}
+            placeholder="Como se verá en el formulario"
           />
-          <SelectField icon="layers" label="Tipo de dato" required value={type || null} onChange={changeType} options={typeOptions} errors={at('type')} placeholder="Seleccione un tipo de dato" />
-          {type && type !== 'derived' ? <SwitchField icon="check-circle" label="¿Es obligatorio?" value={rules.includes('required')} onValueChange={toggleRequired} /> : null}
+        )}
+        <InputField
+          icon="code"
+          label="Nombre valor"
+          required
+          value={field.field}
+          onChangeText={(text) => set({ field: text.toLowerCase() })}
+          errors={at('field')}
+          placeholder="nombre_valor (minúsculas y guion bajo)"
+          autoCorrect={false}
+        />
+        <SelectField icon="layers" label="Tipo de dato" required value={type || null} onChange={changeType} options={typeOptions} errors={at('type')} placeholder="Seleccione un tipo de dato" />
+        {type && type !== 'derived' ? <SwitchField icon="check-circle" label="¿Es obligatorio?" value={rules.includes('required')} onValueChange={toggleRequired} /> : null}
 
-          {type === 'text' || type === 'textarea' || type === 'number' ? (
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>{type === 'number' ? 'Rango permitido' : 'Largo del texto'}</Text>
+        {type === 'text' || type === 'textarea' || type === 'number' ? (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>{type === 'number' ? 'Rango permitido' : 'Largo del texto'}</Text>
+            <InputField
+              icon="chevrons-down"
+              label={type === 'number' ? 'Inicio de rango' : 'Mínimo de caracteres'}
+              value={getRule(rules, 'min')}
+              onChangeText={(text) => setRules(setRule(rules, 'min', text.replace(/[^0-9]/g, '')))}
+              keyboardType="number-pad"
+              errors={at('rules.min')}
+              placeholder="Sin mínimo"
+            />
+            <InputField
+              icon="chevrons-up"
+              label={type === 'number' ? 'Fin de rango' : 'Máximo de caracteres'}
+              value={getRule(rules, 'max')}
+              onChangeText={(text) => setRules(setRule(rules, 'max', text.replace(/[^0-9]/g, '')))}
+              keyboardType="number-pad"
+              errors={at('rules.max')}
+              placeholder="Sin máximo"
+            />
+            {type !== 'number' ? (
               <InputField
-                icon="chevrons-down"
-                label={type === 'number' ? 'Inicio de rango' : 'Mínimo de caracteres'}
-                value={getRule(rules, 'min')}
-                onChangeText={(text) => setRules(setRule(rules, 'min', text.replace(/[^0-9]/g, '')))}
-                keyboardType="number-pad"
-                errors={at('rules.min')}
-                placeholder="Sin mínimo"
+                icon="terminal"
+                label="Expresión regular (regex)"
+                value={getRule(rules, 'regex')}
+                onChangeText={(text) => setRules(setRule(rules, 'regex', text))}
+                errors={at('rules.regex')}
+                placeholder="Opcional"
+                autoCorrect={false}
               />
-              <InputField
-                icon="chevrons-up"
-                label={type === 'number' ? 'Fin de rango' : 'Máximo de caracteres'}
-                value={getRule(rules, 'max')}
-                onChangeText={(text) => setRules(setRule(rules, 'max', text.replace(/[^0-9]/g, '')))}
-                keyboardType="number-pad"
-                errors={at('rules.max')}
-                placeholder="Sin máximo"
+            ) : null}
+          </View>
+        ) : null}
+
+        {type === 'date' ? (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Fechas permitidas</Text>
+            <DateField label="Desde" value={getRule(rules, 'after')} onChange={(value) => setRules(setRule(rules, 'after', value))} errors={at('rules.after')} />
+            <DateField label="Hasta" value={getRule(rules, 'before')} onChange={(value) => setRules(setRule(rules, 'before', value))} errors={at('rules.before')} />
+          </View>
+        ) : null}
+        {type === 'datetime' ? (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Fechas permitidas</Text>
+            <InputField
+              icon="calendar"
+              label="Desde"
+              value={getRule(rules, 'after')}
+              onChangeText={(text) => setRules(setRule(rules, 'after', text))}
+              errors={at('rules.after')}
+              placeholder="AAAA-MM-DD HH:mm"
+            />
+            <InputField
+              icon="calendar"
+              label="Hasta"
+              value={getRule(rules, 'before')}
+              onChangeText={(text) => setRules(setRule(rules, 'before', text))}
+              errors={at('rules.before')}
+              placeholder="AAAA-MM-DD HH:mm"
+            />
+          </View>
+        ) : null}
+
+        {type === 'select' ? (
+          <View style={styles.section}>
+            <OptionsEditor field={field} onChange={onChange} errors={at('rules.options')} />
+          </View>
+        ) : null}
+
+        {type === 'selectdinamic' ? (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Origen de los datos</Text>
+            <SelectField
+              icon="database"
+              label="Modelo"
+              required
+              value={modelKey}
+              onChange={changeModel}
+              options={Object.entries(models).map(([key, entry]) => ({ value: key, label: entry.label }))}
+              errors={at('rules.model')}
+              placeholder="Seleccione un modelo"
+            />
+            {variant === 'supply' && parentEntry?.field ? (
+              <ParentSelect
+                entry={parentEntry}
+                entryKey={parentKey}
+                label={`${parentEntry.label} asociado`}
+                value={field[parentEntry.field]}
+                onChange={(value) => set({ [parentEntry.field]: value })}
               />
-              {type !== 'number' ? (
-                <InputField icon="terminal" label="Expresión regular (regex)" value={getRule(rules, 'regex')} onChangeText={(text) => setRules(setRule(rules, 'regex', text))} errors={at('rules.regex')} placeholder="Opcional" autoCorrect={false} />
-              ) : null}
-            </View>
-          ) : null}
-
-          {type === 'date' ? (
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Fechas permitidas</Text>
-              <DateField label="Desde" value={getRule(rules, 'after')} onChange={(value) => setRules(setRule(rules, 'after', value))} errors={at('rules.after')} />
-              <DateField label="Hasta" value={getRule(rules, 'before')} onChange={(value) => setRules(setRule(rules, 'before', value))} errors={at('rules.before')} />
-            </View>
-          ) : null}
-          {type === 'datetime' ? (
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Fechas permitidas</Text>
-              <InputField icon="calendar" label="Desde" value={getRule(rules, 'after')} onChangeText={(text) => setRules(setRule(rules, 'after', text))} errors={at('rules.after')} placeholder="AAAA-MM-DD HH:mm" />
-              <InputField icon="calendar" label="Hasta" value={getRule(rules, 'before')} onChangeText={(text) => setRules(setRule(rules, 'before', text))} errors={at('rules.before')} placeholder="AAAA-MM-DD HH:mm" />
-            </View>
-          ) : null}
-
-          {type === 'select' ? (
-            <View style={styles.section}>
-              <OptionsEditor field={field} onChange={onChange} errors={at('rules.options')} />
-            </View>
-          ) : null}
-
-          {type === 'selectdinamic' ? (
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Origen de los datos</Text>
+            ) : null}
+            {variant === 'supply' ? (
               <SelectField
-                icon="database"
-                label="Modelo"
-                required
-                value={modelKey}
-                onChange={changeModel}
-                options={Object.entries(models).map(([key, entry]) => ({ value: key, label: entry.label }))}
-                errors={at('rules.model')}
-                placeholder="Seleccione un modelo"
+                icon="hash"
+                label="Cantidad de valores"
+                value={field.cardinality || null}
+                onChange={(value) => set({ cardinality: value })}
+                options={[
+                  { value: 'single', label: 'Un solo valor' },
+                  { value: 'multiple', label: 'Varios valores' },
+                ]}
+                placeholder="Seleccione una opción"
               />
-              {variant === 'supply' && parentEntry?.field ? (
-                <ParentSelect entry={parentEntry} entryKey={parentKey} label={`${parentEntry.label} asociado`} value={field[parentEntry.field]} onChange={(value) => set({ [parentEntry.field]: value })} />
-              ) : null}
-              {variant === 'supply' ? (
-                <SelectField
-                  icon="hash"
-                  label="Cantidad de valores"
-                  value={field.cardinality || null}
-                  onChange={(value) => set({ cardinality: value })}
-                  options={[
-                    { value: 'single', label: 'Un solo valor' },
-                    { value: 'multiple', label: 'Varios valores' },
-                  ]}
-                  placeholder="Seleccione una opción"
-                />
-              ) : null}
-            </View>
-          ) : null}
+            ) : null}
+            {variant === 'supply' && sizesFilter ? (
+              <SwitchField
+                icon="filter"
+                label="Solo tallas que no son de producto terminado"
+                value={field.finished_product === false}
+                onValueChange={(checked) => set({ finished_product: checked ? false : undefined })}
+                errors={at('finished_product')}
+              />
+            ) : null}
+          </View>
+        ) : null}
 
-          {type === 'derived' ? (
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Cálculo</Text>
-              <SelectField
-                icon="columns"
-                label="Columna de la que depende"
-                value={field.depend || null}
-                onChange={(value) => set({ depend: value })}
-                options={siblings.filter((item) => item.field && item.field !== field.field).map((item) => ({ value: item.field, label: item.label || item.field }))}
-                placeholder="Seleccione una columna"
+        {variant === 'supply' && type === 'associated' ? (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Asociado a</Text>
+            <SelectField
+              icon="link"
+              label="Asociado a"
+              required
+              value={field.associated_to || null}
+              onChange={(value) => set({ associated_to: value })}
+              options={originOptions}
+              errors={at('associated_to')}
+              placeholder="Seleccione un campo"
+            />
+            <SelectField
+              icon="layers"
+              label="Qué se asocia"
+              required
+              value={associatedKey ?? null}
+              onChange={changeAssociated}
+              options={associatedOptions}
+              errors={at('model')}
+              placeholder="Seleccione una opción"
+            />
+            {sizesFilter ? (
+              <SwitchField
+                icon="filter"
+                label="Solo tallas que no son de producto terminado"
+                value={field.finished_product === false}
+                onValueChange={(checked) => set({ finished_product: checked ? false : undefined })}
+                errors={at('finished_product')}
               />
-              <SelectField
-                icon="list"
-                label="Propiedad"
-                value={field.column || null}
-                onChange={(value) => set({ column: value, field: value })}
-                options={Object.entries(dependColumns).map(([key, label]) => ({ value: key, label }))}
-                placeholder="Seleccione una propiedad"
-              />
-            </View>
-          ) : null}
-        </Appear>
+            ) : null}
+          </View>
+        ) : null}
+
+        {variant === 'supply' && isPhoto ? (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Fotos</Text>
+            <SelectField
+              icon="camera"
+              label="Cantidad de fotos"
+              required
+              value={field.cardinality || null}
+              onChange={(value) => set({ cardinality: value })}
+              options={[
+                { value: 'single', label: 'Una sola foto' },
+                { value: 'multiple', label: 'Varias fotos' },
+              ]}
+              errors={at('cardinality')}
+              placeholder="Seleccione una opción"
+            />
+          </View>
+        ) : null}
+
+        {type === 'derived' ? (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Cálculo</Text>
+            <SelectField
+              icon="columns"
+              label="Columna de la que depende"
+              value={field.depend || null}
+              onChange={(value) => set({ depend: value })}
+              options={siblings.filter((item) => item.field && item.field !== field.field).map((item) => ({ value: item.field, label: item.label || item.field }))}
+              placeholder="Seleccione una columna"
+            />
+            <SelectField
+              icon="list"
+              label="Propiedad"
+              value={field.column || null}
+              onChange={(value) => set({ column: value, field: value })}
+              options={Object.entries(dependColumns).map(([key, label]) => ({ value: key, label }))}
+              placeholder="Seleccione una propiedad"
+            />
+          </View>
+        ) : null}
+      </Appear>
     </View>
   )
 }

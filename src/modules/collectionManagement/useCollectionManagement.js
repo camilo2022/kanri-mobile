@@ -9,6 +9,9 @@ import { normalizeSheet } from './sheetModel'
  *
  *   catalogs   procesos, insumos, tipos de prenda, tonos, botas, marcas, categorías y tipologías
  *   collection la colección abierta, con `sheets` (fichas por id, normalizadas)
+ *   serverTree el árbol marca → categoría → subcategoría que manda el backend (con `technical_sheets_count`); las fichas
+ *              completas no vienen con la colección: se piden por marca y categoría (`loadSheets`, como la web)
+ *   loadedScopes categorías (`marca:categoría`) cuyas fichas ya se pidieron
  *   extras     marcas, categorías y subcategorías asociadas a mano que todavía no tienen fichas guardadas
  *              (solo viven en memoria, igual que en la web)
  *   drafts     fichas modificadas o nuevas aún sin guardar, por id (el `technicalSheetsModified` de Redux en la web):
@@ -21,6 +24,9 @@ const INITIAL = {
   loadingCatalogs: false,
   collection: null,
   loadingCollection: false,
+  serverTree: {},
+  loadedScopes: {},
+  loadingSheets: false,
   sheets: {},
   extras: { brands: {}, categories: {}, subcategories: {} },
   drafts: {},
@@ -97,20 +103,25 @@ const loadCatalogs = (force = false) => {
   return catalogsPromise
 }
 
-/** Abre una colección con todas sus fichas; lanza el error del backend si falla. */
+/** Abre una colección con su árbol de marcas, categorías y subcategorías (sin fichas); lanza el error del backend si falla. */
 const loadCollection = async (id) => {
   setState({ loadingCollection: true })
   try {
     const response = await CollectionManagementService.find(id)
     const collection = response.data.collection
-    const sheets = {}
-    for (const raw of collection.technical_sheets ?? []) {
-      sheets[raw.id] = normalizeSheet(raw)
-    }
-    // Las fichas van aparte (por id); la colección queda liviana
     const rest = { ...collection }
     delete rest.technical_sheets
-    setState({ collection: rest, sheets, extras: INITIAL.extras, drafts: {}, errors: {}, loadingCollection: false })
+    delete rest.tree
+    setState({
+      collection: rest,
+      serverTree: collection.tree ?? {},
+      loadedScopes: {},
+      sheets: {},
+      extras: INITIAL.extras,
+      drafts: {},
+      errors: {},
+      loadingCollection: false,
+    })
     return rest
   } catch (error) {
     setState({ loadingCollection: false })
@@ -118,7 +129,33 @@ const loadCollection = async (id) => {
   }
 }
 
-const clearCollection = () => setState({ collection: null, sheets: {}, extras: INITIAL.extras, drafts: {}, errors: {} })
+const sheetScope = (sheet) => `${sheet.product?.trademark?.id}:${sheet.product?.subcategory?.category?.[0]?.id}`
+
+/**
+ * Pide las fichas de una categoría de una marca (GET find con trademark_id y category_id, como la web) y las suma a las
+ * ya cargadas. Si esa categoría ya se pidió no vuelve a pedirla, salvo con `force`. Los borradores no se tocan.
+ */
+const loadSheets = async (collectionId, brandId, categoryId, force = false) => {
+  const scope = `${brandId}:${categoryId}`
+  if (!force && state.loadedScopes[scope]) return
+  setState({ loadingSheets: true })
+  try {
+    const response = await CollectionManagementService.find(collectionId, { trademark_id: brandId, category_id: categoryId })
+    const fetched = {}
+    for (const raw of response.data.collection.technical_sheets ?? []) {
+      fetched[raw.id] = normalizeSheet(raw)
+    }
+    setState((prev) => {
+      const kept = Object.fromEntries(Object.entries(prev.sheets).filter(([, sheet]) => sheetScope(sheet) !== scope))
+      return { sheets: { ...kept, ...fetched }, loadedScopes: { ...prev.loadedScopes, [scope]: true }, loadingSheets: false }
+    })
+  } catch (error) {
+    setState({ loadingSheets: false })
+    throw error
+  }
+}
+
+const clearCollection = () => setState({ collection: null, serverTree: {}, loadedScopes: {}, sheets: {}, extras: INITIAL.extras, drafts: {}, errors: {} })
 
 const without = (map, id) => {
   const next = { ...map }
@@ -197,11 +234,22 @@ const addSubcategory = (brandId, categoryId, subcategory) => {
 }
 
 /** Marca → categoría → subcategoría → fichas, armado con las fichas más lo que se asoció a mano. */
-export const buildTree = (sheets, extras) => {
+export const buildTree = (sheets, extras, serverTree = {}, loadedScopes = {}) => {
   const brands = {}
   const brand = (trademark) => (brands[trademark.id] ??= { id: trademark.id, name: trademark.name, categories: {} })
   const category = (b, cat) => (b.categories[cat.id] ??= { id: cat.id, name: cat.name, subcategories: {} })
-  const subcategory = (c, sub) => (c.subcategories[sub.id] ??= { id: sub.id, name: sub.name, sheets: [] })
+  const subcategory = (c, sub) => (c.subcategories[sub.id] ??= { id: sub.id, name: sub.name, sheets: [], serverCount: 0 })
+
+  // Base: lo que manda el backend (con el número de fichas de cada subcategoría, aunque no se hayan cargado)
+  Object.values(serverTree).forEach((trademark) => {
+    const b = brand(trademark)
+    Object.values(trademark.categories ?? {}).forEach((cat) => {
+      const c = category(b, cat)
+      Object.values(cat.subcategories ?? {}).forEach((sub) => {
+        subcategory(c, sub).serverCount = sub.technical_sheets_count ?? 0
+      })
+    })
+  })
 
   // Primero lo que ya existe por las fichas y después lo asociado a mano: así una categoría o subcategoría asociada a una
   // marca (o categoría) que solo existe por sus fichas encuentra su padre y se ve
@@ -222,19 +270,22 @@ export const buildTree = (sheets, extras) => {
     if (parent) Object.values(items).forEach((sub) => subcategory(parent, sub))
   })
   const byName = (a, b) => String(a.name).localeCompare(String(b.name))
+  // Cantidad que se muestra: las fichas reales si la categoría ya se cargó; si no, la del backend
+  const withTotal = (b, c, sub) => ({ ...sub, total: loadedScopes[`${b.id}:${c.id}`] ? sub.sheets.length : Math.max(sub.sheets.length, sub.serverCount) })
   return Object.values(brands)
     .sort(byName)
     .map((b) => ({
       ...b,
       categories: Object.values(b.categories)
         .sort(byName)
-        .map((c) => ({ ...c, subcategories: Object.values(c.subcategories).sort(byName) })),
+        .map((c) => ({ ...c, subcategories: Object.values(c.subcategories).sort(byName).map((sub) => withTotal(b, c, sub)) })),
     }))
 }
 
 const actions = {
   loadCatalogs,
   loadCollection,
+  loadSheets,
   clearCollection,
   upsertSheet,
   setDraft,
@@ -251,7 +302,7 @@ const useCollectionManagement = () => {
   const current = useSyncExternalStore(subscribe, () => state, () => state)
   // Lo que se ve: las fichas guardadas con los borradores encima (y las filas nuevas)
   const merged = useMemo(() => ({ ...current.sheets, ...current.drafts }), [current.sheets, current.drafts])
-  const tree = useMemo(() => buildTree(merged, current.extras), [merged, current.extras])
+  const tree = useMemo(() => buildTree(merged, current.extras, current.serverTree, current.loadedScopes), [merged, current.extras, current.serverTree, current.loadedScopes])
   const hasExtras = useMemo(
     () =>
       Object.keys(current.extras.brands).length > 0 ||

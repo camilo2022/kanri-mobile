@@ -21,14 +21,23 @@ export const dataGet = (path, data, defaultValue = undefined, separator = ' ') =
 
 // Campos del formulario del tipo de insumo que se ven como columnas en el listado de insumos
 export const listFields = (supplyType) =>
-  (supplyType?.settings?.form ?? []).filter((item) => item.type !== 'selectdinamic' || item.cardinality === 'single' || item.cardinality === 'multiple')
+  (supplyType?.settings?.form ?? []).filter(
+    // Las fotos y los campos «asociado a» no son una sola columna de texto: se ven en el formulario del insumo
+    (item) => item.type !== 'photo' && item.type !== 'associated' && (item.type !== 'selectdinamic' || item.cardinality === 'single' || item.cardinality === 'multiple'),
+  )
 
 // Texto de un campo del insumo para la tarjeta del listado
 export const supplyValue = (field, supply) => {
   if (field.type === 'selectdinamic') {
     const related = supply[field.field]
     const option = field.path ?? 'name'
-    if (Array.isArray(related)) return related.map((item) => dataGet(option, item, '')).filter(Boolean).join(', ') || '-'
+    if (Array.isArray(related))
+      return (
+        related
+          .map((item) => dataGet(option, item, ''))
+          .filter(Boolean)
+          .join(', ') || '-'
+      )
     return dataGet(option, related, '') || '-'
   }
   const value = supply.settings?.values?.[field.field]

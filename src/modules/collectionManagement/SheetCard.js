@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Image, Modal, Platform, Pressable, Text, TextInput, View } from 'react-native'
+import { Image, Platform, Pressable, Text, TextInput, View } from 'react-native'
 import * as ImagePicker from 'expo-image-picker'
 import Feather from '@expo/vector-icons/Feather'
 import { useStyles, useTheme } from '../../theme/ThemeContext'
@@ -8,6 +8,8 @@ import { cardShadow, radius } from '../../theme/layout'
 import ActionSheet from '../../components/ActionSheet'
 import { useToast } from '../../context/ToastContext'
 import StatusPill from '../../components/StatusPill'
+import PhotoViewer from '../products/PhotoViewer'
+import { fileUrl } from '../trademarks/fileUrl'
 import StatusBadge from './StatusBadge'
 import PickerSheet from './PickerSheet'
 import {
@@ -29,7 +31,7 @@ import {
 
 /**
  * Tarjeta de una ficha técnica en la lista (una fila de la tabla de la web), ordenada en tres bloques:
- *  - Encabezado: ícono de fotos (al tocarlo se elige ver la foto delantera o la trasera), referencia, observación y
+ *  - Encabezado: ícono de fotos (al tocarlo se elige ver la foto delantera o la trasera), referencia, código y
  *    estado de la ficha.
  *  - Datos: tabla de "Tipo de prenda / Tono de lavado / Tipo de bota", cada valor con su nombre.
  *  - Procesos: tabla Proceso · Tipología · Estado (el color de la etiqueta es el estado, como en la web).
@@ -56,31 +58,53 @@ const makeStyles = (t) => ({
   rowInvalid: { backgroundColor: t.dangerSoft },
   fieldError: { fontFamily: font.inter, fontSize: 11, color: t.danger, paddingHorizontal: 10, paddingBottom: 6, backgroundColor: t.dangerSoft },
   photoInvalid: { borderWidth: 2, borderColor: t.danger },
-  photoButton: { width: 52, height: 52, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: t.infoSoft },
+  // Pila de fotos como en productos: la delantera al frente y la trasera detrás, un poco girada
+  stack: { width: 92, height: 100 },
+  stackBack: { position: 'absolute', left: 18, top: 0, transform: [{ rotate: '9deg' }], opacity: 0.9 },
+  stackFront: { position: 'absolute', left: 0, top: 8, transform: [{ rotate: '-3deg' }] },
+  stackSingle: { position: 'relative', left: 0, top: 6 },
+  thumb: { width: 66, height: 84, borderRadius: 10, borderWidth: 1, borderColor: t.border, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  thumbImage: { width: '100%', height: '100%' },
+  badge: { position: 'absolute', right: 0, bottom: 0, minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: t.navy },
+  badgeText: { fontFamily: font.interBold, fontSize: 11, color: t.onBrand },
+  uploadBadge: {
+    position: 'absolute',
+    left: -4,
+    bottom: -2,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: t.blue,
+    borderWidth: 2,
+    borderColor: t.surface,
+  },
   headBody: { flex: 1, gap: 3 },
   reference: { fontFamily: font.montserratBold, fontSize: 15, color: t.textEmphasis },
   code: { fontFamily: font.inter, fontSize: 12, color: t.textMuted },
   headSide: { alignItems: 'flex-end', gap: 8 },
   flags: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   table: { borderRadius: radius.input, borderWidth: 1, borderColor: t.border, overflow: 'hidden' },
-  tableHead: { flexDirection: 'row', alignItems: 'center', paddingVertical: 6, paddingHorizontal: 10, backgroundColor: t.tertiaryBg },
+  tableHead: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6, paddingHorizontal: 10, backgroundColor: t.tertiaryBg },
   th: { fontFamily: font.interSemi, fontSize: 10, letterSpacing: 0.5, color: t.gray500, textTransform: 'uppercase' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8, paddingHorizontal: 10, borderTopWidth: 1, borderTopColor: t.border },
   rowFirst: { borderTopWidth: 0 },
   rowLabel: { width: 104, fontFamily: font.interSemi, fontSize: 12, color: t.gray500 },
   rowValue: { flex: 1, fontFamily: font.inter, fontSize: 13, color: t.gray800 },
+  input: { flex: 1, fontFamily: font.inter, fontSize: 13, color: t.gray800, paddingVertical: 2 },
+  inputInvalid: { color: t.danger },
   empty: { color: t.gray400 },
-  colProcess: { flex: 1.1 },
-  colTypology: { flex: 1.2 },
-  colStatus: { width: 112, alignItems: 'center' },
-  pick: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  // Tres columnas centradas con el mismo ancho en el encabezado y en cada fila: proceso (con el nombre completo), tipología y estado pegado al borde final
+  edge: { paddingRight: 4 },
+  colProcess: { flex: 1.5, flexBasis: 0, minWidth: 0, alignItems: 'center', justifyContent: 'center' },
+  colTypology: { flex: 1, flexBasis: 0, minWidth: 0, alignItems: 'center', justifyContent: 'center' },
+  colStatus: { width: 96, alignItems: 'center', justifyContent: 'center' },
+  pick: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 },
   pickText: { flexShrink: 1 },
+  centered: { textAlign: 'center' },
   lockNote: { fontFamily: font.inter, fontSize: 11, color: t.textMuted, paddingHorizontal: 10, paddingVertical: 8, borderTopWidth: 1, borderTopColor: t.border },
   processName: { fontFamily: font.interSemi, fontSize: 13, color: t.gray800 },
-  viewer: { flex: 1, backgroundColor: 'rgba(0,0,0,0.92)', alignItems: 'center', justifyContent: 'center' },
-  viewerImage: { width: '100%', height: '80%' },
-  viewerClose: { position: 'absolute', top: 48, right: 20, width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.18)' },
-  viewerTitle: { position: 'absolute', top: 58, left: 20, fontFamily: font.montserratBold, fontSize: 15, color: '#fff' },
 })
 
 const MAX_BYTES = 2048 * 1024 // el backend acepta máximo 2 MB por foto
@@ -91,11 +115,11 @@ const SheetCard = ({ sheet, original, error, catalogs, canEdit, onChange, pendin
   const { theme } = useTheme()
   const [menu, setMenu] = useState(false)
   const toast = useToast()
-  const [viewing, setViewing] = useState(null) // { title, uri }
+  const [viewing, setViewing] = useState(null) // { photos, index } para la galería
   const [picker, setPicker] = useState(null) // { title, subtitle, icon, options: [{ id, name }], onSelect }
   const label = (options, id) => options.find((item) => item.value === id)?.data?.name
-  const front = sheet.photo_d?.path ?? sheet.photo_d?.uri
-  const back = sheet.photo_t?.path ?? sheet.photo_t?.uri
+  const front = fileUrl(sheet.photo_d?.path) ?? sheet.photo_d?.uri
+  const back = fileUrl(sheet.photo_t?.path) ?? sheet.photo_t?.uri
   const referenceLocked = isReferenceLocked(sheet, original)
   const setText = (apply) => (text) => onChange((current) => apply(current, text))
   // Filas de la tabla de datos: texto (Código, Referencia, Observación) o lista (prenda, tono, bota)
@@ -130,14 +154,13 @@ const SheetCard = ({ sheet, original, error, catalogs, canEdit, onChange, pendin
     },
     { kind: 'select', label: 'Tono de lavado', field: 'wash_tone_id', options: catalogs.washTones, icon: 'droplet', value: label(catalogs.washTones, sheet.wash_tone_id) ?? sheet.wash_tone?.name },
     { kind: 'select', label: 'Tipo de bota', field: 'boot_type_id', options: catalogs.bootTypes, icon: 'layers', value: label(catalogs.bootTypes, sheet.boot_type_id) ?? sheet.boot_type?.name },
-    { kind: 'photo', label: 'Foto delantera', value: front ? 'Cargada' : null, errors: fieldErrors(error, 'photo_d') },
-    { kind: 'photo', label: 'Foto trasera', value: back ? 'Cargada' : null, errors: fieldErrors(error, 'photo_t') },
     {
       kind: 'text',
       label: 'Observación',
       value: sheet.observation,
       errors: fieldErrors(error, 'observation'),
       maxLength: 255,
+      multiline: true,
       placeholder: 'Opcional',
       onText: setText((current, text) => ({ ...current, observation: text })),
     },
@@ -176,14 +199,14 @@ const SheetCard = ({ sheet, original, error, catalogs, canEdit, onChange, pendin
     setMenu(false)
     action()
   }
-  const show = (title, uri) => {
-    setMenu(false)
-    if (uri) setViewing({ title, uri })
+  const reference = sheetReference(sheet)
+  const openGallery = () => {
+    const photos = [front && { uri: front, title: `${reference} · Foto Delantera` }, back && { uri: back, title: `${reference} · Foto Trasera` }].filter(Boolean)
+    if (photos.length) setViewing({ photos, index: 0 })
+    else if (inline) setMenu(true)
   }
 
   const photoActions = [
-    { icon: 'eye', label: 'Ver foto delantera', disabled: !front, onPress: () => show('Foto delantera', front) },
-    { icon: 'eye', label: 'Ver foto trasera', disabled: !back, onPress: () => show('Foto trasera', back) },
     ...(inline
       ? [
           { icon: 'upload', label: front ? 'Cambiar foto delantera' : 'Subir foto delantera', onPress: closeAnd(() => fromGallery('photo_d')) },
@@ -238,19 +261,33 @@ const SheetCard = ({ sheet, original, error, catalogs, canEdit, onChange, pendin
         accessibilityLabel={`${editable ? 'Editar' : 'Consultar'} ficha ${sheetReference(sheet)}`}
       >
         <View style={styles.head}>
-          <Pressable style={[styles.photoButton, photoInvalid && styles.photoInvalid]} onPress={() => setMenu(true)} accessibilityLabel="Ver fotos de la ficha">
-            <Feather name="image" size={22} color={theme.navyText} />
-          </Pressable>
+          <View>
+            <Pressable style={styles.stack} onPress={openGallery} accessibilityLabel="Ver fotos de la ficha">
+              {front && back ? (
+                <View style={[styles.thumb, styles.stackBack, photoInvalid && styles.photoInvalid]}>
+                  <Image source={{ uri: back }} style={styles.thumbImage} resizeMode="contain" />
+                </View>
+              ) : null}
+              <View style={[styles.thumb, front && back ? styles.stackFront : styles.stackSingle, photoInvalid && styles.photoInvalid]}>
+                {front || back ? <Image source={{ uri: front ?? back }} style={styles.thumbImage} resizeMode="contain" /> : <Feather name="image" size={26} color={theme.gray400} />}
+              </View>
+              {front && back ? (
+                <View style={styles.badge}>
+                  <Text style={styles.badgeText}>2</Text>
+                </View>
+              ) : null}
+            </Pressable>
+            {inline ? (
+              <Pressable style={styles.uploadBadge} onPress={() => setMenu(true)} hitSlop={8} accessibilityLabel="Subir o cambiar fotos">
+                <Feather name="camera" size={13} color={theme.onBrand} />
+              </Pressable>
+            ) : null}
+          </View>
           <View style={styles.headBody}>
             <Text style={styles.reference} numberOfLines={1}>
               {sheetReference(sheet) || 'Sin referencia'}
             </Text>
             {sheet.code && sheet.product?.code ? <Text style={styles.code}>Código {sheet.code}</Text> : null}
-            {sheet.observation ? (
-              <Text style={styles.code} numberOfLines={1}>
-                {sheet.observation}
-              </Text>
-            ) : null}
           </View>
           <View style={styles.headSide}>
             {pick(<StatusBadge status={sheet.status} />, changeStatus, statusOptions.length === 0)}
@@ -288,10 +325,11 @@ const SheetCard = ({ sheet, original, error, catalogs, canEdit, onChange, pendin
                         autoCapitalize={item.upper ? 'characters' : 'none'}
                         autoCorrect={false}
                         maxLength={item.maxLength}
+                        multiline={item.multiline}
                         style={[styles.input, invalid && styles.inputInvalid]}
                       />
                     ) : (
-                      <Text style={[styles.rowValue, !item.value && styles.empty]} numberOfLines={2}>
+                      <Text style={[styles.rowValue, !item.value && styles.empty]} numberOfLines={item.multiline ? undefined : 2}>
                         {item.value || 'Sin definir'}
                       </Text>
                     )
@@ -364,9 +402,9 @@ const SheetCard = ({ sheet, original, error, catalogs, canEdit, onChange, pendin
 
         {catalogs.processes.length ? (
           <View style={styles.table}>
-            <View style={styles.tableHead}>
-              <Text style={[styles.th, styles.colProcess]}>Proceso</Text>
-              <Text style={[styles.th, styles.colTypology]}>Tipología</Text>
+            <View style={[styles.tableHead, styles.edge]}>
+              <Text style={[styles.th, styles.colProcess, { textAlign: 'center' }]}>Proceso</Text>
+              <Text style={[styles.th, styles.colTypology, { textAlign: 'center' }]}>Tipología</Text>
               <Text style={[styles.th, styles.colStatus, { textAlign: 'center' }]}>Estado</Text>
             </View>
             {catalogs.processes.map((process) => {
@@ -377,13 +415,11 @@ const SheetCard = ({ sheet, original, error, catalogs, canEdit, onChange, pendin
               const typologyOptions = catalogs.typologies.filter((item) => item.processes.includes(process.id))
               return (
                 <View key={process.id}>
-                  <View style={[styles.row, processErrors(sheet, error, process.id).length > 0 && styles.rowInvalid]}>
-                    <Text style={[styles.processName, styles.colProcess]} numberOfLines={2}>
-                      {process.name}
-                    </Text>
+                  <View style={[styles.row, styles.edge, processErrors(sheet, error, process.id).length > 0 && styles.rowInvalid]}>
+                    <Text style={[styles.processName, styles.colProcess, styles.centered]}>{process.name}</Text>
                     <View style={styles.colTypology}>
                       {pick(
-                        <Text style={[styles.rowValue, styles.pickText, !typology && styles.empty]} numberOfLines={2}>
+                        <Text style={[styles.rowValue, styles.pickText, styles.centered, !typology && styles.empty]} numberOfLines={2}>
                           {typology || '—'}
                         </Text>,
                         () =>
@@ -440,17 +476,7 @@ const SheetCard = ({ sheet, original, error, catalogs, canEdit, onChange, pendin
         />
       ) : null}
       {menu ? <ActionSheet visible onClose={() => setMenu(false)} title={sheetReference(sheet) || 'Ficha técnica'} subtitle="Fotos de la ficha" actions={photoActions} /> : null}
-      {viewing ? (
-        <Modal visible transparent animationType="fade" onRequestClose={() => setViewing(null)} statusBarTranslucent>
-          <Pressable style={styles.viewer} onPress={() => setViewing(null)}>
-            <Image source={{ uri: viewing.uri }} style={styles.viewerImage} resizeMode="contain" />
-            <Text style={styles.viewerTitle}>{viewing.title}</Text>
-            <View style={styles.viewerClose}>
-              <Feather name="x" size={22} color="#fff" />
-            </View>
-          </Pressable>
-        </Modal>
-      ) : null}
+      <PhotoViewer photo={viewing} onClose={() => setViewing(null)} />
     </>
   )
 }

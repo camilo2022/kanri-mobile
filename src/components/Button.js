@@ -16,7 +16,7 @@ import PressableScale from './PressableScale'
  * - 'danger' | 'success' | 'light' → botones de las confirmaciones
  * - 'ghost'   → sin fondo, texto azul (acciones secundarias en línea)
  * - 'outline-danger' → contorno rojo ("Cerrar sesión")
- * `icon` es un nombre de Feather (el mismo estilo de íconos lucide de la web).
+ * `icon` es un nombre de Feather (el mismo estilo de íconos lucide de la web); con `iconRight` va después del texto.
  *
  * @param {'md'|'sm'} [size] - 'sm' es más bajo (42) para botones dentro de tarjetas
  */
@@ -51,7 +51,7 @@ const makeStyles = (t) => ({
 
 const GRADIENTS = { primary: 'brandLight', save: 'brand' }
 
-const Button = ({ title, onPress, icon, loading = false, disabled = false, variant = 'primary', size = 'md', style }) => {
+const Button = ({ title, onPress, icon, iconRight = false, loading = false, disabled = false, variant = 'primary', size = 'md', style }) => {
   const styles = useStyles(makeStyles)
   const { theme } = useTheme()
   const inactive = disabled || loading
@@ -86,8 +86,9 @@ const Button = ({ title, onPress, icon, loading = false, disabled = false, varia
               <ActivityIndicator color={color} />
             ) : (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                {icon ? <Feather name={icon} size={size === 'sm' ? 16 : 18} color={color} /> : null}
+                {icon && !iconRight ? <Feather name={icon} size={size === 'sm' ? 16 : 18} color={color} /> : null}
                 <Text style={[styles.text, size === 'sm' && styles.textSm, { color }]}>{title}</Text>
+                {icon && iconRight ? <Feather name={icon} size={size === 'sm' ? 16 : 18} color={color} /> : null}
               </View>
             )}
           </>

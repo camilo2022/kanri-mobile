@@ -1,8 +1,9 @@
 import { useRef, useState } from 'react'
-import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native'
+import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { StatusBar } from 'expo-status-bar'
 import Ionicons from '@expo/vector-icons/Ionicons'
+import Svg, { Path } from 'react-native-svg'
 import { useAuth } from '../context/AuthContext'
 import TextField from '../components/TextField'
 import Button from '../components/Button'
@@ -10,64 +11,69 @@ import Gradient from '../components/Gradient'
 import Reveal from '../components/Reveal'
 import { LightOnly, useStyles, useTheme } from '../theme/ThemeContext'
 import { font } from '../theme/fonts'
-import { floatShadow, radius } from '../theme/layout'
+import { floatShadow } from '../theme/layout'
 
-const LOGO = require('../../assets/logo-b-white.png')
+const LOGO = require('../../assets/logo-b.png')
+const MONOGRAM = require('../../assets/logo-b-white.png')
 
 /**
- * Inicio de sesión. Igual que la web: correo y contraseña, errores 422 debajo de cada campo y los demás errores
- * (contraseña incorrecta, usuario que no existe, sin conexión) en un aviso arriba del botón.
+ * Inicio de sesión. Es el de la web en pantallas pequeñas (kanri-frontend/src/views/pages/Login.js): fondo azul marino
+ * en diagonal con luces suaves y ondas, la B de Bless grande y casi transparente detrás de una sola tarjeta blanca con
+ * el logo azul, título y subtítulo centrados, campos con relleno animado al enfocar (y la @ del usuario) y el © al pie.
+ * El enlace de recuperar contraseña no va: esa pantalla se va a quitar.
  *
- * Presentación del rediseño: fondo con el degradado profundo de la marca y burbujas, logo en un cuadrado de
- * "cristal", y la tarjeta blanca con los campos entrando con una animación suave.
+ * Errores como en la web: 422 debajo de cada campo y los demás (contraseña incorrecta, usuario que no existe, sin
+ * conexión) en un aviso arriba del botón.
  */
 const makeStyles = (t) => ({
   flex: { flex: 1 },
-  scroll: { flexGrow: 1, justifyContent: 'center', padding: 20, paddingTop: 36 },
-  bubble: { position: 'absolute', borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.07)' },
-  bubbleAccent: { backgroundColor: 'rgba(194,17,17,0.28)' },
-  brand: { alignItems: 'center', marginBottom: 26 },
-  logoBox: {
-    width: 92,
-    height: 92,
-    borderRadius: 28,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: t.onBrandSoft,
-    borderWidth: 1,
-    borderColor: t.onBrandBorder,
-    marginBottom: 14,
-  },
-  brandName: { fontFamily: font.montserratXBold, fontSize: 40, color: t.onBrand, letterSpacing: 1 },
-  brandTagline: { fontFamily: font.poppins, fontSize: 14, color: t.onBrandMuted, marginTop: -2 },
+  scroll: { flexGrow: 1, justifyContent: 'center', padding: 16, paddingTop: 36, paddingBottom: 56 },
+  light: { position: 'absolute', borderRadius: 999 },
+  monogram: { position: 'absolute', overflow: 'hidden', opacity: 0.08 },
+  // El KANRI de la imagen queda cortado por los lados al agrandar la B; se escribe aparte, completo y con las letras más juntas
+  monogramName: { position: 'absolute', left: 0, right: 0, textAlign: 'center', fontFamily: font.montserratBold, letterSpacing: 2, color: 'rgba(255,255,255,0.08)' },
   card: {
     backgroundColor: t.surface,
-    borderRadius: radius.xl,
-    padding: 22,
-    paddingTop: 24,
+    borderRadius: 18,
+    paddingHorizontal: 24,
+    paddingTop: 36,
+    paddingBottom: 28,
+    width: '100%',
+    maxWidth: 450,
+    alignSelf: 'center',
     ...floatShadow,
   },
-  title: { fontFamily: font.montserratBold, fontSize: 24, color: t.textEmphasis },
-  subtitle: { fontFamily: font.inter, fontSize: 14, color: t.textMuted, marginTop: 4, marginBottom: 20 },
+  logo: { width: 150, height: 109, alignSelf: 'center', marginBottom: 24 },
+  head: { alignItems: 'center', marginBottom: 20 },
+  title: { fontFamily: font.poppinsBold, fontSize: 24, color: t.gray900 },
+  subtitle: { fontFamily: font.inter, fontSize: 14, color: t.textMuted, marginTop: 4, textAlign: 'center' },
   alert: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
     backgroundColor: t.dangerSoft,
-    borderRadius: radius.input,
+    borderRadius: 8,
     padding: 12,
     marginBottom: 16,
   },
   alertText: { flex: 1, fontFamily: font.inter, color: t.dangerDark, fontSize: 13 },
   eye: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', marginRight: -8 },
-  foot: { fontFamily: font.inter, fontSize: 12, color: t.textMuted, textAlign: 'center', marginTop: 16 },
-  version: { fontFamily: font.poppins, fontSize: 12, color: t.onBrandFaint, textAlign: 'center', marginTop: 22 },
+  copy: { position: 'absolute', left: 0, right: 0, bottom: 16, fontFamily: font.inter, fontSize: 11.5, letterSpacing: 0.4, color: 'rgba(255,255,255,0.45)', textAlign: 'center' },
 })
+
+const Waves = () => (
+  <Svg style={StyleSheet.absoluteFill} viewBox="0 0 1280 800" preserveAspectRatio="none" pointerEvents="none">
+    <Path d="M0 600 C260 540 520 690 820 610 C1000 560 1140 620 1280 590 L1280 800 L0 800 Z" fill="rgba(255,255,255,0.035)" />
+    <Path d="M0 660 C280 610 560 760 860 680 C1040 630 1170 690 1280 665 L1280 800 L0 800 Z" fill="rgba(255,255,255,0.035)" />
+    <Path d="M0 725 C300 685 600 800 900 740 C1070 705 1190 750 1280 735 L1280 800 L0 800 Z" fill="rgba(255,255,255,0.035)" />
+  </Svg>
+)
 
 const LoginScreen = () => {
   const { signIn } = useAuth()
   const styles = useStyles(makeStyles)
   const { theme } = useTheme()
+  const { width, height } = useWindowDimensions()
   const passwordRef = useRef(null)
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
@@ -75,6 +81,11 @@ const LoginScreen = () => {
   const [loading, setLoading] = useState(false)
   const [errors, setErrors] = useState({})
   const [message, setMessage] = useState(null)
+
+  // La B se agranda al doble del ancho y se centra un poco por encima de la mitad, como en la web
+  const monogramWidth = Math.max(width * 2.1, 700)
+  const monogramHeight = monogramWidth * (826 / 1110)
+  const monogramTop = height * 0.5 - monogramHeight * 0.42
 
   const handleSubmit = async () => {
     setErrors({})
@@ -94,28 +105,34 @@ const LoginScreen = () => {
   }
 
   return (
-    <Gradient colors={theme.gradients.brandDeep} direction="vertical" steps={40} style={styles.flex}>
-      <View style={[styles.bubble, { width: 260, height: 260, right: -110, top: -80 }]} pointerEvents="none" />
-      <View style={[styles.bubble, { width: 160, height: 160, left: -70, top: 140 }]} pointerEvents="none" />
-      <View style={[styles.bubble, styles.bubbleAccent, { width: 120, height: 120, right: 20, bottom: 60 }]} pointerEvents="none" />
-      <View style={[styles.bubble, { width: 220, height: 220, left: -60, bottom: -120 }]} pointerEvents="none" />
+    <Gradient colors={['#17175a', theme.navy, theme.blueDark]} direction="diagonal" steps={40} style={styles.flex}>
+      <View style={[styles.light, { width: 340, height: 340, right: -150, top: -60, backgroundColor: 'rgba(93,135,255,0.2)' }]} pointerEvents="none" />
+      <View style={[styles.light, { width: 260, height: 260, left: -130, top: height * 0.22, backgroundColor: 'rgba(255,255,255,0.06)' }]} pointerEvents="none" />
+      <View style={[styles.light, { width: 360, height: 360, left: width * 0.3, bottom: -190, backgroundColor: 'rgba(24,87,182,0.4)' }]} pointerEvents="none" />
+      <Waves />
+      <View
+        pointerEvents="none"
+        style={[styles.monogram, { width: monogramWidth, height: monogramHeight * 0.73, left: (width - monogramWidth) / 2, top: monogramTop }]}
+      >
+        <Image source={MONOGRAM} resizeMode="contain" style={{ width: monogramWidth, height: monogramHeight }} />
+      </View>
+      <Text pointerEvents="none" style={[styles.monogramName, { top: monogramTop + monogramHeight * 0.73 + height * 0.03, fontSize: width * 0.25 }]}>
+        KANRI
+      </Text>
       <SafeAreaView style={styles.flex} edges={['top', 'bottom']}>
         <StatusBar style="light" />
         <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-            <Reveal from="scale" style={styles.brand}>
-              <View style={styles.logoBox}>
-                <Image source={LOGO} style={{ width: 60, height: 60 }} resizeMode="contain" />
-              </View>
-              <Text style={styles.brandName}>KANRI</Text>
-            </Reveal>
-
-            <Reveal index={2} distance={24}>
+            <Reveal index={1} distance={24}>
               <View style={styles.card}>
-                <Text style={styles.title}>¡Bienvenido!</Text>
-                <Text style={styles.subtitle}>Ingresa tus credenciales para continuar</Text>
+                <Image source={LOGO} style={styles.logo} resizeMode="contain" accessibilityLabel="Kanri" />
+                <View style={styles.head}>
+                  <Text style={styles.title}>¡Bienvenido!</Text>
+                  <Text style={styles.subtitle}>Ingresa con el usuario de Kanri para continuar</Text>
+                </View>
 
                 <TextField
+                                    prefix="@"
                   label="Usuario"
                   icon="person-circle-outline"
                   placeholder="Ingresa tu usuario"
@@ -132,7 +149,7 @@ const LoginScreen = () => {
                 />
 
                 <TextField
-                  ref={passwordRef}
+                                    ref={passwordRef}
                   label="Contraseña"
                   icon="lock-closed-outline"
                   placeholder="Ingresa la contraseña"
@@ -153,7 +170,7 @@ const LoginScreen = () => {
                       accessibilityLabel={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
                       accessibilityRole="button"
                     >
-                      <Ionicons name={showPassword ? 'eye-off-outline' : 'eye-outline'} size={20} color={theme.gray500} />
+                      <Ionicons name={showPassword ? 'eye-off-outline' : 'eye-outline'} size={20} color={theme.gray400} />
                     </Pressable>
                   }
                 />
@@ -167,12 +184,14 @@ const LoginScreen = () => {
                   </Reveal>
                 ) : null}
 
-                <Button title="Iniciar sesión" icon="log-in" onPress={handleSubmit} loading={loading} />
-                <Text style={styles.foot}>Usa las mismas credenciales que en la web.</Text>
+                <Button title="Iniciar sesión" icon="arrow-right" iconRight variant="save" onPress={handleSubmit} loading={loading} />
               </View>
             </Reveal>
           </ScrollView>
         </KeyboardAvoidingView>
+        <Text style={styles.copy} pointerEvents="none">
+          © Organización Bless · Kanri
+        </Text>
       </SafeAreaView>
     </Gradient>
   )

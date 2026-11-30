@@ -20,7 +20,7 @@ import Spinner from '../../components/Spinner'
 import { birthDateLimits, MAX_AGE, MIN_AGE } from '../../utils/birthDate'
 
 const PHOTO_TYPE_ID = 1
-const PHOTO_SUBTYPE_ID = 8
+const PHOTO_SUBTYPE_ID = 16
 
 /**
  * Crear y editar persona (people/Create.js y people/Edit.js de la web). El tipo de persona solo sirve para
@@ -162,7 +162,7 @@ const PersonFormContent = ({ id }) => {
       payload.names = payload.names.trim()
       payload.last_names = payload.last_names.trim()
       payload.address = payload.address.trim()
-      // Como la web: el backend guarda la foto con su tipo y subtipo de archivo (1 = archivos personales, 8 = foto);
+      // Como la web: el backend guarda la foto con su tipo y subtipo de archivo (1 = archivos personales, 16 = foto);
       // sin ellos llegan en 0 y el archivo no se puede registrar
       if (photo) Object.assign(payload, { photo, photo_type_id: PHOTO_TYPE_ID, photo_subtype_id: PHOTO_SUBTYPE_ID })
       const response = await (editing ? PeopleService.update(id, payload) : PeopleService.store(payload))

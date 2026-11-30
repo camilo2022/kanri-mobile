@@ -21,7 +21,7 @@ const makeStyles = (t) => ({
   count: { fontFamily: font.interBold, fontSize: 13, color: t.textEmphasis },
 })
 
-const CollectionProgress = ({ sheets }) => {
+const CollectionProgress = ({ sheets, title = 'AVANCE DE LA COLECCIÓN' }) => {
   const styles = useStyles(makeStyles)
   const colorsOf = useStatusColors()
   const counts = countByStatus(sheets)
@@ -30,7 +30,7 @@ const CollectionProgress = ({ sheets }) => {
   return (
     <View>
       <View style={styles.head}>
-        <Text style={styles.title}>AVANCE DE LA COLECCIÓN</Text>
+        <Text style={styles.title}>{title}</Text>
         <Text style={styles.total}>
           {total} {total === 1 ? 'ficha' : 'fichas'}
         </Text>

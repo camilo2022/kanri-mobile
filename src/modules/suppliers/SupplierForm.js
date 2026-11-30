@@ -80,7 +80,7 @@ const BANKS = { url: '/banks/all', listKey: 'banks' }
 const ACCOUNT_TYPES = { url: '/typification/account_types/all', listKey: 'account_types' }
 
 // Subtipo de archivo "certificado bancario" (el mismo id fijo que envía la web)
-const BANK_CERTIFICATE_SUBTYPE = 455
+const BANK_CERTIFICATE_SUBTYPE = 17
 const MAX_PDF_BYTES = 10 * 1024 * 1024
 // La web limita la fecha de nacimiento a personas entre 18 y 90 años
 const MIN_AGE = 18

@@ -35,6 +35,7 @@ import { open, useRouteParams } from '../../../../navigation/params'
  */
 const ALL = 'all'
 const sheetsOf = (sub) => sub.sheets
+const totalOf = (subs) => subs.reduce((sum, sub) => sum + sub.total, 0)
 
 const makeStyles = (t) => ({
   scroll: { paddingHorizontal: 12, paddingBottom: 110 + NAV_SPACE, gap: 14 },
@@ -83,7 +84,7 @@ const CollectionScreen = () => {
   const { can } = useAuth()
   const canSave = can('management.collections.save')
   const manager = useCollectionManagement()
-  const { catalogs, catalogError, collection, loadingCollection, merged, drafts, errors, draftCount, tree, hasExtras } = manager
+  const { catalogs, catalogError, collection, loadingCollection, loadingSheets, loadedScopes, merged, drafts, errors, draftCount, tree, hasExtras } = manager
   const unsaved = draftCount > 0 || hasExtras
 
   const [brandId, setBrandId] = useState(null)
@@ -121,6 +122,20 @@ const CollectionScreen = () => {
   // Si lo elegido ya no existe (o nada está elegido), se toma la primera marca/categoría para no dejar la pantalla vacía
   const brand = tree.find((item) => String(item.id) === String(brandId)) ?? tree[0]
   const category = brand?.categories.find((item) => String(item.id) === String(categoryId)) ?? brand?.categories[0]
+
+  // El backend no manda las fichas con la colección: se piden por marca y categoría al elegirlas (como la web) y otra vez
+  // si la colección se recarga. Si falla, no se reintenta solo (se recarga con sincronizar o deslizando)
+  const scope = brand && category ? `${brand.id}:${category.id}` : null
+  const [failedScope, setFailedScope] = useState(null)
+  useEffect(() => {
+    if (!loaded || !scope || loadedScopes[scope] || failedScope === scope) return
+    manager.loadSheets(id, brand.id, category.id).catch((error) => {
+      setFailedScope(scope)
+      toast.error(error?.error?.message ?? error?.message ?? 'No se pudieron cargar las fichas técnicas')
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded, scope, loadedScopes, failedScope])
+  const sheetsLoading = !!scope && !loadedScopes[scope] && failedScope !== scope
 
   // Subcategorías que se pueden asociar a la categoría elegida (se piden al abrir la hoja)
   const openPicker = (kind) => {
@@ -215,6 +230,7 @@ const CollectionScreen = () => {
         toast.info('Catálogos sincronizados. La colección no se recargó para no perder los cambios sin guardar.')
         return
       }
+      setFailedScope(null)
       await Promise.all([manager.loadCatalogs(true), manager.loadCollection(id)])
       toast.success('Información sincronizada')
     } catch (error) {
@@ -390,7 +406,7 @@ const CollectionScreen = () => {
             </Pressable>
           </View>
           <View style={styles.divider} />
-          <CollectionProgress sheets={allSheets} />
+          <CollectionProgress sheets={allSheets} title="AVANCE · FICHAS CARGADAS" />
           {canSave && draftCount > 0 ? (
             <View style={styles.saveBox}>
               <Text style={styles.saveText}>
@@ -414,8 +430,8 @@ const CollectionScreen = () => {
           {tree.length === 0 ? <Text style={[styles.emptyText, { textAlign: 'left', marginBottom: 8 }]}>No hay marcas en esta colección. Asocia una desde el menú de acciones.</Text> : null}
           <ChipRow
             options={tree.map((item) => {
-              const list = item.categories.flatMap((c) => c.subcategories).flatMap(sheetsOf)
-              return { value: item.id, label: item.name, count: list.length, alert: anyFailed(list) }
+              const subs = item.categories.flatMap((c) => c.subcategories)
+              return { value: item.id, label: item.name, count: totalOf(subs), alert: anyFailed(subs.flatMap(sheetsOf)) }
             })}
             value={brand?.id}
             onChange={chooseBrand}
@@ -431,8 +447,7 @@ const CollectionScreen = () => {
             {brand.categories.length === 0 ? <Text style={[styles.emptyText, { textAlign: 'left', marginBottom: 8 }]}>Esta marca aún no tiene categorías asociadas.</Text> : null}
             <ChipRow
               options={brand.categories.map((item) => {
-                const list = item.subcategories.flatMap(sheetsOf)
-                return { value: item.id, label: item.name, count: list.length, alert: anyFailed(list) }
+                return { value: item.id, label: item.name, count: totalOf(item.subcategories), alert: anyFailed(item.subcategories.flatMap(sheetsOf)) }
               })}
               value={category?.id}
               onChange={chooseCategory}
@@ -448,8 +463,8 @@ const CollectionScreen = () => {
             <Level icon="folder-plus" title="Subcategorías" />
             <ChipRow
               options={[
-                { value: ALL, label: 'Todas', count: categorySheets.length, alert: anyFailed(categorySheets) },
-                ...category.subcategories.map((item) => ({ value: item.id, label: item.name, count: item.sheets.length, alert: anyFailed(item.sheets) })),
+                { value: ALL, label: 'Todas', count: totalOf(category.subcategories), alert: anyFailed(categorySheets) },
+                ...category.subcategories.map((item) => ({ value: item.id, label: item.name, count: item.total, alert: anyFailed(item.sheets) })),
               ]}
               value={subcategoryId}
               onChange={setSubcategoryId}
@@ -468,7 +483,13 @@ const CollectionScreen = () => {
               {visibleSheets.length} {visibleSheets.length === 1 ? 'ficha' : 'fichas'}
               {subcategory ? ` en ${subcategory.name}` : ` en ${category.name}`}
             </Text>
-            {visibleSheets.length === 0 ? (
+            {sheetsLoading || (loadingSheets && visibleSheets.length === 0) ? (
+              <View style={styles.center}>
+                <Spinner screen>
+                  <Text style={styles.centerText}>CARGANDO FICHAS...</Text>
+                </Spinner>
+              </View>
+            ) : visibleSheets.length === 0 ? (
               <View style={styles.center}>
                 <Feather name="file-text" size={40} color={theme.gray300} />
                 <Text style={styles.emptyTitle}>{query ? 'Sin coincidencias' : 'Sin fichas técnicas'}</Text>

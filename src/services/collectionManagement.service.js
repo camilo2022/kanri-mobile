@@ -35,8 +35,8 @@ const appendFormData = (formData, data, parentKey = '') => {
 }
 
 const CollectionManagementService = {
-  /** Colección con todas sus fichas técnicas (GET /management/collections/find/{id}, permiso management.collections.find). */
-  find: (id) => get(`/management/collections/find/${id}`),
+  /** Colección con su árbol marca → categoría → subcategoría (GET /management/collections/find/{id}, permiso management.collections.find). Con trademark_id y category_id (y subcategory_id) trae además las fichas técnicas de esa categoría. */
+  find: (id, params) => get(`/management/collections/find/${id}`, params),
 
   /**
    * Guarda una ficha (POST /management/collections/save, permiso management.collections.save). Devuelve

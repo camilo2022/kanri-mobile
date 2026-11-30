@@ -28,9 +28,11 @@ import {
   buildPayload,
   fieldMessages,
   headerOptions,
+  keyOf,
   pendingRemovals,
   renamePhoto,
   statusTone,
+  syncAutomaticDetails,
 } from './sheetModel'
 import { NAV_SPACE } from '../../theme/layout'
 
@@ -84,8 +86,8 @@ const fromSheet = (sheet, productId) => {
 /** Borrador inicial de la ficha (también lo usa la pantalla principal para cambiar el estado) */
 export const buildInitial = (data, productId, options) => {
   const sheet = data.sheet
-  const { details, dinamicValues, staticValues } = buildDetails(data.processes, sheet?.technical_sheet_details ?? [], options)
   const form = sheet ? fromSheet(sheet, productId) : { product_id: productId, status: DEFAULT_STATUS, physical_sample: false }
+  const { details, dinamicValues, staticValues } = buildDetails(data.processes, sheet?.technical_sheet_details ?? [], { ...options, washToneId: form.wash_tone_id })
   const supplies = {}
   ;(sheet?.supplies ?? []).forEach((supply) => {
     const typeId = supply.supply_type?.[0]?.id
@@ -105,10 +107,17 @@ const SheetEditor = ({ productId, mode, processId = null }) => {
   const data = useTechnicalSheetData(productId)
   // Borrador que cambia el usuario; hasta que se toca algo, es el estado inicial calculado con los datos cargados
   const [draftState, setDraftState] = useState(null)
+  // Subprocesos automáticos: tras cada cambio entran o salen de la ficha según los demás marcados y el tono de lavado (como la
+  // web; no en la edición de un proceso)
+  const settle = (state) => {
+    if (mode === 'process') return state
+    const savedKeys = new Set((data.sheet?.technical_sheet_details ?? []).map((item) => keyOf(item.model_type, item.model_id)))
+    return syncAutomaticDetails(state, data.processes, state.form.wash_tone_id, { savedKeys })
+  }
   const initial = useMemo(
     () =>
       !data.loading && !data.error && data.product
-        ? buildInitial(data, data.product.id, { autoAdd: mode !== 'process' })
+        ? settle(buildInitial(data, data.product.id, { autoAdd: mode !== 'process' }))
         : null,
     // El borrador solo se arma al cargar; no debe rehacerse en cada render (data es un objeto nuevo cada vez)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -150,7 +159,8 @@ const SheetEditor = ({ productId, mode, processId = null }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draft?.details])
 
-  const patch = (fn) => setDraftState((prev) => fn(prev ?? initial))
+  const patch = (fn) => setDraftState((prev) => settle(fn(prev ?? initial)))
+
   const setForm = (field, value) => patch((state) => ({ ...state, form: { ...state.form, [field]: value } }))
 
   if (data.loading && !draft) {
@@ -326,6 +336,7 @@ const SheetEditor = ({ productId, mode, processId = null }) => {
               <InputField
                 deferred
                 label="Observación"
+                upper
                 errors={fieldError('observation')}
                 value={draft.form.observation ?? ''}
                 onChangeText={(value) => setForm('observation', value)}

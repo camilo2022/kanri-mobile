@@ -20,6 +20,7 @@ import {
   hasDetailErrors,
   hasStructure,
   inheritStatus,
+  isApproved,
   isAutomatic,
   itemErrors,
   tableErrors,
@@ -109,7 +110,9 @@ const DetailBlock = ({ kind, item, modelType, detailKey, ctx, nested, hasNested 
   const isProcess = kind === 'process'
   // En la ficha completa un proceso "Pendiente" no activa tablas (TechnicalSheetDetail.js); la edición de un proceso de la
   // web (TechnicalSheetDetailProcess.js) no aplica ese bloqueo
-  const locked = isProcess && detail.status === 'Pendiente' && ctx.lockPending
+  // Lo Aprobado queda cerrado (como la web): sin editar tablas, tipología ni retirar; solo se puede cambiar su estado
+  const approved = isApproved(ctx.draft.details, detailKey)
+  const locked = (isProcess && detail.status === 'Pendiente' && ctx.lockPending) || approved
   const editable = ctx.canEdit
   // El backend indexa los errores de las tablas por el id del modelo (proceso, subproceso u operación), como la web
   const index = item.id
@@ -118,7 +121,7 @@ const DetailBlock = ({ kind, item, modelType, detailKey, ctx, nested, hasNested 
   const ownErrors = itemErrors(ctx.errors, item.id, ctx.removedDetails ?? [], detailKey)
   const automatic = kind === 'subprocess' && isAutomatic(item)
   // Como la web: los subprocesos automáticos no se retiran; sí las operaciones. No aplica a procesos
-  const canRemove = !!ctx.allowRemove && editable && !isProcess && !automatic
+  const canRemove = !!ctx.allowRemove && editable && !isProcess && !automatic && !approved
 
   const removeFromSheet = async () => {
     const ok = await confirm({
@@ -291,7 +294,7 @@ const DetailBlock = ({ kind, item, modelType, detailKey, ctx, nested, hasNested 
         <View style={styles.headTags}>
           {automatic ? <StatusPill label="Automático" tone="gray" dot={false} /> : null}
           {isProcess ? (
-            <Pressable style={{ flexShrink: 1 }} onPress={() => editable && setPicker('typology')} disabled={!editable} accessibilityLabel="Cambiar tipología">
+            <Pressable style={{ flexShrink: 1 }} onPress={() => editable && !approved && setPicker('typology')} disabled={!editable || approved} accessibilityLabel="Cambiar tipología">
               <StatusPill label={typologyLabel} tone="purple" dot={false} />
             </Pressable>
           ) : null}
@@ -450,6 +453,9 @@ const DetailTree = ({ processes, onlyProcessId, ctx }) => {
         const processKey = keyOf(PROCESS_MODEL, process.id)
         if (!ctx.draft.details[processKey]) return null
         const processLocked = ctx.draft.details[processKey].status === 'Pendiente' && ctx.lockPending
+        const processApproved = isApproved(ctx.draft.details, processKey)
+        // Un proceso Aprobado solo muestra los subprocesos que ya tiene en la ficha (no se le agregan más)
+        const showSubprocesses = toList(process.subprocesses).length > 0 && (!processApproved || toList(process.subprocesses).some((item) => ctx.draft.details[keyOf(SUBPROCESS_MODEL, item.id)]))
         const subprocesses = toList(process.subprocesses).filter((item) => ctx.draft.details[keyOf(SUBPROCESS_MODEL, item.id)])
         // Los automáticos no se ofrecen: entran solos a la ficha (como la web, solo en la ficha completa)
         const available = availableChildren(process.subprocesses, ctx.draft.details, SUBPROCESS_MODEL).filter((item) => ctx.lockPending === false || !isAutomatic(item))
@@ -462,16 +468,16 @@ const DetailTree = ({ processes, onlyProcessId, ctx }) => {
             detailKey={processKey}
             ctx={ctx}
             schemaItem={process}
-            hasNested={toList(process.subprocesses).length > 0}
+            hasNested={showSubprocesses}
             nested={
-              toList(process.subprocesses).length === 0 ? null : (
+              !showSubprocesses ? null : (
                 <View>
                   <AddChild
                     title="Subprocesos"
                     pickerTitle="Agregar Subproceso"
                     options={available}
                     disabled={!ctx.canEdit}
-                    blocked={processLocked ? 'Con el proceso en Pendiente no se agregan subprocesos. Cambia primero su estado.' : null}
+                    blocked={processApproved ? 'Con el proceso Aprobado no se agregan subprocesos. Cambia primero su estado.' : processLocked ? 'Con el proceso en Pendiente no se agregan subprocesos. Cambia primero su estado.' : null}
                     emptyReason="No hay más subprocesos por agregar: los automáticos entran solos a la ficha y los demás ya están en ella."
                     onAdd={(subprocess) => {
                       addDetail(SUBPROCESS_MODEL, subprocess, subprocess.settings?.schema)
@@ -482,6 +488,8 @@ const DetailTree = ({ processes, onlyProcessId, ctx }) => {
                     const subKey = keyOf(SUBPROCESS_MODEL, subprocess.id)
                     const operations = toList(subprocess.operations).filter((item) => ctx.draft.details[keyOf(OPERATION_MODEL, item.id)])
                     const availableOps = availableChildren(subprocess.operations, ctx.draft.details, OPERATION_MODEL)
+                    const subApproved = isApproved(ctx.draft.details, subKey)
+                    const showOperations = toList(subprocess.operations).length > 0 && (!subApproved || toList(subprocess.operations).some((item) => ctx.draft.details[keyOf(OPERATION_MODEL, item.id)]))
                     return (
                       <DetailBlock
                         key={subKey}
@@ -492,15 +500,16 @@ const DetailTree = ({ processes, onlyProcessId, ctx }) => {
                         ctx={ctx}
                         schemaItem={subprocess}
                         parentKey={processKey}
-                        hasNested={toList(subprocess.operations).length > 0}
+                        hasNested={showOperations}
                         nested={
-                          toList(subprocess.operations).length === 0 ? null : (
+                          !showOperations ? null : (
                             <View>
                               <AddChild
                                 title="Operaciones"
                                 pickerTitle="Agregar Operación"
                                 options={availableOps}
                                 disabled={!ctx.canEdit}
+                                blocked={subApproved ? 'Con el subproceso Aprobado no se agregan operaciones. Cambia primero su estado.' : null}
                                 emptyReason="No hay más operaciones por agregar: todas ya están en la ficha."
                                 onAdd={(operation) => {
                                   addDetail(OPERATION_MODEL, operation, operation.settings?.schema)

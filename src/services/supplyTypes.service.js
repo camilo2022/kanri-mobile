@@ -3,7 +3,7 @@ import * as Sharing from 'expo-sharing'
 import api, { toApiError } from '../api/api'
 import { getToken } from '../api/token'
 import { createCrudService } from './crud.service'
-import { MULTIPART, buildFormData } from './multipart'
+import { MULTIPART, buildFormData, resolveFiles } from './multipart'
 
 /**
  * Servicios de tipos de insumo e insumos (ver kanri-frontend/src/services/supply_types.service.js y
@@ -54,9 +54,43 @@ export const fileSlug = (text) =>
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/(^-|-$)/g, '') || 'archivo'
 
+const isUpload = (value) => value && typeof value === 'object' && typeof value.uri === 'string'
+
+/**
+ * Arma el FormData del insumo igual que el appendFormData de supplies.service.js de la web: los objetos y listas
+ * pasan a `a[b][c]` / `a[0]`, los booleanos a 1 y 0, y los valores nulos o las listas vacías se envían vacíos (así
+ * el backend sabe que se limpiaron; por FormData una lista vacía no llega). Las fotos son `{ uri, name, type }`.
+ */
+const appendSupplyData = (formData, data, parentKey = '') => {
+  Object.entries(data).forEach(([key, value]) => {
+    const formKey = parentKey ? `${parentKey}[${key}]` : key
+    if (value === null || value === undefined || (Array.isArray(value) && value.length === 0)) {
+      formData.append(formKey, '')
+    } else if (isUpload(value) || (typeof Blob !== 'undefined' && value instanceof Blob)) {
+      formData.append(formKey, value)
+    } else if (typeof value === 'boolean') {
+      formData.append(formKey, value ? '1' : '0')
+    } else if (typeof value === 'object') {
+      appendSupplyData(formData, value, formKey)
+    } else {
+      formData.append(formKey, value)
+    }
+  })
+}
+
+const buildSupplyFormData = async (data) => {
+  const formData = new FormData()
+  appendSupplyData(formData, await resolveFiles(data))
+  return formData
+}
+
 // all(params, supplyTypeId) → GET /supplies/all/{supply_type_id}
 export const suppliesService = {
   ...createCrudService(SUPPLIES),
+
+  // Llevan fotos (multipart); update va por POST con `_method=PUT`, como la web (PHP no lee archivos en un PUT real)
+  store: (data) => call(async () => api.post(`${SUPPLIES}/store`, await buildSupplyFormData(data), MULTIPART)),
+  update: (id, data) => call(async () => api.post(`${SUPPLIES}/update/${id}`, await buildSupplyFormData({ ...data, _method: 'PUT' }), MULTIPART)),
 
   /**
    * Descarga el Excel de insumos al caché del celular y devuelve el archivo (`File` de expo-file-system).
@@ -82,8 +116,7 @@ export const suppliesService = {
    * Sube el Excel elegido con el selector de documentos. `file` es { uri, name, type } (lo que entiende FormData en
    * React Native). Si hay errores el backend responde 422 con { message, errors, file }.
    */
-  importFile: (supplyTypeId, file) =>
-    call(async () => api.post(`${SUPPLIES}/import/${supplyTypeId}`, await buildFormData({ file }), MULTIPART)),
+  importFile: (supplyTypeId, file) => call(async () => api.post(`${SUPPLIES}/import/${supplyTypeId}`, await buildFormData({ file }), MULTIPART)),
 }
 
 /** Abre la hoja de compartir del sistema con un archivo local (Excel o imagen). */

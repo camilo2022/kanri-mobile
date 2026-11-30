@@ -4,10 +4,11 @@ import { useStyles, useTheme } from '../../theme/ThemeContext'
 import { font } from '../../theme/fonts'
 import { cardShadow, radius } from '../../theme/layout'
 import PriorityPill from './PriorityPill'
+import PriorityStars from './PriorityStars'
 
 /**
  * Prioridad de la orden: el nivel sale de los criterios marcados (las reglas y los niveles vienen del backend). Las
- * barras usan el color de cada nivel que manda el backend, no colores fijos. Tocar un criterio lo marca o desmarca
+ * estrellas usan el color de cada nivel que manda el backend, no colores fijos. Tocar un criterio lo marca o desmarca
  * y recalcula el nivel en la pantalla que lo usa.
  */
 const makeStyles = (t) => ({
@@ -15,11 +16,7 @@ const makeStyles = (t) => ({
   head: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 14 },
   title: { flex: 1, fontFamily: font.montserratBold, fontSize: 15, color: t.textEmphasis },
   noLevel: { fontFamily: font.inter, fontSize: 13, color: t.gray500 },
-  bars: { flexDirection: 'row', gap: 6 },
-  bar: { height: 8, borderRadius: 4, backgroundColor: t.gray300, alignSelf: 'stretch' },
-  barCurrent: { height: 12, borderRadius: 6 },
-  levelHit: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 4, minHeight: 28 },
-  levelNumber: { fontFamily: font.poppinsSemi, fontSize: 11, color: t.gray500 },
+  stars: { alignItems: 'center' },
   levelText: { fontFamily: font.interSemi, fontSize: 12, marginTop: 8 },
   hint: { fontFamily: font.inter, fontSize: 12, color: t.textMuted, marginTop: 10 },
   check: {
@@ -54,27 +51,10 @@ const PriorityEditor = ({ checks, selected, level, levels = [], errors = [], rea
         {currentLevel ? <PriorityPill level={currentLevel} /> : <Text style={styles.noLevel}>Sin prioridad</Text>}
       </View>
 
-      {/* Una barra por nivel, encendidas hasta el nivel actual. Con `onPickLevel` (como las estrellas de la web) se
-          toca un nivel para asignarlo directamente, sin pasar por los criterios. */}
-      <View style={styles.bars}>
-        {sorted.map((item) => {
-          const on = item.value <= level
-          const current = item.value === level
-          return (
-            <Pressable
-              key={item.value}
-              disabled={readOnly || !onPickLevel}
-              onPress={() => onPickLevel?.(item.value)}
-              hitSlop={8}
-              style={styles.levelHit}
-              accessibilityRole={onPickLevel ? 'button' : undefined}
-              accessibilityLabel={`Asignar prioridad ${item.value} de ${sorted.length}`}
-            >
-              <View style={[styles.bar, on && { backgroundColor: item.color }, current && styles.barCurrent]} />
-              {onPickLevel ? <Text style={[styles.levelNumber, current && { color: item.color }]}>{item.value}</Text> : null}
-            </Pressable>
-          )
-        })}
+      {/* Una estrella por nivel, llenas hasta el nivel actual, como la web. Con `onPickLevel` se toca una estrella
+          para asignar ese nivel directamente, sin pasar por los criterios. */}
+      <View style={styles.stars}>
+        <PriorityStars levels={sorted} value={level} size={34} onPick={readOnly ? undefined : onPickLevel} />
       </View>
       {currentLevel ? (
         <Text style={[styles.levelText, { color: currentLevel.color }]}>

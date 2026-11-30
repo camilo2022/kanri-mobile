@@ -5,6 +5,7 @@ import { font } from '../../theme/fonts'
 import { radius } from '../../theme/layout'
 import StatusPill from '../../components/StatusPill'
 import PriorityPill from './PriorityPill'
+import PriorityStars from './PriorityStars'
 import {
   colorLabel,
   curveOf,
@@ -31,6 +32,7 @@ import { processRowsOf } from './orderFormModel'
 const makeStyles = (t) => ({
   card: { backgroundColor: t.bg, borderRadius: radius.card, padding: 12, gap: 8, borderWidth: 1, borderColor: t.border },
   head: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
+  priorityRow: { flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' },
   lot: { fontFamily: font.montserratBold, fontSize: 15, color: t.textEmphasis },
   line: { fontFamily: font.inter, fontSize: 13, color: t.gray600 },
   label: { fontFamily: font.interBold, fontSize: 11, letterSpacing: 0.5, color: t.gray500, marginTop: 4 },
@@ -82,6 +84,11 @@ const ProductionOrderCard = ({ order, sheet, processes = [], sizes = [], levels 
       <View style={styles.head}>
         <Text style={styles.lot}>Lote {order.cut ?? '—'}</Text>
         <StatusPill label={order.status ?? '—'} tone={orderStatusTone(order.status)} />
+      </View>
+
+      {/* Prioridad como en la web: una estrella por nivel (la actual con su número) y, al lado, el nombre del nivel */}
+      <View style={styles.priorityRow}>
+        <PriorityStars levels={levels} value={Number(order.priority) || 0} size={22} />
         <PriorityPill level={level} />
       </View>
 

@@ -1,10 +1,10 @@
-import TrademarkForm from '../../../modules/trademarks/TrademarkForm'
+import TrademarkEditForm from '../../../modules/trademarks/Edit'
 import { useRouteParams } from '../../../navigation/params'
 
 // Editar marca (/trademarks/edit). El id llega por memoria (ver navigation/params.js)
-const TrademarkEdit = () => {
+const TrademarkEditScreen = () => {
   const { id } = useRouteParams(['id'])
-  return <TrademarkForm id={id} />
+  return <TrademarkEditForm id={id} />
 }
 
-export default TrademarkEdit
+export default TrademarkEditScreen

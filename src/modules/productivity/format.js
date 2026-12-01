@@ -40,6 +40,9 @@ export const shiftTone = (shift) =>
 // Cumplimiento y eficiencia (en %): desde 90 buena (azul), desde 70 regular (amarillo), debajo mala (rojo)
 export const percentTone = (value) => (value >= 90 ? 'info' : value >= 70 ? 'warning' : 'danger')
 
+// Cumplimiento del turno (complianceClass de la web): más de 100 % azul, 90 a 100 verde, 70 a 90 amarillo, menos rojo
+export const complianceTone = (value) => (value > 100 ? 'info' : value >= 90 ? 'success' : value >= 70 ? 'warning' : 'danger')
+
 // Estado de un ingreso de unidades (Aprobado, Pendiente…) y de un trabajo en curso
 export const workLogTone = (status) =>
   ({ Aprobado: 'success', Pendiente: 'warning', Rechazado: 'danger', Cancelado: 'gray', 'En curso': 'info' })[status] ?? 'gray'

@@ -1,5 +1,5 @@
 import { useRouteParams } from '../../../../../navigation/params'
-import WorkflowList from '../../../../../modules/processes/WorkflowList'
+import WorkflowList from '../../../../../modules/processes/List'
 
 // Listado de las operaciones de un subproceso: id = proceso, childId = subproceso
 const ProcessesOperationList = () => {

@@ -7,9 +7,8 @@ import { useStyles, useTheme } from '../../theme/ThemeContext'
 import { font } from '../../theme/fonts'
 import Button from '../../components/Button'
 import { SelectField } from '../../components/forms'
-import ProductionOrderDetailsService from '../../services/productionOrderDetails.service'
-import { NETWORK_MESSAGE } from '../../api/api'
 import MovementsService from '../../services/movements.service'
+import { NETWORK_MESSAGE } from '../../api/api'
 import TransferDistributionSheet from './TransferDistributionSheet'
 import {
   buildRedistributions,
@@ -30,9 +29,6 @@ import { navInsetOf } from '../../theme/layout'
  * - Si una talla pide más de lo que tiene, hay que redistribuir: tomar unidades de otras tallas (hoja aparte).
  * - Se puede trasladar a un proceso anterior o siguiente en la misma referencia, o reasignar a otra referencia
  *   (la misma referencia del proceso, con su lista de tallas) con el proceso actual.
- * - `transferable` (lo trae GET /movements/find): tope de unidades que se pueden llevar a otro proceso, las que ya
- *   pasaron por todos los puestos que exige la ficha técnica. `null` cuando el proceso no mide productividad (sin
- *   tope). Igual que la web, el tope no aplica al reasignar; el backend lo valida en /movements/save.
  * - Al tocar un proceso se confirma con una observación opcional, como la ventana de la web.
  */
 const makeStyles = (t) => ({
@@ -43,8 +39,6 @@ const makeStyles = (t) => ({
   label: { fontFamily: font.interBold, fontSize: 10, letterSpacing: 0.8, color: t.gray500 },
   hint: { fontFamily: font.inter, fontSize: 12, color: t.textMuted },
   warnText: { fontFamily: font.interSemi, fontSize: 12, color: t.warningDark },
-  capNotice: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, borderRadius: 12, backgroundColor: t.warningSoft, padding: 12 },
-  capText: { flex: 1, fontFamily: font.inter, fontSize: 12, lineHeight: 18, color: t.warningDark },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 999, paddingHorizontal: 14, minHeight: 40, backgroundColor: t.navy },
   chipText: { fontFamily: font.poppinsSemi, fontSize: 13, color: t.onBrand },
@@ -106,7 +100,7 @@ const referenceOptions = (items) =>
     sizes: (item.model?.trademark?.sizes ?? []).map((size) => size.id),
   }))
 
-const MovementTransfer = ({ movement, sizes, saldo, transferable = null, canSave, onSaved }) => {
+const MovementTransfer = ({ movement, sizes, saldo, holdingProcesses = [], canSave, onSaved }) => {
   const styles = useStyles(makeStyles)
   const { theme } = useTheme()
   const toast = useToast()
@@ -137,7 +131,7 @@ const MovementTransfer = ({ movement, sizes, saldo, transferable = null, canSave
     const params = { has_destination: true, production_order_detail_id: movement.production_order_detail_id }
     const isNetwork = (error) => !!error?.error?.timeout || !!error?.error?.canceled || error?.error?.message === NETWORK_MESSAGE
     const load = (attempt) =>
-      ProductionOrderDetailsService.all(params)
+      MovementsService.reassignmentOptions(params)
         .then((response) => {
           if (active) setOptions(referenceOptions(response.data?.production_order_details ?? []))
         })
@@ -161,10 +155,7 @@ const MovementTransfer = ({ movement, sizes, saldo, transferable = null, canSave
     [sizes, saldo, requested, distribution],
   )
 
-  // Tope de traslado a otro proceso (igual que transferCap de UnitTransferSection.js): solo fuera de la reasignación
-  // y cuando el backend manda un número. Lo que se puede escribir es el menor entre el saldo y el tope.
-  const transferCap = !reassigning && transferable !== null && transferable !== undefined ? Number(transferable) : null
-  const availableTotal = transferCap === null ? totals.availableTotal : Math.min(totals.availableTotal, transferCap)
+  const availableTotal = totals.availableTotal
 
   const allowed = reference ? new Set(reference.sizes.map(String)) : null
   const locked = (sizeId) => allowed !== null && !allowed.has(String(sizeId))
@@ -172,6 +163,10 @@ const MovementTransfer = ({ movement, sizes, saldo, transferable = null, canSave
   const canTransferNormal = totals.requestedTotal > 0 && !pending
   const canTransferReassign = Boolean(reference) && canTransferNormal
   const canTransferProcess = canSave && (reassigning ? canTransferReassign : canTransferNormal)
+  // Resguardo (DISEÑO, EXTRAVIADO): como la web, recibe unidades de cualquier proceso y un proceso de resguardo no
+  // se traslada a otro
+  const holdingDestinations = current.settings?.holding ? [] : holdingProcesses.filter((item) => item.id !== current.id)
+  const canTransferHolding = canSave && canTransferNormal
 
   // Escribir lo que se traslada, sin pasar del saldo total (igual que handleTransferChange de la web)
   const changeRequested = (size, text) => {
@@ -264,15 +259,15 @@ const MovementTransfer = ({ movement, sizes, saldo, transferable = null, canSave
 
   // `icon`: como la web, los procesos anteriores (p. ej. devolver a Terminación) llevan la flecha hacia atrás y el
   // actual (al reasignar) la de recargar
-  const processChip = (process, icon = 'arrow-right') => (
+  const processChip = (process, icon = 'arrow-right', enabled = canTransferProcess) => (
     <Pressable
       key={process.id}
-      disabled={!canTransferProcess || saving}
+      disabled={!enabled || saving}
       onPress={() => {
         setObservation('')
         setChosen(process)
       }}
-      style={[styles.chip, { backgroundColor: chipColor(process) }, !canTransferProcess && styles.chipOff]}
+      style={[styles.chip, { backgroundColor: chipColor(process) }, !enabled && styles.chipOff]}
       accessibilityRole="button"
       accessibilityLabel={`Trasladar a ${process.name}`}
     >
@@ -334,7 +329,15 @@ const MovementTransfer = ({ movement, sizes, saldo, transferable = null, canSave
             <View style={styles.chips}>{after.map((process) => processChip(process))}</View>
           </>
         ) : null}
-        {before.length === 0 && after.length === 0 && !reassigning ? (
+        {!reassigning && holdingDestinations.length > 0 ? (
+          <>
+            <Text style={styles.label}>RESGUARDO</Text>
+            <View style={styles.chips}>
+              {holdingDestinations.map((process) => processChip(process, 'archive', canTransferHolding))}
+            </View>
+          </>
+        ) : null}
+        {before.length === 0 && after.length === 0 && holdingDestinations.length === 0 && !reassigning ? (
           <Text style={styles.hint}>Este proceso no tiene procesos anteriores ni siguientes.</Text>
         ) : null}
         {!canSave ? <Text style={styles.hint}>No tienes permiso para trasladar unidades.</Text> : null}
@@ -403,23 +406,6 @@ const MovementTransfer = ({ movement, sizes, saldo, transferable = null, canSave
           </View>
         </View>
         <Text style={styles.hint}>Saldo disponible para trasladar: {availableTotal} unidades.</Text>
-
-        {transferCap !== null && transferCap < totals.availableTotal ? (
-          // Mismo aviso que la web cuando el tope de productividad es menor que el saldo
-          <View style={styles.capNotice}>
-            <Feather name="alert-triangle" size={16} color={theme.warningDark} />
-            <Text style={styles.capText}>
-              {transferCap > 0 ? (
-                <>
-                  Solo puedes trasladar <Text style={styles.noticeStrong}>{transferCap}</Text> unidades a otro proceso: las
-                  que ya pasaron por todos los puestos que exige la ficha técnica.
-                </>
-              ) : (
-                'Aún no hay unidades para trasladar a otro proceso: el lote no ha pasado por todos los puestos que exige la ficha técnica.'
-              )}
-            </Text>
-          </View>
-        ) : null}
       </View>
 
       {/* Confirmación del traslado */}

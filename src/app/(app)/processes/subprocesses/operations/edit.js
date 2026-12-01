@@ -1,10 +1,10 @@
 import { useRouteParams } from '../../../../../navigation/params'
-import WorkflowForm from '../../../../../modules/processes/WorkflowForm'
+import WorkflowEditForm from '../../../../../modules/processes/Edit'
 
 // Editar una operación: id = proceso, childId = subproceso, grandChildId = operación
 const ProcessesOperationEdit = () => {
   const ids = useRouteParams(['id', 'childId', 'grandChildId'])
-  return <WorkflowForm level="operation" ids={ids} editing={true} />
+  return <WorkflowEditForm level="operation" ids={ids} />
 }
 
 export default ProcessesOperationEdit

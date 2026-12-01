@@ -1,4 +1,4 @@
-import EmployeeShow from '../../../modules/employees/EmployeeShow'
+import EmployeeShow from '../../../modules/employees/Show'
 import { useRouteParams } from '../../../navigation/params'
 
 // Visualizar empleado (/employees/view). El id llega por memoria (ver navigation/params.js)

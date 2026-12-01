@@ -1,5 +1,5 @@
-import SupplyTypeForm from '../../../modules/supplyTypes/SupplyTypeForm'
+import SupplyTypeCreateForm from '../../../modules/supplyTypes/Create'
 
-const SupplyTypeCreate = () => <SupplyTypeForm />
+const SupplyTypeCreate = () => <SupplyTypeCreateForm />
 
 export default SupplyTypeCreate

@@ -142,7 +142,9 @@ const ReportScreen = ({ reportId }) => {
       const file = await state.exportExcel()
       await shareReportFile(file, report.name)
     } catch (error) {
-      toast.error(messageOf(error, 'No fue posible generar el Excel'))
+      // El backend explica por qué no se puede descargar (colección obligatoria, demasiadas filas...) en `errors`
+      const detail = Object.values(error?.errors ?? {}).flat()[0]
+      toast.error(error?.errors?.authorization ?? detail ?? messageOf(error, 'No fue posible generar el Excel'))
     }
   }
 

@@ -17,33 +17,16 @@ import ActionSheet from '../../components/ActionSheet'
 import Button from '../../components/Button'
 import EmptyState from '../../components/EmptyState'
 import Fab from '../../components/Fab'
-import FilterChips from '../../components/FilterChips'
 import IconBadge from '../../components/IconBadge'
 import PageCard from '../../components/PageCard'
 import PressableScale from '../../components/PressableScale'
+import Pagination from '../../components/Pagination'
 import Reveal from '../../components/Reveal'
 import StatusPill from '../../components/StatusPill'
 import { DateField, SelectField } from '../../components/forms'
-import { formatDuration, formatNumber, formatPercent, formatTime, percentTone, shiftTone } from './format'
+import { formatDuration, formatNumber, formatPercent, formatTime, complianceTone, shiftTone } from './format'
 import { withShiftData } from './shiftModel'
 import { errorMessage } from './scheduleModel'
-
-// Filtros del listado: el servidor trae los turnos del proceso (en el rango de fechas elegido, incluidos los
-// desactivados) y aquí se separan por estado, que se calcula en el celular
-const FILTERS = [
-  { value: 'all', label: 'Todos' },
-  { value: 'Por iniciar', label: 'Por iniciar' },
-  { value: 'En curso', label: 'En curso' },
-  { value: 'Terminado', label: 'Terminados' },
-  { value: 'inactive', label: 'Inactivos' },
-]
-
-// Orden del listado (columnas que acepta el backend; la web ordena por estas tres)
-const SORTS = [
-  { value: 'date', label: 'Fecha' },
-  { value: 'start_time', label: 'Hora inicio' },
-  { value: 'end_time', label: 'Hora fin' },
-]
 
 // Los turnos cuelgan de un proceso: así lo espera el backend en model_type
 const MODEL_TYPE = 'App\\Models\\Process'
@@ -100,12 +83,16 @@ const ProductivityHome = () => {
   const [shifts, setShifts] = useState([])
   const [loadingShifts, setLoadingShifts] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
-  const [filter, setFilter] = useState('all')
   // Rango de fechas del listado (date_from / date_to de la web)
   const [dates, setDates] = useState({ from: '', to: '' })
   const [selected, setSelected] = useState(null)
-  // Orden: tocar la columna activa invierte la dirección; otra columna empieza en descendente (como la web)
-  const [sort, setSort] = useState({ column: 'date', dir: 'desc' })
+  // Paginado como la web: página y registros por página; la respuesta trae meta.pagination
+  const [paging, setPaging] = useState({ page: 1, per_page: 10 })
+  const [pagination, setPagination] = useState({ total: 0, current_page: 1, total_pages: 1 })
+  const changeDates = (next) => {
+    setDates(next)
+    setPaging((current) => ({ ...current, page: 1 }))
+  }
 
   usePageAction('Eficiencia')
 
@@ -121,8 +108,10 @@ const ProductivityHome = () => {
         const response = await ProductivityService.all({
           model_type: MODEL_TYPE,
           model_id: id,
-          column: sort.column,
-          dir: sort.dir,
+          page: paging.page,
+          per_page: paging.per_page,
+          column: 'date',
+          dir: 'desc',
           date_from: dates.from,
           date_to: dates.to,
           with_trashed: 1,
@@ -131,6 +120,7 @@ const ProductivityHome = () => {
         // El backend ya no manda status / produced / compliance: se calculan con productivity_details (shiftModel)
         const now = new Date()
         setShifts((response.data?.productivities ?? []).map((row) => withShiftData(row, now)))
+        setPagination(response.data?.meta?.pagination ?? { total: 0, current_page: 1, total_pages: 1 })
       } catch (error) {
         if (current !== request.current) return
         toast.error(error?.error?.message ?? error?.message ?? 'No se pudieron cargar los turnos')
@@ -141,7 +131,7 @@ const ProductivityHome = () => {
         }
       }
     },
-    [toast, dates, sort],
+    [toast, dates, paging],
   )
 
   // Procesos con orden de producción (los que tienen turnos), una sola vez al abrir la pantalla
@@ -167,7 +157,7 @@ const ProductivityHome = () => {
     setProcessId(id)
     setProcess(null)
     setShifts([])
-    setFilter('all')
+    setPaging((current) => ({ ...current, page: 1 }))
     if (!id) return
     // Los turnos los pide el efecto de la pantalla al cambiar el proceso (un solo pedido); aquí solo se marca la carga
     setLoadingShifts(true)
@@ -274,11 +264,6 @@ const ProductivityHome = () => {
   }
 
   const isLots = process?.settings?.productivity_measurement === 'lots'
-  const visible = shifts.filter((row) => {
-    if (filter === 'all') return true
-    if (filter === 'inactive') return !!row.deleted_at
-    return !row.deleted_at && row.status === filter
-  })
 
   const renderCard = (row, index) => {
     const inactive = !!row.deleted_at
@@ -314,7 +299,7 @@ const ProductivityHome = () => {
               <Text style={styles.complianceText}>
                 {formatNumber(row.produced)} de {formatNumber(row.goal_day)} producidas
               </Text>
-              <StatusPill label={formatPercent(row.compliance)} tone={percentTone(row.compliance)} />
+              <StatusPill label={formatPercent(row.compliance)} tone={complianceTone(row.compliance)} />
             </View>
           ) : !isLots ? (
             <View style={styles.line}>
@@ -389,7 +374,7 @@ const ProductivityHome = () => {
                 <DateField
                   label="Desde"
                   value={dates.from}
-                  onChange={(value) => setDates((current) => ({ ...current, from: value }))}
+                  onChange={(value) => changeDates({ ...dates, from: value })}
                   maximumDate={dates.to ? new Date(`${dates.to}T12:00:00`) : undefined}
                 />
               </View>
@@ -397,26 +382,17 @@ const ProductivityHome = () => {
                 <DateField
                   label="Hasta"
                   value={dates.to}
-                  onChange={(value) => setDates((current) => ({ ...current, to: value }))}
+                  onChange={(value) => changeDates({ ...dates, to: value })}
                   minimumDate={dates.from ? new Date(`${dates.from}T12:00:00`) : undefined}
                 />
               </View>
             </View>
             {dates.from || dates.to ? (
-              <Button variant="ghost" size="sm" icon="x" title="Limpiar fechas" onPress={() => setDates({ from: '', to: '' })} style={styles.clearDates} />
+              <Button variant="ghost" size="sm" icon="x" title="Limpiar fechas" onPress={() => changeDates({ from: '', to: '' })} style={styles.clearDates} />
             ) : null}
-            <FilterChips options={FILTERS} value={filter} onChange={setFilter} />
-            <FilterChips
-              options={SORTS.map((option) => ({
-                ...option,
-                icon: sort.column === option.value ? (sort.dir === 'asc' ? 'arrow-up' : 'arrow-down') : 'minus',
-              }))}
-              value={sort.column}
-              onChange={(column) => setSort((current) => ({ column, dir: current.column === column && current.dir === 'desc' ? 'asc' : 'desc' }))}
-            />
             {!loadingShifts ? (
               <Text style={styles.count}>
-                {visible.length} {visible.length === 1 ? 'turno' : 'turnos'}
+                {pagination.total} {pagination.total === 1 ? 'turno' : 'turnos'}
               </Text>
             ) : null}
 
@@ -425,22 +401,27 @@ const ProductivityHome = () => {
                 <Spinner />
                 <Text style={styles.centerText}>CARGANDO REGISTROS...</Text>
               </View>
-            ) : visible.length === 0 ? (
+            ) : shifts.length === 0 ? (
               <EmptyState
                 icon="inbox"
                 title="Sin turnos"
-                text={
-                  shifts.length === 0
-                    ? dates.from || dates.to
-                      ? 'No hay turnos en el rango de fechas elegido.'
-                      : `No se han registrado turnos para el proceso "${process.name}".`
-                    : 'No hay turnos con este filtro.'
-                }
+                text={dates.from || dates.to ? 'No hay turnos en el rango de fechas elegido.' : `No se han registrado turnos para el proceso "${process.name}".`}
                 compact
               />
             ) : (
-              visible.map(renderCard)
+              shifts.map(renderCard)
             )}
+
+            {!loadingShifts && pagination.total > 0 ? (
+              <Pagination
+                current={pagination.current_page}
+                last={pagination.total_pages}
+                perPage={paging.per_page}
+                total={pagination.total}
+                onPage={(page) => setPaging((current) => ({ ...current, page }))}
+                onPerPage={(per_page) => setPaging({ page: 1, per_page })}
+              />
+            ) : null}
           </>
         )}
       </ScrollView>

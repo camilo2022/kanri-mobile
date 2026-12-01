@@ -1,5 +1,5 @@
 import { useRouteParams } from '../../../../navigation/params'
-import SupplyList from '../../../../modules/supplyTypes/SupplyList'
+import SupplyList from '../../../../modules/supplyTypes/supplies/List'
 
 // Insumos de un tipo de insumo (/supply_types/supplies): id = tipo de insumo, name = su nombre
 const Supplies = () => {

@@ -1,5 +1,5 @@
-import TrademarkForm from '../../../modules/trademarks/TrademarkForm'
+import TrademarkCreateForm from '../../../modules/trademarks/Create'
 
-const TrademarkCreate = () => <TrademarkForm />
+const TrademarkCreateScreen = () => <TrademarkCreateForm />
 
-export default TrademarkCreate
+export default TrademarkCreateScreen

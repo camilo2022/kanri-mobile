@@ -1,9 +1,9 @@
 import { useRouteParams } from '../../../../navigation/params'
-import SupplyForm from '../../../../modules/supplyTypes/SupplyForm'
+import SupplyCreateForm from '../../../../modules/supplyTypes/supplies/Create'
 
 const SupplyCreate = () => {
   const { id } = useRouteParams(['id'])
-  return <SupplyForm supplyTypeId={id} />
+  return <SupplyCreateForm supplyTypeId={id} />
 }
 
 export default SupplyCreate

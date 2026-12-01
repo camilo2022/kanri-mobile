@@ -1,10 +1,10 @@
 import { useRouteParams } from '../../../../navigation/params'
-import SupplyForm from '../../../../modules/supplyTypes/SupplyForm'
+import SupplyEditForm from '../../../../modules/supplyTypes/supplies/Edit'
 
 // Editar un insumo: id = tipo de insumo, childId = insumo
 const SupplyEdit = () => {
   const { id, childId } = useRouteParams(['id', 'childId'])
-  return <SupplyForm supplyTypeId={id} supplyId={childId} />
+  return <SupplyEditForm supplyTypeId={id} supplyId={childId} />
 }
 
 export default SupplyEdit

@@ -74,6 +74,8 @@ export const buildFields = (selectedFields = []) =>
       if (field.groupKey === 'context') {
         result.label = field.label
         result.key = field.key
+        // El export marca las columnas del proceso (tabla dinámica) para agrupar el Excel por ficha
+        result.context = true
       }
       if (field.relations) result.key = field.groupKey
       return result

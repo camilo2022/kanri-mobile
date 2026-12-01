@@ -1,10 +1,10 @@
 import { useRouteParams } from '../../../navigation/params'
-import RuleForm from '../../../modules/rules/RuleForm'
+import RuleEditForm from '../../../modules/rules/Edit'
 
 // Editar una regla (/rules/edit). El id llega por memoria (ver navigation/params.js)
-const RuleEdit = () => {
+const RuleEditScreen = () => {
   const { id } = useRouteParams(['id'])
-  return <RuleForm id={id} />
+  return <RuleEditForm id={id} />
 }
 
-export default RuleEdit
+export default RuleEditScreen

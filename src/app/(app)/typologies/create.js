@@ -1,6 +1,6 @@
-import TypologyForm from '../../../modules/typologies/TypologyForm'
+import TypologyCreateForm from '../../../modules/typologies/Create'
 
 // Crear tipología: usa el formulario propio porque pide los procesos asociados
-const TypologyCreate = () => <TypologyForm />
+const TypologyCreateScreen = () => <TypologyCreateForm />
 
-export default TypologyCreate
+export default TypologyCreateScreen

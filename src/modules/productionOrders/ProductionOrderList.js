@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native'
 import Spinner from '../../components/Spinner'
 import { useRouter } from 'expo-router'
@@ -8,10 +8,10 @@ import { useAuth } from '../../context/AuthContext'
 import { usePageAction } from '../../context/ChromeContext'
 import { useStyles, useTheme } from '../../theme/ThemeContext'
 import { font } from '../../theme/fonts'
-import Button from '../../components/Button'
+import ActionSheet from '../../components/ActionSheet'
+import DropdownMenu, { MenuItem } from '../../components/DropdownMenu'
 import Fab from '../../components/Fab'
 import { cardShadow, radius, NAV_SPACE } from '../../theme/layout'
-import FilterChips from '../../components/FilterChips'
 import Pagination from '../../components/Pagination'
 import SearchInput from '../../components/SearchInput'
 import StatusPill from '../../components/StatusPill'
@@ -27,11 +27,16 @@ import ErrorState from '../../components/ErrorState'
  * servidor con buscador, orden y tarjetas. La web tiene una tabla con 7 columnas; aquí cada orden es una tarjeta con
  * su código, su lote, su cantidad y sus destinos. Al tocarla se abre /products/orders/view.
  *
- * Solo se piden columnas que el backend acepta (id, created_at, ...): la web ordena por número por defecto.
+ * El orden se elige con el icono junto al buscador (columnas que acepta el backend); por defecto, por ID ascendente
+ * como la web.
  */
 const SORTS = [
-  { value: 'number', label: 'Número', column: 'id', dir: 'asc' },
-  { value: 'recent', label: 'Recientes', column: 'created_at', dir: 'desc' },
+  { column: 'id', label: 'ID' },
+  { column: 'consecutive', label: 'Código' },
+  { column: 'cut', label: 'Lote' },
+  { column: 'status', label: 'Estado' },
+  { column: 'created_at', label: 'Creación' },
+  { column: 'updated_at', label: 'Actualización' },
 ]
 
 const makeStyles = (t) => ({
@@ -39,17 +44,16 @@ const makeStyles = (t) => ({
   hero: { backgroundColor: t.surface, borderRadius: radius.card, padding: 16, gap: 4, ...cardShadow },
   heroCode: { fontFamily: font.montserratBold, fontSize: 19, color: t.textEmphasis },
   heroText: { fontFamily: font.inter, fontSize: 13, color: t.gray600 },
+  toolbar: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
+  sortButton: { width: 50, height: 50, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: t.surface, borderWidth: 1, borderColor: t.border },
   count: { fontFamily: font.inter, fontSize: 12, color: t.textMuted },
   card: { backgroundColor: t.surface, borderRadius: radius.card, padding: 14, gap: 8, ...cardShadow },
   top: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   id: { flex: 1, fontFamily: font.inter, fontSize: 12, color: t.textMuted },
-  pdf: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: t.tertiaryBg },
   reference: { fontFamily: font.montserratBold, fontSize: 16, color: t.textEmphasis },
   line: { fontFamily: font.inter, fontSize: 13, color: t.gray600 },
   lineStrong: { fontFamily: font.interSemi, color: t.gray700 },
   stats: { flexDirection: 'row', gap: 8, marginTop: 4 },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
-  action: { flexGrow: 1 },
   stat: { flex: 1, borderRadius: 12, backgroundColor: t.tertiaryBg, paddingVertical: 8, paddingHorizontal: 6, alignItems: 'center' },
   statLabel: { fontFamily: font.interBold, fontSize: 9, letterSpacing: 0.6, color: t.gray500 },
   statValue: { fontFamily: font.montserratBold, fontSize: 15, color: t.textEmphasis, marginTop: 2 },
@@ -69,32 +73,21 @@ const Stat = ({ label, value }) => {
   )
 }
 
-const OrderCard = ({ order, onOpen, onPdf, onSheetPdf, onEdit, onHistory, onProductivity }) => {
+const OrderCard = ({ order, onPress }) => {
   const styles = useStyles(makeStyles)
   const { theme } = useTheme()
   const destinations = DESTINATIONS.filter((destination) => curveDetail(order, destination)).length
   return (
     <Pressable
       style={styles.card}
-      onPress={() => onOpen(order.id)}
+      onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`Abrir orden ${order.consecutive ?? order.id}`}
+      accessibilityLabel={`Ver opciones de la orden ${order.consecutive ?? order.id}`}
     >
       <View style={styles.top}>
         <Text style={styles.id}>#{order.id}</Text>
         {order.deleted_at ? <StatusPill label="Inactivo" tone="gray" /> : null}
         <StatusPill label={order.status ?? '-'} tone={statusTone(order.status)} />
-        {onHistory ? (
-          <Pressable
-            style={styles.pdf}
-            onPress={onHistory}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel={`Ver historial de la orden ${order.consecutive ?? order.id}`}
-          >
-            <Feather name="clock" size={18} color={theme.blueAccent} />
-          </Pressable>
-        ) : null}
         <Feather name="chevron-right" size={20} color={theme.gray400} />
       </View>
       <Text style={styles.reference} numberOfLines={1}>
@@ -110,21 +103,6 @@ const OrderCard = ({ order, onOpen, onPdf, onSheetPdf, onEdit, onHistory, onProd
         <Stat label="CANTIDAD" value={totalOf(order)} />
         <Stat label="DESTINOS" value={`${destinations}/${DESTINATIONS.length}`} />
       </View>
-      {/* Como la web: editar, los dos PDF y la productividad solo con la orden activa */}
-      {!order.deleted_at && (onEdit || onProductivity || onPdf || onSheetPdf) ? (
-        <View style={styles.actions}>
-          {onEdit ? <Button variant="light" size="sm" icon="edit-2" title="Editar" onPress={onEdit} style={styles.action} /> : null}
-          {onPdf ? (
-            <Button variant="light" size="sm" icon="scissors" title="PDF orden" onPress={onPdf} style={styles.action} />
-          ) : null}
-          {onSheetPdf ? (
-            <Button variant="light" size="sm" icon="file-text" title="PDF ficha" onPress={onSheetPdf} style={styles.action} />
-          ) : null}
-          {onProductivity ? (
-            <Button variant="light" size="sm" icon="activity" title="Productividad" onPress={onProductivity} style={styles.action} />
-          ) : null}
-        </View>
-      ) : null}
     </Pressable>
   )
 }
@@ -146,15 +124,43 @@ const OrderListBody = ({ sheet, productId }) => {
   )
   const list = useCrudList(fetcher, 'production_orders', undefined, { column: 'id', dir: 'asc' })
   const { rows, pagination, params, loading, refreshing } = list
+  const [selected, setSelected] = useState(null)
+  const [sortMenu, setSortMenu] = useState(false)
+  const activeSort = SORTS.find((item) => item.column === params.column) ?? SORTS[0]
 
-  const activeSort = useMemo(
-    () => SORTS.find((sort) => sort.column === params.column && sort.dir === params.dir)?.value ?? null,
-    [params.column, params.dir],
-  )
-
-  const changeSort = (value) => {
-    const sort = SORTS.find((item) => item.value === value)
-    if (sort) list.setSort(sort.column, sort.dir)
+  // Las acciones de la orden van en la hoja que abre al tocarla (como en Productos). Editar y los PDF los habilita la
+  // web con products.find y products.update, y solo con la orden activa; los PDF usan las direcciones firmadas del backend
+  const actionsFor = (order) => {
+    const active = !order.deleted_at
+    const actions = [
+      { icon: 'eye', label: 'Ver detalle', onPress: () => open(router, '/products/orders/view', { id: productId, orderId: order.id }) },
+    ]
+    if (can('technical_sheets.production_orders.audit')) {
+      actions.push({
+        icon: 'clock',
+        label: 'Ver historial de cambios',
+        onPress: () => open(router, '/audit_timeline', { path: '/technical_sheets/production_orders', permission: 'technical_sheets.production_orders.audit', id: order.id, title: order.consecutive ?? referenceOf(order) }),
+      })
+    }
+    if (active && canEditOrders) {
+      actions.push({ icon: 'edit-2', label: 'Editar orden', onPress: () => open(router, '/products/orders/edit', { id: productId, orderId: order.id }) })
+      if (order.pdf_url) actions.push({ icon: 'scissors', label: 'PDF de la orden', onPress: () => openPdf(order.pdf_url) })
+      if (order.technical_sheet_pdf_url) actions.push({ icon: 'file-text', label: 'PDF de la ficha', onPress: () => openPdf(order.technical_sheet_pdf_url) })
+    }
+    // "Ver productividad" de la orden (web: permiso products.find): la productividad de la ficha filtrada al lote
+    if (active && can('products.find')) {
+      actions.push({
+        icon: 'activity',
+        label: 'Ver productividad',
+        onPress: () =>
+          open(router, '/products/productivity', {
+            sheetId: order.technical_sheet_id ?? sheet.id,
+            orderId: order.id,
+            title: [referenceOf(order), order.cut].filter(Boolean).join('-'),
+          }),
+      })
+    }
+    return actions
   }
 
   return (
@@ -172,12 +178,18 @@ const OrderListBody = ({ sheet, productId }) => {
         </Text>
       </View>
 
-      <SearchInput placeholder="Buscar por código o lote..." onSearch={list.setSearch} />
-      <FilterChips options={SORTS} value={activeSort} onChange={changeSort} />
+      <View style={styles.toolbar}>
+        <View style={{ flex: 1 }}>
+          <SearchInput placeholder="Buscar por código o lote..." onSearch={list.setSearch} />
+        </View>
+        <Pressable style={styles.sortButton} onPress={() => setSortMenu(true)} accessibilityLabel="Ordenar">
+          <Feather name="sliders" size={20} color={theme.gray700} />
+        </Pressable>
+      </View>
 
       {!loading ? (
         <Text style={styles.count}>
-          {pagination.total} {pagination.total === 1 ? 'orden' : 'órdenes'}
+          {pagination.total} {pagination.total === 1 ? 'orden' : 'órdenes'} · orden por {activeSort.label.toLowerCase()} {params.dir === 'asc' ? '↑' : '↓'}
         </Text>
       ) : null}
 
@@ -196,32 +208,7 @@ const OrderListBody = ({ sheet, productId }) => {
         </View>
       ) : (
         rows.map((order) => (
-          <OrderCard
-            key={order.id}
-            order={order}
-            onOpen={(id) => open(router, '/products/orders/view', { id: productId, orderId: id })}
-            onHistory={
-              can('technical_sheets.production_orders.audit')
-                ? () => open(router, '/audit_timeline', { path: '/technical_sheets/production_orders', permission: 'technical_sheets.production_orders.audit', id: order.id, title: order.consecutive ?? referenceOf(order) })
-                : null
-            }
-            // Editar y PDF: la web los habilita con products.find y products.update
-            onEdit={canEditOrders ? () => open(router, '/products/orders/edit', { id: productId, orderId: order.id }) : null}
-            // Los PDF se abren con las direcciones firmadas que envía el backend, como openPdf de la web
-            onPdf={canEditOrders && order.pdf_url ? () => openPdf(order.pdf_url) : null}
-            onSheetPdf={canEditOrders && order.technical_sheet_pdf_url ? () => openPdf(order.technical_sheet_pdf_url) : null}
-            // "Ver productividad" de la orden (web: permiso products.find): la productividad de la ficha filtrada al lote
-            onProductivity={
-              can('products.find')
-                ? () =>
-                    open(router, '/products/productivity', {
-                      sheetId: order.technical_sheet_id ?? sheet.id,
-                      orderId: order.id,
-                      title: [referenceOf(order), order.cut].filter(Boolean).join('-'),
-                    })
-                : null
-            }
-          />
+          <OrderCard key={order.id} order={order} onPress={() => setSelected(order)} />
         ))
       )}
 
@@ -239,6 +226,31 @@ const OrderListBody = ({ sheet, productId }) => {
     {can('technical_sheets.production_orders.store') ? (
       <Fab label="Crear Orden" onPress={() => open(router, '/products/orders/create', { id: productId })} />
     ) : null}
+
+    <ActionSheet
+      visible={!!selected}
+      onClose={() => setSelected(null)}
+      title={selected ? referenceOf(selected) : ''}
+      subtitle={selected ? `Orden #${selected.id}${selected.cut ? ` · Lote ${selected.cut}` : ''}` : ''}
+      actions={selected ? actionsFor(selected) : []}
+    />
+
+    <DropdownMenu visible={sortMenu} onClose={() => setSortMenu(false)}>
+      {SORTS.map((item) => {
+        const active = item.column === params.column
+        return (
+          <MenuItem
+            key={item.column}
+            label={`${item.label}${active ? (params.dir === 'asc' ? '  ↑' : '  ↓') : ''}`}
+            active={active}
+            onPress={() => {
+              setSortMenu(false)
+              list.setSort(item.column, active && params.dir === 'asc' ? 'desc' : 'asc')
+            }}
+          />
+        )
+      })}
+    </DropdownMenu>
     </>
   )
 }

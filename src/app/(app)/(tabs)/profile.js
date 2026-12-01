@@ -105,8 +105,8 @@ const Profile = () => {
   const position = employee?.position
   const area = first(position?.area)
   const fullName = [person?.names, person?.last_names].filter(Boolean).join(' ') || user?.username
-  const own = new Set((user?.permissions ?? []).map((item) => item.name))
   const roles = user?.roles ?? []
+  const own = new Set(roles.flatMap((role) => role.permissions ?? []).map((item) => item.name))
 
   const selectedRole = roles.find((role) => role.id === selected)
 

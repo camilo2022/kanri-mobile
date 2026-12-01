@@ -43,13 +43,15 @@ const toExportError = (error) => {
   return toApiError(error)
 }
 
-// Nombre del Excel igual que la web (REPORT_<nombre>.xlsx); se quitan los caracteres que no van en un archivo
+// Nombre del Excel igual que la web (<NOMBRE>.xlsx): sin tildes, en mayúsculas y con guion bajo entre palabras
 export const reportFileName = (name) => {
   const safe = String(name || 'Reporte')
-    .trim()
-    .replace(/\s+/g, '_')
-    .replace(/[\\/:*?"<>|]/g, '')
-  return `REPORT_${safe || 'Reporte'}.xlsx`
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+  return `${safe}.xlsx`
 }
 
 // Tiempo máximo de cada petición: generar trae una sola página (rápido); el Excel lleva todos los registros

@@ -1,10 +1,10 @@
-import ProductForm from '../../../modules/products/ProductForm'
+import ProductEditForm from '../../../modules/products/Edit'
 import { useRouteParams } from '../../../navigation/params'
 
 // Editar un producto (/products/edit). El id llega por memoria (ver navigation/params.js), no por la ruta
-const ProductEdit = () => {
+const ProductEditScreen = () => {
   const { id } = useRouteParams(['id'])
-  return <ProductForm id={id} />
+  return <ProductEditForm id={id} />
 }
 
-export default ProductEdit
+export default ProductEditScreen

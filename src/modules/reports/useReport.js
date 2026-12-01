@@ -143,7 +143,7 @@ const useReport = (reportId) => {
         const body = await ReportsService.fetchUrl(url)
         const items = Array.isArray(body.data?.[modelKey]) ? body.data[modelKey] : []
         const aux = items.reduce((acc, item) => {
-          acc[item.id] = { id: item.id, ...(!item.person ? { name: item.name } : { person: item.person }) }
+          acc[item.id] = { id: item.id, ...(!item.person ? { name: item.name, description: item.description } : { person: item.person }) }
           return acc
         }, {})
         setCatalogs((prev) => ({ ...prev, [cacheKey]: { ...(prev[cacheKey] ?? {}), ...aux } }))
@@ -193,7 +193,7 @@ const useReport = (reportId) => {
     const toOptions = (catalog) =>
       Object.values(catalog).map((option) => ({
         value: option.id,
-        label: String(dataGet(modelConfig.option, option, option.name) ?? ''),
+        label: item.data === 'collections' ? `${option.name} - ${option.description ?? ''}` : String(dataGet(modelConfig.option, option, option.name) ?? ''),
       }))
     const dependency = getDependencyConfig(item)
     if (!dependency) return toOptions(catalogs[modelConfig.model] ?? {})
@@ -355,10 +355,25 @@ const useReport = (reportId) => {
     return lastPayload.current ? request({ ...lastPayload.current, page: 1, per_page: value }) : Promise.resolve(false)
   }
 
+  // Nombre del Excel como el de la web: reporte (sin "GENERAL") + la colección y la marca elegidas en los filtros
+  const exportName = () => {
+    const nameFilters = ['App\\Models\\Collection', 'App\\Models\\Trademark']
+    return [
+      String(report.name).replace(/\s*GENERAL$/i, ''),
+      ...nameFilters.flatMap((key) => {
+        if (!report.settings?.filters?.[key]) return []
+        const selected = selectedFilters[key] || []
+        return filterOptions(key)
+          .filter((option) => selected.includes(option.value))
+          .map((option) => option.label)
+      }),
+    ].join(' ')
+  }
+
   const exportExcel = async () => {
     setExporting(true)
     try {
-      return await ReportsService.exportFile(reportId, payload(), report.name)
+      return await ReportsService.exportFile(reportId, payload(), exportName())
     } finally {
       setExporting(false)
     }

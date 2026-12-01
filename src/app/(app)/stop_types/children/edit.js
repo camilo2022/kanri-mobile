@@ -1,10 +1,10 @@
-import StopForm from '../../../../modules/stopTypes/StopForm'
+import StopEditForm from '../../../../modules/stopTypes/stops/Edit'
 import { useRouteParams } from '../../../../navigation/params'
 
 // Editar parada (/stop_types/children/edit). `id` es el tipo y `childId` la parada; llegan por memoria
-const StopEdit = () => {
+const StopEditScreen = () => {
   const { id, childId } = useRouteParams(['id', 'childId'])
-  return <StopForm stopTypeId={id} stopId={childId} />
+  return <StopEditForm stopTypeId={id} stopId={childId} />
 }
 
-export default StopEdit
+export default StopEditScreen

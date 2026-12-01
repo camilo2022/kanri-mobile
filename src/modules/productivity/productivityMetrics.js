@@ -104,8 +104,10 @@ export const unitsOf = (detail) => {
   return detail.settings?.produced ? producedUnits(detail) : null
 }
 
-export const destinationsOf = (detail) =>
-  (detail.movement_details ?? []).map((movementDetail) => ({
+const DESTINATIONS = ['NACIONAL', 'MEDELLIN', 'STARA']
+
+export const destinationsOf = (detail) => {
+  const linked = (detail.movement_details ?? []).map((movementDetail) => ({
     production_order_detail_id: movementDetail.movement?.production_order_detail_id,
     destination: movementDetail.movement?.production_order_detail?.destination,
     reference: movementDetail.movement?.production_order_detail?.model?.code,
@@ -116,6 +118,29 @@ export const destinationsOf = (detail) =>
       quantity: Number(quantity.quantity || 0),
     })),
   }))
+  if (!linked.length) return []
+  const lot = (detail.production_order?.production_order_details_product ?? []).map(
+    (destination) => ({
+      production_order_detail_id: destination.id,
+      destination: destination.destination,
+      reference: destination.model?.code,
+      status: null,
+      sizes: [],
+    }),
+  )
+  const complete = DESTINATIONS.map((name) => {
+    const fromLot = lot.find((destination) => destination.destination === name)
+    return (
+      linked.find(
+        (item) =>
+          item.production_order_detail_id === fromLot?.production_order_detail_id ||
+          item.destination === name,
+      ) ??
+      fromLot ?? { production_order_detail_id: null, destination: name, reference: null, sizes: [] }
+    )
+  })
+  return [...complete, ...linked.filter((item) => !complete.includes(item))]
+}
 
 export const stopsOf = (detail, now = new Date()) => {
   const start = toDate(detail.start)
@@ -147,6 +172,34 @@ export const stopsOf = (detail, now = new Date()) => {
     .sort((a, b) => a.from - b.from)
 }
 
+// Descanso del turno (settings.break): cuenta como parada programada de todo registro que lo cruce
+export const shiftBreakOf = (shift) => {
+  const rest = shift?.settings?.break
+  if (!rest?.start || !rest?.end || !shift?.date) return null
+  const day = String(shift.date).slice(0, 10)
+  const from = toDate(`${day} ${rest.start}`)
+  const to = toDate(`${day} ${rest.end}`)
+  return from && to && to > from ? { from: from.getTime(), to: to.getTime() } : null
+}
+
+const restStop = (rest, start, end) => {
+  if (!rest) return null
+  const from = Math.max(rest.from, start.getTime())
+  const to = Math.min(rest.to, end.getTime())
+  if (to <= from) return null
+  return {
+    id: null,
+    stop_id: null,
+    name: 'DESCANSO DEL TURNO',
+    type: 'programmed',
+    start: stamp(new Date(from)),
+    end: stamp(new Date(to)),
+    minutes: round((to - from) / 60000),
+    from,
+    to,
+  }
+}
+
 const deadMinutes = (stops) => {
   let dead = 0
   let cursor = null
@@ -160,9 +213,9 @@ const deadMinutes = (stops) => {
   return dead
 }
 
-export const detailMetrics = (detail, { process = null, now = new Date() } = {}) => {
+export const detailMetrics = (detail, { process = null, now = new Date(), shift = null } = {}) => {
   const start = toDate(detail.start)
-  const stops = stopsOf(detail, now)
+  let stops = stopsOf(detail, now)
   if (!start) {
     return {
       people: 0,
@@ -176,6 +229,8 @@ export const detailMetrics = (detail, { process = null, now = new Date() } = {})
     }
   }
   const end = detail.end ? toDate(detail.end) : now
+  const rest = restStop(shiftBreakOf(shift ?? detail.productivity), start, end)
+  if (rest) stops = [...stops, rest].sort((a, b) => a.from - b.from)
   const people = Math.max(1, (detail.employees ?? []).length)
   const duration = Math.max(0, (end - start) / 60000)
   const dead = deadMinutes(stops)

@@ -318,7 +318,7 @@ export const CATALOGS = {
     base: '/typification/file_types',
     listKey: 'file_types',
     itemKey: 'file_type',
-    perm: 'typification.file_types.',
+    perm: 'file_types.',
     title: 'Tipos de Archivo',
     singular: 'Tipo de Archivo',
     gender: 'm',
@@ -327,7 +327,7 @@ export const CATALOGS = {
       base: '/typification/file_types/file_subtypes',
       listKey: 'file_subtypes',
       itemKey: 'file_subtype',
-      perm: 'typification.file_types.file_subtypes.',
+      perm: 'file_types.file_subtypes.',
       title: 'Subtipos de Archivo',
       singular: 'Subtipo de Archivo',
       gender: 'm',
@@ -340,7 +340,7 @@ export const CATALOGS = {
     base: '/typification/person_types',
     listKey: 'person_types',
     itemKey: 'person_type',
-    perm: 'typification.person_types.',
+    perm: 'person_types.',
     title: 'Tipos de Persona',
     singular: 'Tipo de Persona',
     gender: 'm',
@@ -349,7 +349,7 @@ export const CATALOGS = {
       base: '/typification/person_types/document_types',
       listKey: 'document_types',
       itemKey: 'document_type',
-      perm: 'typification.person_types.document_types.',
+      perm: 'person_types.document_types.',
       title: 'Tipos de Documento',
       singular: 'Tipo de Documento',
       gender: 'm',
@@ -357,7 +357,7 @@ export const CATALOGS = {
       parentKey: 'person_type_id',
       label: 'Gestionar Tipos de Documento',
       // "Visualizar" abre las reglas de validación del documento (app/(app)/person_types/[id]/children/[childId]/view.js)
-      viewAction: { label: 'Reglas de validación', perms: ['typification.person_types.document_types.settings'] },
+      viewAction: { label: 'Reglas de validación', perms: ['person_types.document_types.settings'] },
     },
   },
   stop_types: {
@@ -381,7 +381,7 @@ export const CATALOGS = {
       listIcon: 'pause',
       parentKey: 'stop_type_id',
       label: 'Gestionar Paradas',
-      // El rango solo se pide si el tipo de parada lo define: src/modules/stopTypes/StopForm.js
+      // El rango solo se pide si el tipo de parada lo define: src/modules/stopTypes/stops/Create.js y Edit.js
       fields: [{ key: 'settings.range_time', label: 'Rango de tiempo (minutos)', type: 'number', icon: 'clock', required: true, hideEmpty: true }],
     },
   },
@@ -389,12 +389,12 @@ export const CATALOGS = {
     base: '/typification/typologies',
     listKey: 'typologies',
     itemKey: 'typology',
-    perm: 'typification.typologies.',
+    perm: 'typologies.',
     title: 'Tipologías',
     singular: 'Tipología',
     gender: 'f',
     listIcon: 'list',
-    // El formulario propio (modules/typologies/TypologyForm.js) pide además los procesos asociados
+    // El formulario propio (modules/typologies/Create.js y Edit.js) pide además los procesos asociados
     fields: [CODE],
   },
   // Países (countries/List.js de la web): solo listado, sin crear, editar ni desactivar. Cada país tiene las reglas con

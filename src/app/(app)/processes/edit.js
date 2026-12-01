@@ -1,10 +1,10 @@
 import { useRouteParams } from '../../../navigation/params'
-import WorkflowForm from '../../../modules/processes/WorkflowForm'
+import WorkflowEditForm from '../../../modules/processes/Edit'
 
 // Editar un proceso (/processes/edit). El id llega por memoria (ver navigation/params.js)
 const ProcessesProcessEdit = () => {
   const ids = useRouteParams(['id'])
-  return <WorkflowForm level="process" ids={ids} editing={true} />
+  return <WorkflowEditForm level="process" ids={ids} />
 }
 
 export default ProcessesProcessEdit

@@ -46,13 +46,18 @@ const MovementsService = {
 
   /**
    * Un movimiento con sus detalles de ingreso y salida (permiso movements.find). Devuelve { movement, statuses }.
-   * `movement.transferable`: tope de unidades que se pueden trasladar a otro proceso (null = sin tope).
+   * `sizes`: tallas de la marca más las que tienen unidades en la curva o movimientos.
    */
   find: (id, options) => getWithRetry(`/movements/find/${id}`, options),
 
   /**
-   * Guarda un traslado (permiso movements.save). Mismo cuerpo que la web. El backend valida el tope `transferable`
-   * cuando el proceso destino es otro, y después recalcula el estado del movimiento de origen (Ingreso, Movimiento,
+   * Referencias donde reasignar un traslado (permiso movements.find o movements.save). Params: production_order_detail_id,
+   * has_destination. Devuelve data.production_order_details.
+   */
+  reassignmentOptions: (params) => request(() => api.get('/movements/reassignment_options', { params })),
+
+  /**
+   * Guarda un traslado (permiso movements.save). Mismo cuerpo que la web. El backend recalcula el estado del movimiento de origen (Ingreso, Movimiento,
    * Salida). La respuesta es el traslado (sin cantidades): se vuelve a pedir el movimiento con find.
    */
   save: (data) => request(() => api.post('/movements/save', data)),

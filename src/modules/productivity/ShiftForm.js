@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Text, View } from 'react-native'
+import { Pressable, Text, View } from 'react-native'
 import Spinner from '../../components/Spinner'
 import { useRouter } from 'expo-router'
 import Feather from '@expo/vector-icons/Feather'
@@ -32,6 +32,8 @@ const makeStyles = (t) => ({
   alert: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, backgroundColor: t.warningSoft, borderRadius: radius.input, padding: 12, marginBottom: 12 },
   alertText: { flex: 1, fontFamily: font.inter, fontSize: 13, color: t.warningDark },
   locked: { opacity: 0.55 },
+  clear: { alignSelf: 'flex-start', marginBottom: 4 },
+  clearText: { fontFamily: font.inter, fontSize: 13, color: t.danger },
   hint: { fontFamily: font.inter, fontSize: 12, color: t.textMuted, marginTop: -6, marginBottom: 4 },
   footer: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: t.surface, borderTopWidth: 1, borderTopColor: t.border, paddingHorizontal: 12, paddingTop: 12 },
 })
@@ -64,7 +66,7 @@ const ShiftForm = ({ id, processId }) => {
   const { theme } = useTheme()
   const editing = id !== undefined && id !== null
 
-  const [form, setForm] = useState({ date: '', goal_hour: '', start_time: '', end_time: '' })
+  const [form, setForm] = useState({ date: '', goal_hour: '', start_time: '', end_time: '', break_start: '', break_end: '' })
   const [shift, setShift] = useState(null) // turno guardado, al editar
   const [process, setProcess] = useState(null)
   const [errors, setErrors] = useState({})
@@ -92,6 +94,8 @@ const ShiftForm = ({ id, processId }) => {
             goal_hour: record.settings?.goal_hour ?? '',
             start_time: String(record.start_time ?? '').slice(0, 5),
             end_time: String(record.end_time ?? '').slice(0, 5),
+            break_start: String(record.settings?.break?.start ?? '').slice(0, 5),
+            break_end: String(record.settings?.break?.end ?? '').slice(0, 5),
           })
         }
         const response = await processesService.find(target)
@@ -119,11 +123,15 @@ const ShiftForm = ({ id, processId }) => {
 
   const setField = (key, value) => {
     setForm((current) => ({ ...current, [key]: value }))
-    setErrors((current) => ({ ...current, [key]: undefined }))
+    const errorKey = key === 'break_start' ? 'settings.break.start' : key === 'break_end' ? 'settings.break.end' : key
+    setErrors((current) => ({ ...current, [errorKey]: undefined }))
   }
 
   // Igual que la web: no se guarda con algún campo vacío (la meta por hora solo si el proceso es por lotes)
-  const incomplete = Object.entries(form).some(([key, value]) => !value && (key !== 'goal_hour' || isLots))
+  // El descanso es opcional (settings.break), pero si hay uno debe haber el otro
+  const optional = ['break_start', 'break_end']
+  const incomplete = Object.entries(form).some(([key, value]) => !value && !optional.includes(key) && (key !== 'goal_hour' || isLots))
+  const hasBreak = !!(form.break_start || form.break_end)
 
   const save = async () => {
     const ok = await confirm({
@@ -138,12 +146,28 @@ const ShiftForm = ({ id, processId }) => {
       toast.info('Acción cancelada')
       return
     }
+    // Mismas reglas que ProductivityStoreRequest / UpdateRequest para settings.break
+    if (hasBreak) {
+      const breakErrors = {}
+      if (!form.break_start) breakErrors['settings.break.start'] = ['El campo inicio del descanso es obligatorio cuando fin del descanso está presente.']
+      else if (!form.break_end) breakErrors['settings.break.end'] = ['El campo fin del descanso es obligatorio cuando inicio del descanso está presente.']
+      else if (form.break_end <= form.break_start) breakErrors['settings.break.end'] = ['El fin del descanso debe ser posterior al inicio del descanso.']
+      else if (form.break_start < form.start_time || form.break_end > form.end_time) breakErrors['settings.break.start'] = ['El descanso debe estar dentro del horario del turno.']
+      if (Object.keys(breakErrors).length) {
+        setErrors((current) => ({ ...current, ...breakErrors }))
+        toast.error('Revisa el descanso del turno.')
+        return
+      }
+    }
     setSaving(true)
     const payload = {
       date: form.date,
       start_time: form.start_time,
       end_time: form.end_time,
-      settings: { goal_hour: form.goal_hour ? Number(form.goal_hour) : null },
+      settings: {
+        goal_hour: form.goal_hour ? Number(form.goal_hour) : null,
+        ...(hasBreak ? { break: { start: form.break_start, end: form.break_end } } : {}),
+      },
       model_type: MODEL_TYPE,
       model_id: Number(modelId),
     }
@@ -213,6 +237,18 @@ const ShiftForm = ({ id, processId }) => {
             <TimeField label="Hora de inicio" required errors={errors.start_time} value={form.start_time} onChange={(value) => setField('start_time', value)} />
           </Locked>
           <TimeField label="Hora de fin" required errors={errors.end_time} value={form.end_time} onChange={(value) => setField('end_time', value)} />
+        </PageCard>
+
+        <PageCard title="Descanso (opcional)">
+          <Locked locked={onlyEndTime}>
+            <TimeField label="Inicio del descanso" errors={errors['settings.break.start']} value={form.break_start} onChange={(value) => setField('break_start', value)} />
+            <TimeField label="Fin del descanso" errors={errors['settings.break.end']} value={form.break_end} onChange={(value) => setField('break_end', value)} />
+            {hasBreak ? (
+              <Pressable style={styles.clear} onPress={() => setForm((current) => ({ ...current, break_start: '', break_end: '' }))}>
+                <Text style={styles.clearText}>Quitar descanso</Text>
+              </Pressable>
+            ) : null}
+          </Locked>
         </PageCard>
       </FormScroll>
 

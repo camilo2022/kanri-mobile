@@ -1,5 +1,5 @@
-import PersonForm from '../../../modules/people/PersonForm'
+import PersonCreateForm from '../../../modules/people/Create'
 
-const PersonCreate = () => <PersonForm />
+const PersonCreate = () => <PersonCreateForm />
 
 export default PersonCreate

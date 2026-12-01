@@ -191,7 +191,7 @@ const SheetEditor = ({ sheet, original, error, catalogs, readOnly, canReassign =
               {isNew ? 'Nueva ficha técnica' : sheet.product?.code || sheet.code || 'Ficha técnica'}
             </Text>
             <Text style={styles.heroPath} numberOfLines={2}>
-              {[sheet.collection?.name, trademark?.name, category?.name, subcategory?.name].filter(Boolean).join('  ›  ')}
+              {[sheet.collection?.name ? `${sheet.collection.name} - ${sheet.collection.description ?? ''}` : null, trademark?.name, category?.name, subcategory?.name].filter(Boolean).join('  ›  ')}
             </Text>
           </View>
           <StatusBadge status={sheet.status} />
@@ -230,7 +230,7 @@ const SheetEditor = ({ sheet, original, error, catalogs, readOnly, canReassign =
       </View>
 
       <Section icon="map-pin" title="Ubicación" modified={locationChanged}>
-        <ReadField icon="layers" label="Colección" value={sheet.collection?.name} />
+        <ReadField icon="layers" label="Colección" value={sheet.collection?.name ? `${sheet.collection.name} - ${sheet.collection.description ?? ''}` : null} />
         <ReadField icon="bookmark" label="Marca" value={trademark?.name} />
         {!canReassign ? (
           <>

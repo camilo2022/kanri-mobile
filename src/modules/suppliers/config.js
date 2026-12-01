@@ -2,13 +2,13 @@
  * Configuración del listado de proveedores de un tipo, que reutiliza CrudList (components/crud/CrudList.js) con el
  * mismo formato de modules/catalogs.js. Datos tomados de kanri-frontend (Suppliers.js, supplierTypes/suppliers/List.js)
  * y del backend (SupplierController: GET /typification/supplier_types/suppliers/all/{supplier_type_id}).
- * El listado de tipos de proveedor tiene su propia pantalla (SupplierTypeList.js) porque muestra etiquetas por `settings`.
+ * El listado de tipos de proveedor tiene su propia pantalla (types/List.js) porque muestra etiquetas por `settings`.
  */
 export const SUPPLIERS = {
   base: '/typification/supplier_types/suppliers',
   listKey: 'suppliers',
   itemKey: 'supplier',
-  perm: 'typification.supplier_types.suppliers.',
+  perm: 'supplier_types.suppliers.',
   title: 'Proveedores',
   singular: 'Proveedor',
   gender: 'm',

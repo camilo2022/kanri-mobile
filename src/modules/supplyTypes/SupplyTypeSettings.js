@@ -23,7 +23,7 @@ import SchemaFieldEditor, { nextId, typeLabel } from '../../components/SchemaFie
  * Patrón móvil: en lectura cada campo es una tarjeta (tocarla abre la edición en ese campo); en edición los campos
  * son tarjetas plegables, hay un botón punteado "Agregar campo" y al final "Guardar estructura" / "Cancelar".
  * La web guarda campo por campo; aquí se editan todos y se guardan juntos.
- * Requiere el permiso `typification.supply_types.settings`.
+ * Requiere el permiso `supply_types.settings`.
  *
  * @param {string|number} props.id - Id del tipo de insumo
  */
@@ -102,7 +102,7 @@ const SupplyTypeSettings = ({ id }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id])
 
-  if (!can('typification.supply_types.settings')) return <NotAvailable />
+  if (!can('supply_types.settings')) return <NotAvailable />
 
   const saved = record?.settings?.form ?? []
   const flags = record?.settings ?? {}

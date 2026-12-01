@@ -1,5 +1,5 @@
-import EmployeeForm from '../../../modules/employees/EmployeeForm'
+import EmployeeCreateForm from '../../../modules/employees/Create'
 
-const EmployeeCreate = () => <EmployeeForm />
+const EmployeeCreate = () => <EmployeeCreateForm />
 
 export default EmployeeCreate

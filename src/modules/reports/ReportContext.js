@@ -48,7 +48,7 @@ const ReportContext = ({ state }) => {
             <SelectField
               label={item.label}
               value={selected?.id ?? null}
-              options={options.map((option) => ({ label: option.name, value: option.id }))}
+              options={options.map((option) => ({ label: item.data === 'collections' ? `${option.name} - ${option.description ?? ''}` : option.name, value: option.id }))}
               placeholder="Seleccionar..."
               clearable
               onChange={(value) => {

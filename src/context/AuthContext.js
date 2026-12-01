@@ -70,7 +70,8 @@ export const AuthProvider = ({ children }) => {
     await reset()
   }, [reset])
 
-  const permissions = useMemo(() => (user?.permissions ?? []).map((item) => item.name), [user])
+  // El backend manda los permisos anidados en cada rol (solo los que el usuario tiene), igual que la web
+  const permissions = useMemo(() => (user?.roles ?? []).flatMap((role) => role.permissions ?? []).map((item) => item.name), [user])
 
   // En modo de ejemplo (solo desarrollo) todos los botones están habilitados
   const can = useCallback((permission) => MOCK || permissions.includes(permission), [permissions])

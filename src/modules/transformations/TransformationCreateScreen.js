@@ -166,16 +166,15 @@ const TransformationCreateScreen = () => {
       .then((body) => {
         if (active) setProducts(body?.data?.products ?? [])
       })
-      .catch((error) => {
-        if (active) toast.error(toError(error))
-      })
+      // Como la web (fetchProducts): si esta lista no llega no se avisa, la pantalla sigue; solo queda sin lotes para
+      // reasignar
+      .catch(() => {})
       .finally(() => {
         if (active) setLoadingProducts(false)
       })
     return () => {
       active = false
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [productId, orderId, allowed])
 
   // Cuando llega la ficha del producto: copia el encabezado, tablas, insumos y fotos (como la web). Se hace al

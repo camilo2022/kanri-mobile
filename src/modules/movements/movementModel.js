@@ -206,7 +206,7 @@ export const movementRow = (movement) => {
     id: movement.id,
     status: movement.status ?? '-',
     trademark: model.trademark?.name ?? '-',
-    collection: `${sheet.collection?.settings?.code ?? 'N/A'} - ${sheet.collection?.name ?? '-'}`,
+    collection: `${sheet.collection?.name ?? '-'}${sheet.collection?.description ? ` - ${sheet.collection.description}` : ''}`,
     garmentType: sheet.garment_type?.name ? `${sheet.garment_type.settings?.code ?? 'N/A'} - ${sheet.garment_type.name}` : '-',
     category: model.subcategory?.category?.[0]?.name ?? '-',
     color: [sheet.color?.settings?.code, sheet.color?.name].filter(Boolean).join(' - ') || '-',
@@ -230,7 +230,7 @@ export const movementTone = (status) => ({ Ingreso: 'success', Movimiento: 'info
 
 // Color de la etiqueta de estado de cada detalle
 export const detailTone = (status) =>
-  ({ [APPROVED]: 'success', [PENDING]: 'warning', [DECLINED]: 'danger', [CANCELLED]: 'gray' })[status] ?? 'gray'
+  ({ [APPROVED]: 'success', [PENDING]: 'warning', [DECLINED]: 'danger', [CANCELLED]: 'orange' })[status] ?? 'gray'
 
 // Nombre de quien registró o actualizó un detalle
 export const personName = (user) => {

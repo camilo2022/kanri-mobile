@@ -174,7 +174,7 @@ const DetailCard = ({ detail, kind, sizeNames, actions = [], onAction, actionsDi
   const collection = originOrder?.production_order?.technical_sheet?.collection
   const total = quantityOf(detail)
   const shown = Object.keys(sizeNames).filter((sizeId) => quantityForSize(detail, sizeId) > 0)
-  const updater = personName(detail.user_updated)
+  const updater = personName(detail.updated_by)
 
   return (
     <View style={styles.detail}>
@@ -190,7 +190,7 @@ const DetailCard = ({ detail, kind, sizeNames, actions = [], onAction, actionsDi
         <Text style={styles.note}>
           {[
             trademark,
-            collection ? `${collection.settings?.code ?? 'N/A'}-${collection.name ?? ''}` : null,
+            collection ? `${collection.name ?? ''} - ${collection.description ?? ''}` : null,
             originDestination ? `Destino ${originDestination}` : null,
           ]
             .filter(Boolean)
@@ -237,7 +237,7 @@ const DetailCard = ({ detail, kind, sizeNames, actions = [], onAction, actionsDi
       ) : null}
 
       <Text style={styles.meta}>
-        Registró {personName(detail.user_created)} · {formatDateTime(detail.created_at)}
+        Registró {personName(detail.created_by)} · {formatDateTime(detail.created_at)}
       </Text>
       {updater !== '—' ? (
         <Text style={styles.meta}>
@@ -349,7 +349,9 @@ const MovementDetailScreen = () => {
   const allowed = can('movements.find')
 
   const [movement, setMovement] = useState(null)
+  const [findSizes, setFindSizes] = useState(null)
   const [statuses, setStatuses] = useState([])
+  const [holdingProcesses, setHoldingProcesses] = useState([])
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   // Acción elegida sobre un detalle (aprobar, rechazar o cancelar); abre la hoja de confirmación
@@ -377,7 +379,9 @@ const MovementDetailScreen = () => {
         if (controller.signal.aborted) return
         shown.current = true
         setMovement(withProductivityOrigins(response.data.movement))
+        setFindSizes(response.data.sizes ?? null)
         setStatuses(response.data.statuses ?? [])
+        setHoldingProcesses(response.data.holding_processes ?? [])
       } catch (error) {
         if (controller.signal.aborted || isCanceled(error)) return
         // Recarga en segundo plano con datos ya en pantalla: un fallo de red o de tiempo no se avisa (M-28: salía el
@@ -398,7 +402,7 @@ const MovementDetailScreen = () => {
     return () => controller.abort()
   }, [allowed, id, toast, version])
 
-  const sizes = useMemo(() => movement?.production_order_detail?.model?.trademark?.sizes ?? [], [movement])
+  const sizes = useMemo(() => findSizes || movement?.production_order_detail?.model?.trademark?.sizes || [], [findSizes, movement])
   const sizeNames = useMemo(() => Object.fromEntries(sizes.map((size) => [size.id, size.name])), [sizes])
   const curve = useMemo(() => (movement ? curveBySize(movement, sizes) : null), [movement, sizes])
 
@@ -446,8 +450,8 @@ const MovementDetailScreen = () => {
       return can('movements.cancel') ? [{ key: 'cancel', label: 'Cancelar', icon: 'slash', variant: 'danger' }] : []
     }
     return [
-      can('movements.approve') ? { key: 'approve', label: 'Aprobar', icon: 'check', variant: 'success' } : null,
       can('movements.decline') ? { key: 'decline', label: 'Rechazar', icon: 'x', variant: 'danger' } : null,
+      can('movements.approve') ? { key: 'approve', label: 'Aprobar', icon: 'check', variant: 'success' } : null,
     ].filter(Boolean)
   }
   const onAction = (key, item) => setDecision({ kind: key, detail: item })
@@ -542,7 +546,7 @@ const MovementDetailScreen = () => {
 
       <PageCard title="Información del movimiento">
         <InfoLine first icon="tag" label="Marca" value={model.trademark?.name} />
-        <InfoLine icon="folder" label="Colección" value={`${sheet.collection?.settings?.code ?? 'N/A'} - ${sheet.collection?.name ?? ''}`} />
+        <InfoLine icon="folder" label="Colección" value={`${sheet.collection?.name ?? '-'} - ${sheet.collection?.description ?? ''}`} />
         <InfoLine icon="scissors" label="Tipo de prenda" value={sheet.garment_type?.name} />
         <InfoLine icon="layers" label="Proceso" value={movement.model?.name} />
         <InfoLine icon="map-pin" label="Destino" value={detail.destination} />
@@ -575,7 +579,7 @@ const MovementDetailScreen = () => {
             movement={movement}
             sizes={sizes}
             saldo={curve?.saldo ?? {}}
-            transferable={movement.transferable ?? null}
+            holdingProcesses={holdingProcesses}
             canSave={can('movements.save')}
             onSaved={reload}
           />

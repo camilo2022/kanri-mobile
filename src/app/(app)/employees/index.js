@@ -1,4 +1,4 @@
-import EmployeeList from '../../../modules/employees/EmployeeList'
+import EmployeeList from '../../../modules/employees/List'
 
 // Listado de empleados (/employees)
 export default EmployeeList

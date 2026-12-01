@@ -1,5 +1,5 @@
-import RuleForm from '../../../modules/rules/RuleForm'
+import RuleCreateForm from '../../../modules/rules/Create'
 
-const RuleCreate = () => <RuleForm />
+const RuleCreateScreen = () => <RuleCreateForm />
 
-export default RuleCreate
+export default RuleCreateScreen

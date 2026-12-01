@@ -7,7 +7,7 @@ import { radius } from '../theme/layout'
  * Etiqueta de estado redondeada (Activo, Inactivo, Aprobado…) con un punto del color del tono, como las de las
  * apps de referencia.
  *
- * @param {'success'|'danger'|'warning'|'info'|'gray'|'purple'} tone
+ * @param {'success'|'danger'|'warning'|'orange'|'info'|'gray'|'purple'} tone
  * @param {boolean} [dot] - Muestra el punto (true por defecto)
  * @param {'sm'|'md'} [size]
  */
@@ -26,6 +26,9 @@ const makeStyles = (t) => ({
   warning: { backgroundColor: t.warningSoft },
   warningText: { color: t.warningDark },
   warningDot: { backgroundColor: t.warning },
+  orange: { backgroundColor: t.tints.orange.bg },
+  orangeText: { color: t.tints.orange.fg },
+  orangeDot: { backgroundColor: t.tints.orange.fg },
   info: { backgroundColor: t.infoSoft },
   infoText: { color: t.isDark ? t.blue : t.blueAccent },
   infoDot: { backgroundColor: t.blue },

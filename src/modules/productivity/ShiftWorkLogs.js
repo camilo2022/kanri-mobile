@@ -66,7 +66,7 @@ const makeStyles = (t) => ({
 // backend ya no calcula unidades, destinos, paradas ni eficiencia: salen de productivityMetrics, como prepare() de
 // productivityDetails/List.js de la web. Duración, paradas, minutos y eficiencia solo cuentan en un trabajo terminado.
 const toLog = (detail, shift, process) => {
-  const metrics = detailMetrics(detail, { process })
+  const metrics = detailMetrics(detail, { process, shift })
   const scanned = !!detail.settings?.scanned_at
   const finished = !!detail.end && scanned
   return {
@@ -243,12 +243,12 @@ const ShiftWorkLogs = ({ id }) => {
           {log.destinations.map((destination) => {
             const total = destination.sizes.reduce((sum, size) => sum + size.quantity, 0)
             return (
-              <View key={destination.production_order_detail_id} style={styles.destination}>
+              <View key={destination.production_order_detail_id ?? destination.destination} style={styles.destination}>
                 <View style={styles.destinationHead}>
                   <Text style={styles.destinationName} numberOfLines={1}>
                     {destination.destination || '-'} · {destination.reference || '-'}
                   </Text>
-                  <StatusPill label={destination.status} tone={workLogTone(destination.status)} />
+                  {destination.status ? <StatusPill label={destination.status} tone={workLogTone(destination.status)} /> : null}
                 </View>
                 <View style={styles.chips}>
                   {destination.sizes.map((size) => (

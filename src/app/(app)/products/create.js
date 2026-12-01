@@ -1,5 +1,5 @@
-import ProductForm from '../../../modules/products/ProductForm'
+import ProductCreateForm from '../../../modules/products/Create'
 
-const ProductCreate = () => <ProductForm />
+const ProductCreateScreen = () => <ProductCreateForm />
 
-export default ProductCreate
+export default ProductCreateScreen

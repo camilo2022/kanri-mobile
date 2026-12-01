@@ -1,4 +1,4 @@
-import TrademarkSettings from '../../../modules/trademarks/TrademarkSettings'
+import TrademarkSettings from '../../../modules/trademarks/Settings'
 import { useRouteParams } from '../../../navigation/params'
 
 // Configuración: tallas y validaciones regex de la marca (/trademarks/settings). El id llega por memoria

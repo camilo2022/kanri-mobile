@@ -1,4 +1,4 @@
-import ProductShow from '../../../modules/products/ProductShow'
+import ProductShow from '../../../modules/products/Show'
 import { useRouteParams } from '../../../navigation/params'
 
 // Ver un producto, solo lectura (/products/view). El id (y la fila del listado, con su ficha técnica) llegan por memoria

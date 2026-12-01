@@ -1,9 +1,9 @@
 import { useRouteParams } from '../../../../navigation/params'
-import WorkflowForm from '../../../../modules/processes/WorkflowForm'
+import WorkflowCreateForm from '../../../../modules/processes/Create'
 
 const ProcessesSubprocessForm = () => {
   const ids = useRouteParams(['id'])
-  return <WorkflowForm level="subprocess" ids={ids} editing={false} />
+  return <WorkflowCreateForm level="subprocess" ids={ids} />
 }
 
 export default ProcessesSubprocessForm

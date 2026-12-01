@@ -1,5 +1,5 @@
-import SupplierTypeForm from '../../../modules/suppliers/SupplierTypeForm'
+import SupplierTypeCreateForm from '../../../modules/suppliers/types/Create'
 
-const SupplierTypeCreate = () => <SupplierTypeForm />
+const SupplierTypeCreate = () => <SupplierTypeCreateForm />
 
 export default SupplierTypeCreate

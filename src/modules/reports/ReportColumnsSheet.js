@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react'
-import { Modal, Pressable, ScrollView, Text, View } from 'react-native'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Animated, Modal, PanResponder, Pressable, ScrollView, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Feather from '@expo/vector-icons/Feather'
 import { useStyles, useTheme } from '../../theme/ThemeContext'
@@ -11,13 +11,19 @@ import SearchInput from '../../components/SearchInput'
 
 /**
  * Configurar columnas (el modal de la web, ReportColumnsModal.js) en pantalla completa.
- * Diferencias por el celular: en vez de arrastrar, cada columna tiene flechas para subir y bajar; la opción de
- * visualización (fecha, formato…) se elige en una hoja desde abajo.
+ * Igual que en la web, el orden se cambia arrastrando: se mantiene presionada el asa de la izquierda de la columna y se
+ * suelta en su nueva posición (la lista se desplaza sola al llegar al borde). La opción de visualización (fecha,
+ * formato…) se elige en una hoja desde abajo.
  *
  * @param {Object} availableFields - Grupos de campos: { [groupKey]: { label, fields: { [id]: field } } }
  * @param {Array} selectedFields - Columnas actuales
  * @param {Function} onSave - (columnas) => void
  */
+const ROW_H = 56
+// Al arrastrar, la lista se desplaza sola cuando el dedo queda a menos de EDGE px del borde (SPEED px por cuadro)
+const EDGE = 70
+const SPEED = 14
+
 const makeStyles = (t) => ({
   root: { flex: 1, backgroundColor: t.bg },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingBottom: 12, backgroundColor: t.surface, borderBottomWidth: 1, borderBottomColor: t.border },
@@ -37,8 +43,11 @@ const makeStyles = (t) => ({
   fieldRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 12, paddingHorizontal: 14, borderTopWidth: 1, borderTopColor: t.border },
   fieldText: { flex: 1, fontFamily: font.inter, fontSize: 14, color: t.text },
   selectedList: { backgroundColor: t.surface, borderRadius: radius.card, overflow: 'hidden', ...cardShadow },
-  selectedRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8, paddingLeft: 12, paddingRight: 4, borderTopWidth: 1, borderTopColor: t.border },
+  // Alto fijo: el arrastre calcula la posición de cada fila a partir de él
+  selectedRow: { flexDirection: 'row', alignItems: 'center', gap: 8, height: ROW_H, paddingRight: 4, backgroundColor: t.surface, borderTopWidth: 1, borderTopColor: t.border },
   selectedFirst: { borderTopWidth: 0 },
+  selectedDragging: { zIndex: 10, elevation: 8, shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } },
+  handle: { width: 40, height: ROW_H, alignItems: 'center', justifyContent: 'center' },
   order: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: t.tertiaryBg },
   orderText: { fontFamily: font.interBold, fontSize: 10, color: t.gray700 },
   selectedBody: { flex: 1, gap: 1 },
@@ -46,7 +55,6 @@ const makeStyles = (t) => ({
   selectedMeta: { fontFamily: font.inter, fontSize: 11, color: t.gray500 },
   display: { color: t.navyText, fontFamily: font.interBold },
   iconBtn: { width: 32, height: 36, alignItems: 'center', justifyContent: 'center' },
-  disabled: { opacity: 0.25 },
   clearAll: { fontFamily: font.interBold, fontSize: 12, color: t.danger },
   empty: { fontFamily: font.inter, fontSize: 13, color: t.textMuted, paddingVertical: 8 },
   footer: { flexDirection: 'row', gap: 10, paddingHorizontal: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: t.border, backgroundColor: t.surface },
@@ -127,16 +135,106 @@ const ReportColumnsSheet = ({ availableFields = {}, selectedFields = [], onSave,
     })
   }
 
-  const move = (index, direction) => {
-    const target = index + direction
-    if (target < 0 || target >= fields.length) return
-    setFields((prev) => {
-      const next = [...prev]
-      const current = next[index]
-      next[index] = next[target]
-      next[target] = current
-      return renumber(next)
-    })
+  // Arrastre: durante el gesto la lista no se reordena; la fila arrastrada sigue al dedo, las demás se corren una fila
+  // y el cambio de orden se guarda al soltar
+  const scrollRef = useRef(null)
+  const viewportRef = useRef(null)
+  const scrollY = useRef(0)
+  const contentH = useRef(0)
+  const viewportH = useRef(0)
+  const viewportTop = useRef(0)
+  const [dragY] = useState(() => new Animated.Value(0))
+  const drag = useRef({ from: -1, target: -1, startScroll: 0, moveDy: 0, moveY: 0, timer: null })
+  const fieldsRef = useRef(fields)
+  const [dragging, setDragging] = useState(null)
+  const [scrollEnabled, setScrollEnabled] = useState(true)
+
+  useEffect(() => {
+    fieldsRef.current = fields
+  }, [fields])
+  useEffect(() => () => clearInterval(drag.current.timer), [])
+
+  // Reposiciona la fila arrastrada (dedo + lo que se desplazó la lista) y calcula a qué lugar caería
+  const refreshDrag = () => {
+    const d = drag.current
+    const last = fieldsRef.current.length - 1
+    const dy = Math.max(-d.from * ROW_H, Math.min((last - d.from) * ROW_H, d.moveDy + scrollY.current - d.startScroll))
+    dragY.setValue(dy)
+    const target = Math.max(0, Math.min(last, Math.round(d.from + dy / ROW_H)))
+    if (target !== d.target) {
+      d.target = target
+      setDragging({ from: d.from, target })
+    }
+  }
+
+  const stopDrag = (commit) => {
+    const d = drag.current
+    clearInterval(d.timer)
+    d.timer = null
+    const { from, target } = d
+    d.from = -1
+    setDragging(null)
+    setScrollEnabled(true)
+    dragY.setValue(0)
+    if (commit && from !== target) {
+      setFields((prev) => {
+        const next = [...prev]
+        next.splice(target, 0, next.splice(from, 1)[0])
+        return renumber(next)
+      })
+    }
+  }
+
+  // Un gesto por fila (se rehace solo cuando cambia la cantidad de columnas). Los refs solo se leen dentro de los
+  // manejadores del gesto, nunca al pintar
+  /* eslint-disable react-hooks/refs */
+  const rowResponders = useMemo(
+    () =>
+      fields.map((_, index) =>
+        PanResponder.create({
+          onStartShouldSetPanResponder: () => true,
+          onPanResponderTerminationRequest: () => false,
+          onPanResponderGrant: (_event, gesture) => {
+            const d = drag.current
+            Object.assign(d, { from: index, target: index, startScroll: scrollY.current, moveDy: 0, moveY: gesture.y0 })
+            viewportRef.current?.measureInWindow((_x, y) => {
+              viewportTop.current = y
+            })
+            setScrollEnabled(false)
+            setDragging({ from: index, target: index })
+            d.timer = setInterval(() => {
+              const h = viewportH.current
+              const top = viewportTop.current
+              const step = d.moveY < top + EDGE ? -SPEED : d.moveY > top + h - EDGE ? SPEED : 0
+              if (!step) return
+              const next = Math.max(0, Math.min(contentH.current - h, scrollY.current + step))
+              if (next === scrollY.current) return
+              scrollY.current = next
+              scrollRef.current?.scrollTo({ y: next, animated: false })
+              refreshDrag()
+            }, 16)
+          },
+          onPanResponderMove: (_event, gesture) => {
+            drag.current.moveDy = gesture.dy
+            drag.current.moveY = gesture.moveY
+            refreshDrag()
+          },
+          onPanResponderRelease: () => stopDrag(true),
+          onPanResponderTerminate: () => stopDrag(false),
+        }),
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [fields.length],
+  )
+  /* eslint-enable react-hooks/refs */
+
+  // Cuánto se corre cada fila mientras otra se arrastra
+  const shiftOf = (index) => {
+    if (!dragging || index === dragging.from) return 0
+    const { from, target } = dragging
+    if (from < target && index > from && index <= target) return -ROW_H
+    if (from > target && index < from && index >= target) return ROW_H
+    return 0
   }
 
   const setDisplay = (dataKey, value) => {
@@ -156,7 +254,16 @@ const ReportColumnsSheet = ({ availableFields = {}, selectedFields = [], onSave,
           </Pressable>
         </View>
 
-        <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+        <View ref={viewportRef} collapsable={false} style={{ flex: 1 }} onLayout={(event) => { viewportH.current = event.nativeEvent.layout.height }}>
+        <ScrollView
+          ref={scrollRef}
+          contentContainerStyle={styles.body}
+          keyboardShouldPersistTaps="handled"
+          scrollEnabled={scrollEnabled}
+          scrollEventThrottle={16}
+          onScroll={(event) => { scrollY.current = event.nativeEvent.contentOffset.y }}
+          onContentSizeChange={(_width, height) => { contentH.current = height }}
+        >
           <View style={styles.section}>
             <Text style={styles.sectionText}>CAMPOS DISPONIBLES</Text>
           </View>
@@ -231,7 +338,18 @@ const ReportColumnsSheet = ({ availableFields = {}, selectedFields = [], onSave,
                 const options = field.display?.options ?? []
                 const current = options.find((option) => option.value === (field.displayValue ?? field.display?.default))
                 return (
-                  <View key={field.data_key} style={[styles.selectedRow, index === 0 && styles.selectedFirst]}>
+                  <Animated.View
+                    key={field.data_key}
+                    style={[
+                      styles.selectedRow,
+                      index === 0 && styles.selectedFirst,
+                      dragging?.from === index && styles.selectedDragging,
+                      { transform: [{ translateY: dragging?.from === index ? dragY : shiftOf(index) }] },
+                    ]}
+                  >
+                    <View style={styles.handle} {...rowResponders[index]?.panHandlers} accessibilityLabel="Mantener y arrastrar para cambiar el orden">
+                      <Feather name="menu" size={18} color={theme.gray500} />
+                    </View>
                     <View style={styles.order}>
                       <Text style={styles.orderText}>{index + 1}</Text>
                     </View>
@@ -248,26 +366,16 @@ const ReportColumnsSheet = ({ availableFields = {}, selectedFields = [], onSave,
                         ) : null}
                       </Text>
                     </View>
-                    <Pressable style={[styles.iconBtn, index === 0 && styles.disabled]} onPress={() => move(index, -1)} disabled={index === 0} accessibilityLabel="Subir">
-                      <Feather name="arrow-up" size={16} color={theme.gray700} />
-                    </Pressable>
-                    <Pressable
-                      style={[styles.iconBtn, index === fields.length - 1 && styles.disabled]}
-                      onPress={() => move(index, 1)}
-                      disabled={index === fields.length - 1}
-                      accessibilityLabel="Bajar"
-                    >
-                      <Feather name="arrow-down" size={16} color={theme.gray700} />
-                    </Pressable>
                     <Pressable style={styles.iconBtn} onPress={() => setFields((prev) => renumber(prev.filter((item) => item.data_key !== field.data_key)))} accessibilityLabel="Quitar columna">
                       <Feather name="x" size={16} color={theme.danger} />
                     </Pressable>
-                  </View>
+                  </Animated.View>
                 )
               })}
             </View>
           ) : null}
         </ScrollView>
+        </View>
 
         <View style={[styles.footer, { paddingBottom: navInsetOf(insets) + 12 }]}>
           <View style={styles.footerButton}>

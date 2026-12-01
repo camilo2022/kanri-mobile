@@ -1,4 +1,4 @@
-import SupplyTypeList from '../../../modules/supplyTypes/SupplyTypeList'
+import SupplyTypeList from '../../../modules/supplyTypes/List'
 
 // Listado de tipos de insumo
 const SupplyTypes = () => <SupplyTypeList />

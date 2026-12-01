@@ -1,5 +1,5 @@
-import UserForm from '../../../modules/users/UserForm'
+import UserCreateForm from '../../../modules/users/Create'
 
-const UserCreate = () => <UserForm />
+const UserCreate = () => <UserCreateForm />
 
 export default UserCreate

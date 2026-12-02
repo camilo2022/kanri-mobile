@@ -75,12 +75,12 @@ const MovementCard = ({ movement, onSelect }) => {
       style={styles.card}
       onPress={onSelect}
       accessibilityRole="button"
-      accessibilityLabel={`Abrir movimiento ${row.reference}`}
+      accessibilityLabel={`Opciones del movimiento ${row.reference}`}
     >
       <View style={styles.top}>
         <Text style={styles.id}>#{row.id}</Text>
         <StatusPill label={row.status} tone={movementTone(row.status)} />
-        <Feather name="chevron-right" size={20} color={theme.gray400} />
+        <Feather name="more-vertical" size={18} color={theme.gray400} />
       </View>
       <Text style={styles.reference} numberOfLines={1}>
         {row.reference}

@@ -8,6 +8,7 @@ import { usePageAction } from '../../context/ChromeContext'
 import { useStyles, useTheme } from '../../theme/ThemeContext'
 import { font } from '../../theme/fonts'
 import { cardShadow, radius, NAV_SPACE } from '../../theme/layout'
+import ActionSheet from '../../components/ActionSheet'
 import DropdownMenu, { MenuHeader, MenuItem } from '../../components/DropdownMenu'
 import Pagination from '../../components/Pagination'
 import SearchInput from '../../components/SearchInput'
@@ -65,31 +66,20 @@ const Stat = ({ label, value, warn = false }) => {
   )
 }
 
-const MovementCard = ({ movement, onOpen, onHistory }) => {
+const MovementCard = ({ movement, onSelect }) => {
   const styles = useStyles(makeStyles)
   const { theme } = useTheme()
   const row = useMemo(() => movementRow(movement), [movement])
   return (
     <Pressable
       style={styles.card}
-      onPress={() => onOpen(row.id)}
+      onPress={onSelect}
       accessibilityRole="button"
       accessibilityLabel={`Abrir movimiento ${row.reference}`}
     >
       <View style={styles.top}>
         <Text style={styles.id}>#{row.id}</Text>
         <StatusPill label={row.status} tone={movementTone(row.status)} />
-        {onHistory ? (
-          <Pressable
-            style={styles.history}
-            onPress={onHistory}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel={`Ver historial del movimiento ${row.reference}`}
-          >
-            <Feather name="clock" size={18} color={theme.blueAccent} />
-          </Pressable>
-        ) : null}
         <Feather name="chevron-right" size={20} color={theme.gray400} />
       </View>
       <Text style={styles.reference} numberOfLines={1}>
@@ -131,6 +121,12 @@ const MovementList = () => {
   const list = useCrudList(fetcher, 'movements', undefined, { column: 'created_at', dir: 'desc', with_stock: true })
   const { rows, pagination, params, loading, refreshing } = list
   const [filterMenu, setFilterMenu] = useState(false)
+  const [selected, setSelected] = useState(null)
+
+  const actionsFor = (movement) => [
+    { icon: 'clock', label: 'Ver historial de cambios', disabled: !movement.has_audits || !can('movements.audit'), onPress: () => open(router, '/audit_timeline', { path: '/movements', permission: 'movements.audit', id: movement.id, title: movementRow(movement).reference }) },
+    { icon: 'eye', label: 'Entrar al movimiento', disabled: !can('movements.find'), onPress: () => open(router, '/movements/view', { id: movement.id }) },
+  ]
 
   if (!allowed) {
     return (
@@ -181,12 +177,7 @@ const MovementList = () => {
           <MovementCard
             key={movement.id}
             movement={movement}
-            onOpen={(id) => open(router, '/movements/view', { id })}
-            onHistory={
-              movement.has_audits && can('movements.audit')
-                ? () => open(router, '/audit_timeline', { path: '/movements', permission: 'movements.audit', id: movement.id, title: movementRow(movement).reference })
-                : null
-            }
+            onSelect={() => setSelected(movement)}
           />
         ))
       )}
@@ -200,6 +191,14 @@ const MovementList = () => {
         onPerPage={list.setPerPage}
       />
     </ScrollView>
+
+    <ActionSheet
+      visible={!!selected}
+      onClose={() => setSelected(null)}
+      title={selected ? movementRow(selected).reference : ''}
+      subtitle={`Movimiento #${selected?.id ?? ''}`}
+      actions={selected ? actionsFor(selected) : []}
+    />
 
     <DropdownMenu visible={filterMenu} onClose={() => setFilterMenu(false)}>
       <MenuHeader title="Filtrar" />

@@ -20,6 +20,7 @@ import Reveal from './Reveal'
 import SearchInput from './SearchInput'
 import StatusPill from './StatusPill'
 import Spinner from './Spinner'
+import MoreDots from './MoreDots'
 
 const makeStyles = (t) => ({
   scroll: { paddingHorizontal: 12, paddingBottom: 110 + NAV_SPACE, gap: 12 },
@@ -50,7 +51,6 @@ const makeStyles = (t) => ({
  */
 export const RecordCard = ({ id, inactive, avatar, name, detail, tags = [], onPress, children }) => {
   const styles = useStyles(makeStyles)
-  const { theme } = useTheme()
   const visibleTags = tags.filter((tag) => (typeof tag === 'string' ? tag : tag.value !== null && tag.value !== undefined && tag.value !== ''))
   return (
     <PressableScale scaleTo={0.975} style={[styles.row, inactive && styles.rowInactive]} onPress={onPress} accessibilityRole="button">
@@ -77,7 +77,7 @@ export const RecordCard = ({ id, inactive, avatar, name, detail, tags = [], onPr
       </View>
       <View style={styles.side}>
         <Text style={styles.idText}>#{id}</Text>
-        {inactive ? <StatusPill label="Inactivo" tone="danger" /> : <Feather name="more-vertical" size={18} color={theme.gray400} />}
+        {inactive ? <StatusPill label="Inactivo" tone="danger" /> : <MoreDots />}
       </View>
     </PressableScale>
   )

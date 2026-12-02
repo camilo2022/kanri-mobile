@@ -28,6 +28,7 @@ import {
   statusOptionsFor,
   statusTone,
 } from './sheetModel'
+import MoreDots from '../../components/MoreDots'
 
 /**
  * Tarjeta de una ficha técnica en la lista (una fila de la tabla de la web), ordenada en tres bloques:
@@ -291,7 +292,7 @@ const SheetCard = ({ sheet, original, error, catalogs, canEdit, onChange, pendin
           </View>
           <View style={styles.headSide}>
             {pick(<StatusBadge status={sheet.status} />, changeStatus, statusOptions.length === 0)}
-            {onPress ? <Feather name="more-vertical" size={18} color={theme.gray400} /> : null}
+            {onPress ? <MoreDots /> : null}
           </View>
         </View>
 

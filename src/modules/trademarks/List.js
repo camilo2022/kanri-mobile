@@ -21,6 +21,7 @@ import StatusPill from '../../components/StatusPill'
 import { open } from '../../navigation/params'
 import { fileUrl } from './fileUrl'
 import ErrorState from '../../components/ErrorState'
+import MoreDots from '../../components/MoreDots'
 
 /**
  * Listado de marcas (Trademarks > List.js de la web) con el patrón móvil: buscador y orden arriba,
@@ -201,7 +202,7 @@ const TrademarkList = () => {
                 </View>
                 <View style={styles.side}>
                   <Text style={styles.idText}>#{row.id}</Text>
-                  {inactive ? <StatusPill label="Inactivo" tone="danger" /> : <Feather name="more-vertical" size={18} color={theme.gray400} />}
+                  {inactive ? <StatusPill label="Inactivo" tone="danger" /> : <MoreDots />}
                 </View>
               </Pressable>
             )

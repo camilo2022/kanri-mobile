@@ -23,6 +23,7 @@ import { listFields, supplyValue } from '../helpers'
 import { BusyOverlay, ImportReportModal } from '../ExcelTransfer'
 import useExcelTransfer from '../useExcelTransfer'
 import ErrorState from '../../../components/ErrorState'
+import MoreDots from '../../../components/MoreDots'
 
 /**
  * Listado de insumos de un tipo de insumo (supplyTypes/supplies/List.js de la web) con el patrón móvil. Además de
@@ -239,7 +240,7 @@ const SupplyList = ({ supplyTypeId, typeName }) => {
                 </View>
                 <View style={styles.side}>
                   <Text style={styles.idText}>#{row.id}</Text>
-                  {inactive ? <StatusPill label="Inactivo" tone="danger" /> : <Feather name="more-vertical" size={18} color={theme.gray400} />}
+                  {inactive ? <StatusPill label="Inactivo" tone="danger" /> : <MoreDots />}
                 </View>
               </Pressable>
             )

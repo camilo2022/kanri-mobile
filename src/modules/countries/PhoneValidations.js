@@ -26,6 +26,7 @@ import FormScreen, { FormFooter, FormScroll } from '../../components/FormScreen'
 import { useDirty } from '../../hooks/useDiscardGuard'
 import { REQUIRED_MESSAGE, requiredErrors } from '../../utils/required'
 import { flagEmoji } from '../../utils/countryFlag'
+import MoreDots from '../../components/MoreDots'
 
 /**
  * Validaciones del teléfono de un país (countries/Settings.js de la web, permiso locations.countries.settings).
@@ -257,7 +258,7 @@ export const PhoneValidationsScreen = ({ countryId, iso2 }) => {
                         </Text>
                       </View>
                       <View style={styles.side}>
-                        {inactive ? <StatusPill label="Inactivo" tone="danger" /> : <Feather name="more-vertical" size={18} color={theme.gray400} />}
+                        {inactive ? <StatusPill label="Inactivo" tone="danger" /> : <MoreDots />}
                       </View>
                     </PressableScale>
                   </Reveal>

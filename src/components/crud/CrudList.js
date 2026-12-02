@@ -28,6 +28,7 @@ import Reveal from '../Reveal'
 import SearchInput from '../SearchInput'
 import StatusPill from '../StatusPill'
 import Spinner from '../Spinner'
+import MoreDots from '../MoreDots'
 
 /**
  * Listado genérico de un catálogo (equivalente a las páginas List.js de la web) con el patrón móvil: buscador y
@@ -342,7 +343,7 @@ const CrudList = ({ config, basePath, parentId, onChildren, subtitle, parentName
                   </View>
                   <View style={styles.side}>
                     <Text style={styles.idText}>#{row.id}</Text>
-                    {inactive ? <StatusPill label="Inactivo" tone="danger" /> : <Feather name="more-vertical" size={18} color={theme.gray400} />}
+                    {inactive ? <StatusPill label="Inactivo" tone="danger" /> : <MoreDots />}
                   </View>
                 </PressableScale>
               </Reveal>

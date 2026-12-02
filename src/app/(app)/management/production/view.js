@@ -9,14 +9,13 @@ import { usePageAction } from '../../../../context/ChromeContext'
 import { useStyles, useTheme } from '../../../../theme/ThemeContext'
 import { font } from '../../../../theme/fonts'
 import { cardShadow, radius, NAV_SPACE } from '../../../../theme/layout'
+import ActionSheet from '../../../../components/ActionSheet'
 import SearchInput from '../../../../components/SearchInput'
 import ProductionManagementService from '../../../../services/productionManagement.service'
 import { processesService } from '../../../../services/processes.service'
 import ProductionFilterSheet from '../../../../modules/productionManagement/ProductionFilterSheet'
 import ProductionSheetCard from '../../../../modules/productionManagement/ProductionSheetCard'
-import ProductionSummaryCard from '../../../../modules/productionManagement/ProductionSummaryCard'
 import ReadyReferencesCard from '../../../../modules/productionManagement/ReadyReferencesCard'
-import { summarize } from '../../../../modules/productionManagement/productionModel'
 import { open, useRouteParams } from '../../../../navigation/params'
 
 /**
@@ -27,7 +26,6 @@ import { open, useRouteParams } from '../../../../navigation/params'
  * permite "Agregar orden" y cada orden "Editar orden" y "Reasignar curva". Al volver de esas pantallas la
  * programación se recarga.
  */
-const ALL = 'all'
 // Fichas que se dibujan de una vez (cada una con 2 fotos y sus órdenes); "Ver más" agrega otras tantas. Dibujar las
 // 620 fichas de C62026 a la vez cerraba la app por memoria
 const PAGE = 10
@@ -38,12 +36,12 @@ const makeStyles = (t) => ({
   heroLabel: { fontFamily: font.interBold, fontSize: 11, letterSpacing: 0.6, color: t.gray500 },
   heroName: { fontFamily: font.montserratBold, fontSize: 19, color: t.textEmphasis },
   heroText: { fontFamily: font.inter, fontSize: 13, color: t.gray600 },
-  heroActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 },
+  heroTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  menuButton: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: t.gray200 },
   heroButton: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: t.border },
   heroButtonText: { fontFamily: font.poppinsSemi, fontSize: 12, color: t.navyText },
   toolbar: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' }, // arriba: el aviso del buscador no baja el botón
   filterButton: { width: 50, height: 50, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: t.surface, borderWidth: 1, borderColor: t.border },
-  filterDot: { position: 'absolute', top: 9, right: 9, width: 9, height: 9, borderRadius: 5, backgroundColor: t.blue },
   count: { fontFamily: font.inter, fontSize: 12, color: t.textMuted },
   list: { gap: 12 },
   group: { gap: 10 },
@@ -83,9 +81,11 @@ const ProductionScreen = () => {
   const [brandId, setBrandId] = useState(null)
   // Fichas ya traídas por marca (caché): { [marca | 'all']: fichas[] }
   const [brandSheets, setBrandSheets] = useState({})
-  const [categoryId, setCategoryId] = useState(ALL)
-  const [subcategoryId, setSubcategoryId] = useState(ALL)
+  // null = aún no se eligió: se usa la primera categoría de la marca y la primera subcategoría de la categoría (como la web)
+  const [categoryId, setCategoryId] = useState(null)
+  const [subcategoryId, setSubcategoryId] = useState(null)
   const [filterOpen, setFilterOpen] = useState(false)
+  const [menu, setMenu] = useState(false)
   const [query, setQuery] = useState('')
   // Referencia elegida en "Por programar": deja solo las fichas con ese código
   const [pickedCode, setPickedCode] = useState('')
@@ -97,16 +97,12 @@ const ProductionScreen = () => {
   usePageAction(data?.collection?.name ?? 'Producción')
 
   // Carga como la web: primero la colección con el árbol de marcas (sin fichas, una sola petición) y luego las fichas
-  // SOLO de la marca elegida (find?trademark_id=), guardadas en caché. "Todas" trae todas las marcas, con avance.
+  // SOLO de la marca elegida (find?trademark_id=), guardadas en caché.
   // Antes se pedían todas las marcas al abrir (1 + N peticiones, 21-40 s en C62026) y la app se cerraba por memoria
-  const [progress, setProgress] = useState(null)
   const fetchBase = useCallback(() => ProductionManagementService.find(id, {}).then((response) => response.data), [id])
   const fetchBrand = useCallback(
     (key) =>
-      (key === ALL
-        ? ProductionManagementService.find(id, undefined, (done, total) => setProgress({ done, total }))
-        : ProductionManagementService.find(id, { trademark_id: key })
-      ).then((response) => response.data?.collection?.technical_sheets ?? []),
+      ProductionManagementService.find(id, { trademark_id: key }).then((response) => response.data?.collection?.technical_sheets ?? []),
     [id],
   )
 
@@ -169,7 +165,7 @@ const ProductionScreen = () => {
   useEffect(() => {
     if (!data || brandKey === null || brandSheets[brandKey] !== undefined) return undefined
     let active = true
-    fetchBrand(brandKey === ALL ? ALL : activeBrand)
+    fetchBrand(activeBrand)
       .then((list) => {
         if (active) setBrandSheets((current) => ({ ...current, [brandKey]: list }))
       })
@@ -187,7 +183,7 @@ const ProductionScreen = () => {
   const refresh = useCallback(() => {
     setRefreshing(true)
     const key = brandKey
-    Promise.all([fetchBase(), key !== null ? fetchBrand(key === ALL ? ALL : key) : Promise.resolve(null)])
+    Promise.all([fetchBase(), key !== null ? fetchBrand(key) : Promise.resolve(null)])
       .then(([fresh, list]) => {
         setData(fresh)
         setBrandSheets(list && key !== null ? { [key]: list } : {})
@@ -214,22 +210,24 @@ const ProductionScreen = () => {
   const sheets = useMemo(() => (brandKey !== null ? (brandSheets[brandKey] ?? []) : []), [brandSheets, brandKey])
   const levels = useMemo(() => data?.levels ?? [], [data])
   const unworkedDates = useMemo(() => data?.unworked_dates ?? [], [data])
-  const summary = useMemo(() => summarize(sheets, levels), [sheets, levels])
-  const brandOptions = [...treeBrands.map((item) => ({ value: item.id, label: item.name, count: item.count })), { value: ALL, label: 'Todas' }]
+  const brandOptions = treeBrands.map((item) => ({ value: item.id, label: item.name, count: item.count }))
   const brand = treeBrands.find((item) => String(item.id) === String(activeBrand))
-  const categoryOptions = brand ? [{ value: ALL, label: 'Todas' }, ...brand.categories.map((cat) => ({ value: cat.id, label: cat.name, count: cat.count }))] : []
-  // La subcategoría se elige dentro de una categoría
-  const category = brand?.categories.find((cat) => String(cat.id) === String(categoryId))
-  const subcategoryOptions = category ? [{ value: ALL, label: 'Todas' }, ...category.subcategories.map((sub) => ({ value: sub.id, label: sub.name, count: sub.count }))] : []
+  const categoryOptions = brand ? brand.categories.map((cat) => ({ value: cat.id, label: cat.name, count: cat.count })) : []
+  // Siempre hay una categoría y una subcategoría elegidas: la que se tocó, o la primera
+  const category = brand?.categories.find((cat) => String(cat.id) === String(categoryId)) ?? brand?.categories[0]
+  const activeCategory = category?.id ?? null
+  const subcategoryOptions = category ? category.subcategories.map((sub) => ({ value: sub.id, label: sub.name, count: sub.count })) : []
+  const subcategory = category?.subcategories.find((sub) => String(sub.id) === String(subcategoryId)) ?? category?.subcategories[0]
+  const activeSubcategory = subcategory?.id ?? null
 
   const chooseBrand = (value) => {
     setBrandId(value)
-    setCategoryId(ALL)
-    setSubcategoryId(ALL)
+    setCategoryId(null)
+    setSubcategoryId(null)
   }
   const chooseCategory = (value) => {
     setCategoryId(value)
-    setSubcategoryId(ALL)
+    setSubcategoryId(null)
   }
 
   // Filtro por marca, categoría, subcategoría, referencia elegida y texto
@@ -237,15 +235,15 @@ const ProductionScreen = () => {
     const text = query.trim().toLowerCase()
     const picked = pickedCode.toLowerCase()
     return sheets
-      .filter((sheet) => brandKey === ALL || String(sheet.product?.trademark?.id) === String(activeBrand))
-      .filter((sheet) => categoryId === ALL || String(sheet.product?.subcategory?.category?.[0]?.id) === String(categoryId))
-      .filter((sheet) => subcategoryId === ALL || String(sheet.product?.subcategory?.id) === String(subcategoryId))
+      .filter((sheet) => String(sheet.product?.trademark?.id) === String(activeBrand))
+      .filter((sheet) => activeCategory === null || String(sheet.product?.subcategory?.category?.[0]?.id) === String(activeCategory))
+      .filter((sheet) => activeSubcategory === null || String(sheet.product?.subcategory?.id) === String(activeSubcategory))
       .filter((sheet) => !picked || codesOf(sheet).some((code) => code.toLowerCase().includes(picked)))
       .filter((sheet) => !text || matchesQuery(sheet, text))
       .sort((a, b) => String(a.product?.code ?? '').localeCompare(String(b.product?.code ?? ''), 'es'))
-  }, [sheets, brandKey, activeBrand, categoryId, subcategoryId, query, pickedCode])
+  }, [sheets, activeBrand, activeCategory, activeSubcategory, query, pickedCode])
 
-  const filterKey = `${brandKey}|${categoryId}|${subcategoryId}|${query}|${pickedCode}`
+  const filterKey = `${brandKey}|${activeCategory}|${activeSubcategory}|${query}|${pickedCode}`
   const limit = paging.key === filterKey ? paging.limit : PAGE
   const pagedSheets = useMemo(() => shownSheets.slice(0, limit), [shownSheets, limit])
   const remaining = shownSheets.length - pagedSheets.length
@@ -281,6 +279,10 @@ const ProductionScreen = () => {
   }
 
   const collection = data.collection
+  const menuActions = [
+    { icon: 'repeat', label: 'Cambiar colección', onPress: () => router.back() },
+    ...(canBuilders ? [{ icon: 'sliders', label: 'G. del Constructor', onPress: () => router.push('/management/production/builders') }] : []),
+  ]
   return (
     <ScrollView
       contentContainerStyle={styles.scroll}
@@ -289,33 +291,20 @@ const ProductionScreen = () => {
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
     >
       <View style={styles.hero}>
-        <Text style={styles.heroLabel}>COLECCIÓN ACTIVA</Text>
-        <Text style={styles.heroName}>{collection.name}</Text>
-        {collection.description ? <Text style={styles.heroText}>{collection.description}</Text> : null}
-        <Text style={styles.heroText}>
-          Código · {collection.settings?.code ?? '—'} · Vigencia · {collection.settings?.start_date ?? '—'} — {collection.settings?.end_date ?? '—'}
-        </Text>
-        <View style={styles.heroActions}>
-          <Pressable style={styles.heroButton} onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Cambiar colección">
-            <Feather name="repeat" size={14} color={theme.navyText} />
-            <Text style={styles.heroButtonText}>Cambiar colección</Text>
+        <View style={styles.heroTop}>
+          <View style={{ flex: 1, gap: 4 }}>
+            <Text style={styles.heroLabel}>COLECCIÓN ACTIVA</Text>
+            <Text style={styles.heroName}>{collection.name}</Text>
+            {collection.description ? <Text style={styles.heroText}>{collection.description}</Text> : null}
+            <Text style={styles.heroText}>
+              Código · {collection.settings?.code ?? '—'} · Vigencia · {collection.settings?.start_date ?? '—'} — {collection.settings?.end_date ?? '—'}
+            </Text>
+          </View>
+          <Pressable style={styles.menuButton} onPress={() => setMenu(true)} accessibilityRole="button" accessibilityLabel="Más acciones">
+            <Feather name="more-vertical" size={20} color={theme.gray700} />
           </Pressable>
-          {canBuilders ? (
-            <Pressable style={styles.heroButton} onPress={() => router.push('/management/production/builders')} accessibilityRole="button" accessibilityLabel="Gestión del constructor">
-              <Feather name="sliders" size={14} color={theme.navyText} />
-              <Text style={styles.heroButtonText}>G. del Constructor</Text>
-            </Pressable>
-          ) : null}
         </View>
       </View>
-
-      {/* El resumen es de las fichas cargadas: la marca elegida (o todas con "Todas") */}
-      <ProductionSummaryCard
-        summary={summary}
-        levels={levels}
-        loading={!brandLoaded}
-        subtitle={brandKey === ALL ? 'Todas las marcas' : (brand?.name ?? 'La marca')}
-      />
 
       <ReadyReferencesCard readyReferences={data.ready_references} search={pickedCode} onPick={setPickedCode} />
       <ReadyReferencesCard
@@ -332,7 +321,6 @@ const ProductionScreen = () => {
         </View>
         <Pressable style={styles.filterButton} onPress={() => setFilterOpen(true)} accessibilityRole="button" accessibilityLabel="Filtrar">
           <Feather name="sliders" size={20} color={theme.gray700} />
-          {categoryId !== ALL ? <View style={styles.filterDot} /> : null}
         </Pressable>
       </View>
 
@@ -344,9 +332,7 @@ const ProductionScreen = () => {
       {!brandLoaded ? (
         <View style={styles.center}>
           <Spinner>
-            <Text style={styles.centerText}>
-              {brandKey === ALL && progress?.total ? `CARGANDO FICHAS · ${progress.done} DE ${progress.total} MARCAS` : 'CARGANDO FICHAS...'}
-            </Text>
+            <Text style={styles.centerText}>CARGANDO FICHAS...</Text>
           </Spinner>
         </View>
       ) : shownSheets.length === 0 ? (
@@ -389,6 +375,8 @@ const ProductionScreen = () => {
         </View>
       )}
 
+      <ActionSheet visible={menu} onClose={() => setMenu(false)} title={collection.name} subtitle="Acciones de la colección" actions={menuActions} />
+
       <ProductionFilterSheet
         visible={filterOpen}
         onClose={() => setFilterOpen(false)}
@@ -396,10 +384,10 @@ const ProductionScreen = () => {
         brand={activeBrand}
         onBrand={chooseBrand}
         categoryOptions={categoryOptions}
-        category={categoryId}
+        category={activeCategory}
         onCategory={chooseCategory}
         subcategoryOptions={subcategoryOptions}
-        subcategory={subcategoryId}
+        subcategory={activeSubcategory}
         onSubcategory={setSubcategoryId}
       />
     </ScrollView>

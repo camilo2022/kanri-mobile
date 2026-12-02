@@ -16,50 +16,47 @@ import Fab from '../../../../components/Fab'
 import SearchInput from '../../../../components/SearchInput'
 import CollectionManagementService from '../../../../services/collectionManagement.service'
 import useCollectionManagement from '../../../../modules/collectionManagement/useCollectionManagement'
-import ChipRow from '../../../../modules/collectionManagement/ChipRow'
-import CollectionProgress from '../../../../modules/collectionManagement/CollectionProgress'
+import ProductionFilterSheet from '../../../../modules/productionManagement/ProductionFilterSheet'
 import PickerSheet from '../../../../modules/collectionManagement/PickerSheet'
 import SheetCard from '../../../../modules/collectionManagement/SheetCard'
-import { applyLocation, buildPayload, formatDate, isNewSheet, sheetReference, statusLabel } from '../../../../modules/collectionManagement/sheetModel'
+import { applyLocation, buildPayload, isNewSheet, sheetReference, statusLabel } from '../../../../modules/collectionManagement/sheetModel'
 import { DISCARD_QUESTION } from '../../../../hooks/useDiscardGuard'
 import { open, useRouteParams } from '../../../../navigation/params'
 
 /**
  * Gestión de Colecciones, paso 2 (/management/collections/view): la colección activa. Arriba el resumen (código,
- * vigencia y avance por estados); luego la navegación Marca → Categoría → Subcategoría con fichas horizontales y la
- * lista de fichas técnicas como tarjetas. El "+" flotante crea una ficha en la subcategoría elegida; las acciones
+ * vigencia); luego el buscador con el icono de filtros (marca → categoría → subcategoría, la primera de cada una por
+ * defecto, como la web) y la lista de fichas técnicas como tarjetas. El "+" flotante crea una ficha en la subcategoría elegida; las acciones
  * secundarias (sincronizar, asociar marca/categoría/subcategoría, guardar cambios, cambiar colección) van en la hoja
  * de acciones. Al tocar una ficha se abren sus acciones (editar, reasignar, descartar o eliminar la fila nueva).
  *
  * Como la tabla web, las fichas editadas quedan pendientes y "Guardar cambios" las envía todas; las que fallan quedan
  * marcadas en rojo (y su marca, categoría y subcategoría con el ícono de alerta).
  */
-const ALL = 'all'
-const sheetsOf = (sub) => sub.sheets
 const totalOf = (subs) => subs.reduce((sum, sub) => sum + sub.total, 0)
 
 const makeStyles = (t) => ({
   scroll: { paddingHorizontal: 12, paddingBottom: 110 + NAV_SPACE, gap: 14 },
-  hero: { backgroundColor: t.surface, borderRadius: radius.card, padding: 16, ...cardShadow },
-  heroTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
-  heroIcon: { width: 48, height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: t.navy },
+  hero: { backgroundColor: t.surface, borderRadius: radius.card, padding: 16, gap: 4, ...cardShadow, borderLeftWidth: 4, borderLeftColor: t.navy },
   heroLabel: { fontFamily: font.interBold, fontSize: 11, letterSpacing: 0.6, color: t.gray500 },
-  heroName: { fontFamily: font.montserratBold, fontSize: 19, color: t.textEmphasis, marginTop: 2 },
-  heroText: { fontFamily: font.inter, fontSize: 13, color: t.gray600, marginTop: 3 },
-  more: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: t.tertiaryBg },
-  divider: { height: 1, backgroundColor: t.border, marginVertical: 14 },
+  heroName: { fontFamily: font.montserratBold, fontSize: 19, color: t.textEmphasis },
+  heroText: { fontFamily: font.inter, fontSize: 13, color: t.gray600 },
+  heroTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  more: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: t.gray200 },
   warnBox: { backgroundColor: t.warningSoft, borderRadius: 12, padding: 12, gap: 8 },
   warnText: { fontFamily: font.inter, fontSize: 13, color: t.warningDark },
   level: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
   levelText: { flex: 1, fontFamily: font.montserratBold, fontSize: 14, color: t.textEmphasis },
   levelHint: { fontFamily: font.inter, fontSize: 12, color: t.textMuted },
+  toolbar: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' }, // arriba: el aviso del buscador no baja el botón
+  filterButton: { width: 50, height: 50, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: t.surface, borderWidth: 1, borderColor: t.border },
   count: { fontFamily: font.inter, fontSize: 12, color: t.textMuted },
   center: { alignItems: 'center', paddingVertical: 40, gap: 10 },
   centerText: { fontFamily: font.montserratBold, fontSize: 11, letterSpacing: 1.5, color: t.gray500 },
   emptyTitle: { fontFamily: font.montserratBold, fontSize: 15, color: t.gray500, textAlign: 'center' },
   emptyText: { fontFamily: font.inter, fontSize: 13, color: t.textMuted, textAlign: 'center' },
   list: { gap: 12 },
-  saveBox: { marginTop: 14, gap: 10 },
+  saveBox: { marginTop: 10, gap: 10 },
   saveText: { fontFamily: font.interSemi, fontSize: 13, color: t.textMuted },
 })
 
@@ -85,14 +82,15 @@ const CollectionScreen = () => {
   const { can } = useAuth()
   const canSave = can('management.collections.save')
   const manager = useCollectionManagement()
-  const { catalogs, catalogError, collection, loadingCollection, loadingSheets, loadedScopes, merged, drafts, errors, draftCount, tree, hasExtras } = manager
+  const { catalogs, catalogError, collection, loadingCollection, loadingSheets, loadedScopes, drafts, errors, draftCount, tree, hasExtras } = manager
   const unsaved = draftCount > 0 || hasExtras
 
   const [brandId, setBrandId] = useState(null)
   const [categoryId, setCategoryId] = useState(null)
-  const [subcategoryId, setSubcategoryId] = useState(ALL)
+  const [subcategoryId, setSubcategoryId] = useState(null)
   const [query, setQuery] = useState('')
   const [menu, setMenu] = useState(false)
+  const [filterOpen, setFilterOpen] = useState(false)
   const [picker, setPicker] = useState(null) // 'brand' | 'category' | 'subcategory' | null
   const [subOptions, setSubOptions] = useState(null)
   const [refreshing, setRefreshing] = useState(false)
@@ -164,30 +162,27 @@ const CollectionScreen = () => {
     repeat()
   })
 
-  const allSheets = useMemo(() => Object.values(merged), [merged])
   // Fichas con errores del último guardado
   const failed = (sheet) => !!errors[sheet.id]
-  const anyFailed = (list) => list.some(failed)
-  const categorySheets = useMemo(() => (category ? category.subcategories.flatMap(sheetsOf) : []), [category])
+  // Siempre hay una subcategoría elegida: la que se tocó, o la primera de la categoría (como las demás elecciones)
+  const subcategory = category?.subcategories.find((s) => String(s.id) === String(subcategoryId)) ?? category?.subcategories[0]
   const visibleSheets = useMemo(() => {
-    const base = subcategoryId === ALL ? categorySheets : (category?.subcategories.find((s) => String(s.id) === String(subcategoryId))?.sheets ?? [])
+    const base = subcategory?.sheets ?? []
     const text = query.trim().toLowerCase()
     const filtered = text
       ? base.filter((sheet) => `${sheetReference(sheet)} ${sheet.code ?? ''} ${sheet.observation ?? ''}`.toLowerCase().includes(text))
       : base
     return [...filtered].sort((a, b) => sheetReference(a).localeCompare(sheetReference(b)))
-  }, [categorySheets, category, subcategoryId, query])
-
-  const subcategory = category?.subcategories.find((s) => String(s.id) === String(subcategoryId))
+  }, [subcategory, query])
 
   const chooseBrand = (value) => {
     setBrandId(value)
     setCategoryId(null)
-    setSubcategoryId(ALL)
+    setSubcategoryId(null)
   }
   const chooseCategory = (value) => {
     setCategoryId(value)
-    setSubcategoryId(ALL)
+    setSubcategoryId(null)
   }
 
   const pickerOptions = useMemo(() => {
@@ -283,7 +278,8 @@ const CollectionScreen = () => {
   // Reasignar: primero la categoría y luego la subcategoría (la marca y la colección no cambian, como en la web)
   const startReassign = (sheet) => setReassign({ sheet, step: 'category' })
   const chooseReassignCategory = (item) => {
-    setReassign((current) => ({ ...current, step: 'subcategory', category: item, options: null }))
+    // PickerSheet se cierra (reassign = null) justo antes de llamar aquí: se parte del valor del render, no del estado
+    setReassign({ sheet: reassign.sheet, step: 'subcategory', category: item, options: null })
     CollectionManagementService.subcategories(item.id)
       .then((response) => setReassign((current) => (current ? { ...current, options: response.data?.subcategories ?? [] } : current)))
       .catch((error) => {
@@ -382,25 +378,18 @@ const CollectionScreen = () => {
       >
         <View style={styles.hero}>
           <View style={styles.heroTop}>
-            <View style={styles.heroIcon}>
-              <Feather name="folder" size={22} color={theme.onBrand} />
-            </View>
-            <View style={{ flex: 1 }}>
+            <View style={{ flex: 1, gap: 4 }}>
               <Text style={styles.heroLabel}>COLECCIÓN ACTIVA</Text>
               <Text style={styles.heroName}>{collection.name}</Text>
+              {collection.description ? <Text style={styles.heroText}>{collection.description}</Text> : null}
               <Text style={styles.heroText}>
-                {collection.description ? `${collection.description} · ` : ''}Código {collection.settings?.code ?? '—'}
-              </Text>
-              <Text style={styles.heroText} numberOfLines={1}>
-                Vigencia {formatDate(collection.settings?.start_date)} — {formatDate(collection.settings?.end_date)}
+                Código · {collection.settings?.code ?? '—'} · Vigencia · {collection.settings?.start_date ?? '—'} — {collection.settings?.end_date ?? '—'}
               </Text>
             </View>
-            <Pressable style={styles.more} onPress={() => setMenu(true)} accessibilityLabel="Más acciones">
-              <Feather name="more-horizontal" size={20} color={theme.gray700} />
+            <Pressable style={styles.more} onPress={() => setMenu(true)} accessibilityRole="button" accessibilityLabel="Más acciones">
+              <Feather name="more-vertical" size={20} color={theme.gray700} />
             </Pressable>
           </View>
-          <View style={styles.divider} />
-          <CollectionProgress sheets={allSheets} title="AVANCE · FICHAS CARGADAS" />
           {canSave && draftCount > 0 ? (
             <View style={styles.saveBox}>
               <Text style={styles.saveText}>
@@ -418,61 +407,21 @@ const CollectionScreen = () => {
           </View>
         ) : null}
 
-        {/* Marcas */}
-        <View>
-          <Level icon="bookmark" title="Marcas" hint={`${tree.length} en la colección`} />
-          {tree.length === 0 ? <Text style={[styles.emptyText, { textAlign: 'left', marginBottom: 8 }]}>No hay marcas en esta colección. Asocia una desde el menú de acciones.</Text> : null}
-          <ChipRow
-            options={tree.map((item) => {
-              const subs = item.categories.flatMap((c) => c.subcategories)
-              return { value: item.id, label: item.name, count: totalOf(subs), alert: anyFailed(subs.flatMap(sheetsOf)) }
-            })}
-            value={brand?.id}
-            onChange={chooseBrand}
-            onAdd={canSave ? () => openPicker('brand') : undefined}
-            addLabel="Asociar marca"
-          />
-        </View>
-
-        {/* Categorías */}
-        {brand ? (
-          <View>
-            <Level icon="folder" title={`Categorías de ${brand.name}`} />
-            {brand.categories.length === 0 ? <Text style={[styles.emptyText, { textAlign: 'left', marginBottom: 8 }]}>Esta marca aún no tiene categorías asociadas.</Text> : null}
-            <ChipRow
-              options={brand.categories.map((item) => {
-                return { value: item.id, label: item.name, count: totalOf(item.subcategories), alert: anyFailed(item.subcategories.flatMap(sheetsOf)) }
-              })}
-              value={category?.id}
-              onChange={chooseCategory}
-              onAdd={canSave ? () => openPicker('category') : undefined}
-              addLabel="Asociar categoría"
-            />
-          </View>
-        ) : null}
-
-        {/* Subcategorías */}
-        {category ? (
-          <View>
-            <Level icon="folder-plus" title="Subcategorías" />
-            <ChipRow
-              options={[
-                { value: ALL, label: 'Todas', count: totalOf(category.subcategories), alert: anyFailed(categorySheets) },
-                ...category.subcategories.map((item) => ({ value: item.id, label: item.name, count: item.total, alert: anyFailed(item.sheets) })),
-              ]}
-              value={subcategoryId}
-              onChange={setSubcategoryId}
-              onAdd={canSave ? () => openPicker('subcategory') : undefined}
-              addLabel="Asociar subcategoría"
-            />
-          </View>
-        ) : null}
+        {tree.length === 0 ? <Text style={styles.emptyText}>No hay marcas en esta colección. Asocia una desde el menú de acciones.</Text> : null}
+        {brand && brand.categories.length === 0 ? <Text style={styles.emptyText}>Esta marca aún no tiene categorías asociadas.</Text> : null}
 
         {/* Fichas técnicas */}
         {category ? (
           <View style={styles.list}>
             <Level icon="file-text" title="Fichas técnicas" />
-            <SearchInput placeholder="Buscar por referencia o código..." onSearch={setQuery} delay={250} />
+            <View style={styles.toolbar}>
+              <View style={{ flex: 1 }}>
+                <SearchInput placeholder="Buscar por referencia o código..." onSearch={setQuery} delay={250} />
+              </View>
+              <Pressable style={styles.filterButton} onPress={() => setFilterOpen(true)} accessibilityRole="button" accessibilityLabel="Filtrar">
+                <Feather name="sliders" size={20} color={theme.gray700} />
+              </Pressable>
+            </View>
             <Text style={styles.count}>
               {visibleSheets.length} {visibleSheets.length === 1 ? 'ficha' : 'fichas'}
               {subcategory ? ` en ${subcategory.name}` : ` en ${category.name}`}
@@ -512,6 +461,20 @@ const CollectionScreen = () => {
           <Text style={styles.emptyText}>Elige una categoría para ver sus subcategorías y fichas técnicas.</Text>
         ) : null}
       </ScrollView>
+
+      <ProductionFilterSheet
+        visible={filterOpen}
+        onClose={() => setFilterOpen(false)}
+        brandOptions={tree.map((item) => ({ value: item.id, label: item.name, count: totalOf(item.categories.flatMap((c) => c.subcategories)) }))}
+        brand={brand?.id}
+        onBrand={chooseBrand}
+        categoryOptions={(brand?.categories ?? []).map((item) => ({ value: item.id, label: item.name, count: totalOf(item.subcategories) }))}
+        category={category?.id}
+        onCategory={chooseCategory}
+        subcategoryOptions={(category?.subcategories ?? []).map((item) => ({ value: item.id, label: item.name, count: item.total }))}
+        subcategory={subcategory?.id}
+        onSubcategory={setSubcategoryId}
+      />
 
       {canSave && category ? <Fab label="Nueva ficha técnica" onPress={newSheet} /> : null}
 

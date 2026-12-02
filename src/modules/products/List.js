@@ -25,6 +25,7 @@ import PickerSheet from '../collectionManagement/PickerSheet'
 import changeSheetStatus from '../technicalSheets/changeSheetStatus'
 import { useToast } from '../../context/ToastContext'
 import ErrorState from '../../components/ErrorState'
+import MoreDots from '../../components/MoreDots'
 
 /**
  * Listado de productos (Products > List.js de la web) con el patrón móvil: buscador y orden arriba, fichas de
@@ -364,7 +365,7 @@ const ProductList = () => {
                           <StatusPill label={sheetStatus ? sheetStatusLabel(sheetStatus) : 'Sin ficha técnica'} tone={sheetStatus ? (SHEET_TONES[sheetStatus] ?? 'gray') : 'gray'} />
                           {inactive ? <StatusPill label="Inactivo" tone="danger" /> : null}
                         </View>
-                        <Feather name="more-vertical" size={18} color={theme.gray400} style={{ marginTop: 1 }} />
+                        <MoreDots />
                       </View>
                     </View>
 

@@ -22,6 +22,7 @@ import { open } from '../../navigation/params'
 import { LEVELS, hasQr, parentIdOf, recordParams, scopeOf } from './levels'
 import QrModal from './QrModal'
 import ErrorState from '../../components/ErrorState'
+import MoreDots from '../../components/MoreDots'
 
 /**
  * Listado de procesos, subprocesos u operaciones (List.js de cada nivel en la web) con el patrón móvil: buscador y
@@ -266,7 +267,7 @@ const WorkflowList = ({ level, ids, subtitle }) => {
                 </View>
                 <View style={styles.side}>
                   <Text style={styles.idText}>#{row.id}</Text>
-                  {inactive ? <StatusPill label="Inactivo" tone="danger" /> : <Feather name="more-vertical" size={18} color={theme.gray400} />}
+                  {inactive ? <StatusPill label="Inactivo" tone="danger" /> : <MoreDots />}
                 </View>
               </Pressable>
             )

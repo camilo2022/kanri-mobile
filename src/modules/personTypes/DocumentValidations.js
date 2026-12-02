@@ -22,6 +22,7 @@ import { open } from '../../navigation/params'
 import FormScreen, { FormFooter, FormScroll } from '../../components/FormScreen'
 import { useDirty } from '../../hooks/useDiscardGuard'
 import { REQUIRED_MESSAGE, requiredErrors } from '../../utils/required'
+import MoreDots from '../../components/MoreDots'
 
 /**
  * Reglas de validación de un tipo de documento (personTypes/documentTypes/Settings.js de la web). Cada regla es
@@ -220,7 +221,7 @@ export const DocumentValidationsScreen = ({ personTypeId, documentTypeId }) => {
                       </Text>
                     </View>
                     <View style={styles.side}>
-                      {inactive ? <StatusPill label="Inactivo" tone="danger" /> : <Feather name="more-vertical" size={18} color={theme.gray400} />}
+                      {inactive ? <StatusPill label="Inactivo" tone="danger" /> : <MoreDots />}
                     </View>
                   </Pressable>
                 )

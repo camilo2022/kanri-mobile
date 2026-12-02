@@ -20,6 +20,7 @@ import SearchInput from '../../../components/SearchInput'
 import StatusPill from '../../../components/StatusPill'
 import { open } from '../../../navigation/params'
 import ErrorState from '../../../components/ErrorState'
+import MoreDots from '../../../components/MoreDots'
 
 /**
  * Listado de tipos de proveedor (SupplierTypes > List.js de la web) con el patrón móvil. Cada tarjeta muestra el
@@ -199,7 +200,7 @@ const SupplierTypeList = () => {
                 </View>
                 <View style={styles.side}>
                   <Text style={styles.idText}>#{row.id}</Text>
-                  {inactive ? <StatusPill label="Inactivo" tone="danger" /> : <Feather name="more-vertical" size={18} color={theme.gray400} />}
+                  {inactive ? <StatusPill label="Inactivo" tone="danger" /> : <MoreDots />}
                 </View>
               </Pressable>
             )

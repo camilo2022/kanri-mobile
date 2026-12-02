@@ -23,6 +23,7 @@ import StatusPill from '../../components/StatusPill'
 import { fileUrl } from './fileUrl'
 import FormScreen from '../../components/FormScreen'
 import useKeyboard from '../../hooks/useKeyboard'
+import MoreDots from '../../components/MoreDots'
 
 /**
  * Gestionar Configuración de una marca (Trademarks > Show.js de la web, permiso trademarks.settings):
@@ -370,7 +371,7 @@ const TrademarkSettings = ({ id }) => {
                   </View>
                   <View style={styles.ruleSide}>
                     <Text style={styles.ruleId}>#{item.id}</Text>
-                    {inactive ? <StatusPill label="Inactivo" tone="danger" /> : <Feather name="more-vertical" size={18} color={theme.gray400} />}
+                    {inactive ? <StatusPill label="Inactivo" tone="danger" /> : <MoreDots />}
                   </View>
                 </Pressable>
               )

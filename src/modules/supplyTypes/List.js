@@ -22,6 +22,7 @@ import StatusPill from '../../components/StatusPill'
 import { BusyOverlay, ImportReportModal } from './ExcelTransfer'
 import useExcelTransfer from './useExcelTransfer'
 import ErrorState from '../../components/ErrorState'
+import MoreDots from '../../components/MoreDots'
 
 /**
  * Listado de tipos de insumo (supplyTypes/List.js de la web) con el patrón móvil: buscador y orden,
@@ -203,7 +204,7 @@ const SupplyTypeList = () => {
                 </View>
                 <View style={styles.side}>
                   <Text style={styles.idText}>#{row.id}</Text>
-                  {inactive ? <StatusPill label="Inactivo" tone="danger" /> : <Feather name="more-vertical" size={18} color={theme.gray400} />}
+                  {inactive ? <StatusPill label="Inactivo" tone="danger" /> : <MoreDots />}
                 </View>
               </Pressable>
             )

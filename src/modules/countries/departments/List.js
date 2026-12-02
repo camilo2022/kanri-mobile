@@ -20,6 +20,7 @@ import PressableScale from '../../../components/PressableScale'
 import Reveal from '../../../components/Reveal'
 import SearchInput from '../../../components/SearchInput'
 import Spinner from '../../../components/Spinner'
+import MoreDots from '../../../components/MoreDots'
 
 /**
  * Listado de departamentos de un país (countries/Departments.js de la web): solo lectura, con el patrón móvil
@@ -166,7 +167,7 @@ const DepartmentsList = ({ parentId, parentName, subtitle }) => {
                 </View>
                 <View style={styles.side}>
                   <Text style={styles.idText}>#{row.id}</Text>
-                  <Feather name="more-vertical" size={18} color={theme.gray400} />
+                  <MoreDots />
                 </View>
               </PressableScale>
             </Reveal>

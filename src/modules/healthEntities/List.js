@@ -24,6 +24,7 @@ import Reveal from '../../components/Reveal'
 import SearchInput from '../../components/SearchInput'
 import StatusPill from '../../components/StatusPill'
 import Spinner from '../../components/Spinner'
+import MoreDots from '../../components/MoreDots'
 
 /**
  * Listado de entidades de salud (List.js de la web) con el patrón móvil: buscador y orden arriba, una tarjeta por registro
@@ -217,7 +218,7 @@ const HealthEntitiesList = () => {
                   </View>
                   <View style={styles.side}>
                     <Text style={styles.idText}>#{row.id}</Text>
-                    {inactive ? <StatusPill label="Inactivo" tone="danger" /> : <Feather name="more-vertical" size={18} color={theme.gray400} />}
+                    {inactive ? <StatusPill label="Inactivo" tone="danger" /> : <MoreDots />}
                   </View>
                 </PressableScale>
               </Reveal>

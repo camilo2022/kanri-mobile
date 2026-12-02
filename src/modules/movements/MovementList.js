@@ -18,6 +18,7 @@ import { open } from '../../navigation/params'
 import MovementsService from '../../services/movements.service'
 import { movementRow, movementTone } from './movementModel'
 import ErrorState from '../../components/ErrorState'
+import MoreDots from '../../components/MoreDots'
 
 /**
  * Listado de movimientos (/movements, igual que movements/List.js de la web): buscador, filtro, paginación del
@@ -68,7 +69,6 @@ const Stat = ({ label, value, warn = false }) => {
 
 const MovementCard = ({ movement, onSelect }) => {
   const styles = useStyles(makeStyles)
-  const { theme } = useTheme()
   const row = useMemo(() => movementRow(movement), [movement])
   return (
     <Pressable
@@ -80,7 +80,7 @@ const MovementCard = ({ movement, onSelect }) => {
       <View style={styles.top}>
         <Text style={styles.id}>#{row.id}</Text>
         <StatusPill label={row.status} tone={movementTone(row.status)} />
-        <Feather name="more-vertical" size={18} color={theme.gray400} />
+        <MoreDots />
       </View>
       <Text style={styles.reference} numberOfLines={1}>
         {row.reference}

@@ -11,8 +11,8 @@ import ActionSheet from './ActionSheet'
 import { useToast } from '../context/ToastContext'
 
 /**
- * Campo para elegir una imagen de la galería (el input type="file" de la web). Muestra la vista previa y valida
- * lo mismo que el backend: JPG, PNG o WEBP de máximo 2 MB.
+ * Campo para elegir una imagen de la galería (el input type="file" de la web). Muestra la vista previa; el tipo y
+ * el peso los valida el backend al guardar (sus errores llegan por `errors`).
  *
  * @param {string} label
  * @param {boolean} [required]
@@ -25,8 +25,6 @@ import { useToast } from '../context/ToastContext'
  *   Cambiar la imagen siempre es un icono dentro del recuadro, sin textos
  * @param {boolean} [camera] - al elegir la imagen se ofrece también tomar la foto con la cámara (hoja Galería / Cámara)
  */
-const MAX_BYTES = 2 * 1024 * 1024
-const TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp']
 
 const makeStyles = (t) => ({
   group: { marginBottom: 16 },
@@ -147,14 +145,6 @@ const ImagePickerField = ({ label, required, errors, uri, onChange, shape = 'rec
     setLocalError(null)
     if (result.canceled || !result.assets?.length) return
     const asset = result.assets[0]
-    if (asset.mimeType && !TYPES.includes(asset.mimeType)) {
-      setLocalError('Extensión inválida. Permitidas jpg, jpeg, png, webp.')
-      return
-    }
-    if (asset.fileSize && asset.fileSize > MAX_BYTES) {
-      setLocalError('Se permite máximo 2 MB.')
-      return
-    }
     const type = asset.mimeType ?? 'image/jpeg'
     const name = asset.fileName ?? `imagen.${{ 'image/png': 'png', 'image/webp': 'webp' }[type] ?? 'jpg'}`
     setLoadingUri(asset.uri)

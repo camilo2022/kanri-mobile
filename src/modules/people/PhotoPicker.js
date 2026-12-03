@@ -19,7 +19,6 @@ import { font } from '../../theme/fonts'
  * @param {Function} onPick - (file | null) => void con el archivo elegido, o null para descartar la nueva
  * @param {string[]} [errors] - errores 422 del campo `photo`
  */
-const MAX_BYTES = 2 * 1024 * 1024
 
 const makeStyles = (t) => ({
   wrap: { alignItems: 'center', gap: 10 },
@@ -59,10 +58,6 @@ const PhotoPicker = ({ preview, name, isNew = false, onPick, errors }) => {
     const isJpg = extension.includes('jpg') || extension.includes('jpeg') || extension === ''
     if (!isPng && !isJpg) {
       toast.error('La foto debe ser JPG o PNG')
-      return
-    }
-    if (asset.fileSize && asset.fileSize > MAX_BYTES) {
-      toast.error('La foto pesa más de 2 MB')
       return
     }
     onPick({
@@ -105,7 +100,7 @@ const PhotoPicker = ({ preview, name, isNew = false, onPick, errors }) => {
           <Feather name="camera" size={16} color="#fff" />
         </View>
       </Pressable>
-      <Text style={styles.hint}>Toca la foto para cambiarla · JPG o PNG, máximo 2 MB</Text>
+      <Text style={styles.hint}>Toca la foto para cambiarla · JPG o PNG</Text>
       {list.map((message, index) => (
         <View key={index} style={styles.error}>
           <Feather name="alert-circle" size={13} color={theme.danger} />

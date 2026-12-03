@@ -28,6 +28,7 @@ import {
   fieldMessages,
   headerOptions,
   keyOf,
+  locateErrors,
   pendingRemovals,
   renamePhoto,
   statusTone,
@@ -124,6 +125,7 @@ const SheetEditor = ({ productId, mode, processId = null }) => {
   )
   const draft = draftState ?? initial
   const [errors, setErrors] = useState({})
+  const [attributes, setAttributes] = useState({})
   const [saving, setSaving] = useState(false)
   const [picker, setPicker] = useState(null)
 
@@ -203,6 +205,7 @@ const SheetEditor = ({ productId, mode, processId = null }) => {
     }
     setSaving(true)
     setErrors({})
+    setAttributes({})
     const payload = buildPayload({
       form: draft.form,
       details: draft.details,
@@ -221,7 +224,8 @@ const SheetEditor = ({ productId, mode, processId = null }) => {
       toast.success(response?.message ?? 'Ficha técnica guardada')
       router.back()
     } catch (error) {
-      setErrors(error?.errors ?? {})
+      setErrors(locateErrors(error?.errors, data.processes))
+      setAttributes(error?.attributes ?? {})
       toast.error(error?.message ?? 'Revisa los campos marcados')
     } finally {
       setSaving(false)
@@ -440,7 +444,14 @@ const SheetEditor = ({ productId, mode, processId = null }) => {
           }}
         />
         {errors && Object.keys(errors).length > 0 ? (
-          <Text style={styles.message}>Hay campos con errores. Revisa las tablas y el encabezado marcados.</Text>
+          <>
+            <Text style={styles.message}>Hay campos con errores. Revisa las tablas y el encabezado marcados.</Text>
+            {Object.entries(errors).map(([key, messages]) => (
+              <Text key={key} style={styles.message}>
+                {attributes[key] ?? key}: {[].concat(messages).join(' ')}
+              </Text>
+            ))}
+          </>
         ) : null}
       </FormScroll>
 

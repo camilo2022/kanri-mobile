@@ -109,7 +109,6 @@ const isShownKey = (key) =>
   FIELD_KEYS.includes(key) || key.startsWith('settings.') || key.includes(MODEL_PRODUCT) || isGroupingKey(key)
 
 // Límite del backend para el PDF de trazos: 10 MB (strokes_file.file, max:10240 en KB)
-const MAX_PDF_BYTES = 10 * 1024 * 1024
 
 // Opciones de una lista con las referencias que ya tiene la orden, aunque no estén en la lista de la ficha
 const withCurrent = (base, ids, product) => [
@@ -474,10 +473,6 @@ const ProductionOrderForm = ({ productId, orderId = null }) => {
     const result = await DocumentPicker.getDocumentAsync({ type: 'application/pdf', copyToCacheDirectory: true })
     if (result.canceled || !result.assets?.length) return
     const asset = result.assets[0]
-    if (asset.size && asset.size > MAX_PDF_BYTES) {
-      toast.error('El PDF de trazos no puede pesar más de 10 MB.')
-      return
-    }
     setField('trazos', { uri: asset.uri, name: asset.name, type: 'application/pdf' })
   }
 

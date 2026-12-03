@@ -27,8 +27,8 @@ const makeStyles = (t) => ({
   itemPressed: { backgroundColor: t.surfaceAlt },
   label: { flex: 1, fontFamily: font.poppinsSemi, fontSize: 15, color: t.text },
   disabled: { opacity: 0.4 },
-  cancel: { alignItems: 'center', justifyContent: 'center', minHeight: 48, marginTop: 8, borderRadius: radius.button, backgroundColor: t.surfaceAlt },
-  cancelText: { fontFamily: font.poppinsSemi, fontSize: 15, color: t.gray700 },
+  cancel: { alignItems: 'center', justifyContent: 'center', minHeight: 48, marginTop: 8, borderRadius: radius.button, backgroundColor: t.danger },
+  cancelText: { fontFamily: font.poppinsSemi, fontSize: 15, color: t.onBrand },
 })
 
 const ActionSheet = ({ visible, onClose, title, subtitle, actions = [] }) => {

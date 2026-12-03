@@ -108,7 +108,6 @@ const makeStyles = (t) => ({
   processName: { fontFamily: font.interSemi, fontSize: 13, color: t.gray800 },
 })
 
-const MAX_BYTES = 2048 * 1024 // el backend acepta máximo 2 MB por foto
 const NONE = '__none'
 
 const SheetCard = ({ sheet, original, error, catalogs, canEdit, onChange, pending = false, hasErrors = false, onPress }) => {
@@ -181,10 +180,6 @@ const SheetCard = ({ sheet, original, error, catalogs, canEdit, onChange, pendin
   const receive = (field, result) => {
     if (result.canceled || !result.assets?.length) return
     const asset = result.assets[0]
-    if (asset.fileSize && asset.fileSize > MAX_BYTES) {
-      toast.error('La foto pesa más de 2 MB. Elige una más liviana.')
-      return
-    }
     onChange((current) => ({ ...current, [field]: { local: true, uri: asset.uri, mimeType: asset.mimeType, original: current[field]?.local ? current[field].original : current[field] } }))
   }
   const fromGallery = async (field) => receive(field, await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.6 }))

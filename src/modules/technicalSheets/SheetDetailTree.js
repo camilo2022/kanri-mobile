@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Pressable, Switch, Text, View } from 'react-native'
 import Feather from '@expo/vector-icons/Feather'
 import { useConfirm } from '../../context/ConfirmContext'
@@ -32,6 +32,7 @@ import {
   typologyOptions,
 } from './sheetModel'
 import Appear from '../../components/Appear'
+import { useErrorReveal } from '../../components/FormScreen'
 
 /**
  * Árbol de la ficha: cada proceso con sus tablas, y dentro sus subprocesos (con tablas) y operaciones (solo tabla
@@ -117,6 +118,9 @@ const DetailBlock = ({ kind, item, modelType, detailKey, ctx, nested, hasNested 
   // El backend indexa los errores de las tablas por el id del modelo (proceso, subproceso u operación), como la web
   const index = item.id
   const hasErrors = hasDetailErrors(ctx.errors, index)
+  // Al fallar el guardado, la pantalla se desplaza hasta el primer puesto con errores
+  const blockRef = useRef(null)
+  useErrorReveal(blockRef, hasErrors ? ctx.errors : null)
   // Secuencia: el backend lo indexa por id del modelo; retiros fallidos: bajo el padre del retirado
   const ownErrors = itemErrors(ctx.errors, item.id, ctx.removedDetails ?? [], detailKey)
   const automatic = kind === 'subprocess' && isAutomatic(item)
@@ -252,25 +256,29 @@ const DetailBlock = ({ kind, item, modelType, detailKey, ctx, nested, hasNested 
   const tableHead = (title, type, table) => {
     const switchDisabled = !editable || !hasStructure(table) || locked
     const refreshDisabled = !editable || !hasStructure(schema?.[type]) || !structureDiffers(type) || locked
+    const messages = tableErrors(ctx.errors, index, type) ?? []
     return (
-      <View style={styles.tableHead}>
-        <Text style={styles.tableTitle}>{title}</Text>
-        <ErrorNote messages={tableErrors(ctx.errors, index, type)} size={18} />
-        <Text style={styles.controlLabel}>Recibe información</Text>
-        <Switch
-          value={!!table.insert_values}
-          disabled={switchDisabled}
-          onValueChange={(value) => updateSettings(type, { insert_values: value })}
-          trackColor={{ true: theme.navyText, false: theme.gray300 }}
-          thumbColor="#fff"
-          activeThumbColor="#fff"
-        />
-        {ctx.showStructure ? (
-          <Pressable onPress={() => updateStructure(type)} disabled={refreshDisabled} style={[styles.refresh, refreshDisabled && styles.disabled]} accessibilityLabel="Actualizar estructura">
-            <Feather name="refresh-cw" size={16} color={theme.navyText} />
-          </Pressable>
-        ) : null}
-      </View>
+      <>
+        <View style={styles.tableHead}>
+          <Text style={styles.tableTitle}>{title}</Text>
+          <ErrorNote messages={tableErrors(ctx.errors, index, type)} size={18} />
+          <Text style={styles.controlLabel}>Recibe información</Text>
+          <Switch
+            value={!!table.insert_values}
+            disabled={switchDisabled}
+            onValueChange={(value) => updateSettings(type, { insert_values: value })}
+            trackColor={{ true: theme.navyText, false: theme.gray300 }}
+            thumbColor="#fff"
+            activeThumbColor="#fff"
+          />
+          {ctx.showStructure ? (
+            <Pressable onPress={() => updateStructure(type)} disabled={refreshDisabled} style={[styles.refresh, refreshDisabled && styles.disabled]} accessibilityLabel="Actualizar estructura">
+              <Feather name="refresh-cw" size={16} color={theme.navyText} />
+            </Pressable>
+          ) : null}
+        </View>
+        {messages.length > 0 ? <Text style={styles.error}>{[].concat(messages).join(' ')}</Text> : null}
+      </>
     )
   }
 
@@ -278,7 +286,7 @@ const DetailBlock = ({ kind, item, modelType, detailKey, ctx, nested, hasNested 
   const hasDinamic = !isOperation
 
   return (
-    <View style={[styles.block, !isProcess && styles.blockNested]}>
+    <View ref={blockRef} collapsable={false} style={[styles.block, !isProcess && styles.blockNested]}>
       <Pressable onPress={() => expandable && setOpen((value) => !value)} disabled={!expandable} style={styles.head}>
         {expandable ? <Feather name={open ? 'chevron-down' : 'chevron-right'} size={18} color={theme.gray700} /> : null}
         <Text style={[styles.title, kind === 'subprocess' && styles.titleSub, kind === 'operation' && styles.titleOp]} numberOfLines={2}>

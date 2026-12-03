@@ -13,7 +13,6 @@ import { FieldLabel } from '../../components/forms'
  * al tocarla se ve en grande. Una foto nueva se guarda como { local: true, uri, mimeType, original } y se renombra al
  * guardar (`<referencia>-D` / `<referencia>-T`, lo que exige el backend). "Deshacer" vuelve a la foto anterior.
  */
-const MAX_BYTES = 2048 * 1024 // el backend acepta máximo 2 MB
 
 const makeStyles = (t) => ({
   group: { marginBottom: 16 },
@@ -65,10 +64,6 @@ const PhotoField = ({ label, photo, onChange, disabled, errors = [] }) => {
   const receive = (result) => {
     if (result.canceled || !result.assets?.length) return
     const asset = result.assets[0]
-    if (asset.fileSize && asset.fileSize > MAX_BYTES) {
-      toast.error('La foto pesa más de 2 MB. Elige una más liviana.')
-      return
-    }
     // `original` conserva la foto guardada para poder deshacer
     onChange({ local: true, uri: asset.uri, mimeType: asset.mimeType, original: photo?.local ? photo.original : photo })
   }

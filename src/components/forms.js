@@ -111,7 +111,7 @@ export const normalizeSearch = (text) =>
     .toLowerCase()
     .trim()
 
-export const InputField = ({ ref, icon, label, required, errors, value, onChangeText, upper = false, prefix, bare = false, deferred = false, onFocus, onBlur, ...rest }) => {
+export const InputField = ({ ref, icon, label, required, errors, value, onChangeText, upper = false, prefix, bare = false, deferred = false, onFocus, onBlur, style, ...rest }) => {
   const styles = useStyles(makeStyles)
   const { theme } = useTheme()
   const [focused, setFocused] = useState(false)
@@ -181,7 +181,7 @@ export const InputField = ({ ref, icon, label, required, errors, value, onChange
           ref={setInputRef}
           value={local ?? value ?? ''}
           onChangeText={change}
-          style={[styles.input, bare && styles.bareText]}
+          style={[styles.input, bare && styles.bareText, style]}
           placeholderTextColor={theme.gray400}
           autoCapitalize={upper ? 'characters' : 'none'}
           {...chainProps}

@@ -438,6 +438,42 @@ const withBooleans = (values, fields) => {
   return out
 }
 
+/**
+ * Ubica los errores que el backend no indexa por el id del modelo: los de `technical_sheet_details` sin id (retiros) y
+ * los `technical_sheet_details.<n>` de agregar bajo un padre Aprobado, donde n es la posición en la lista enviada. Se
+ * buscan los nombres de los procesos, subprocesos y operaciones de la ficha dentro del mensaje y el error se cuelga del
+ * primero que aparezca, para que se marque ese puesto en la ficha. Lo que no se pueda ubicar queda como llegó.
+ */
+export const locateErrors = (errors, processes) => {
+  const items = []
+  toList(processes).forEach((process) => {
+    items.push({ id: process.id, name: process.name })
+    toList(process.subprocesses).forEach((subprocess) => {
+      items.push({ id: subprocess.id, name: subprocess.name })
+      toList(subprocess.operations).forEach((operation) => items.push({ id: operation.id, name: operation.name }))
+    })
+  })
+  const out = {}
+  const add = (key, message) => {
+    out[key] = [...(out[key] ?? []), message]
+  }
+  Object.entries(errors ?? {}).forEach(([key, messages]) => {
+    const list = [].concat(messages)
+    if (key !== 'technical_sheet_details' && !/^technical_sheet_details\.\d+$/.test(key)) {
+      list.forEach((message) => add(key, message))
+      return
+    }
+    list.forEach((message) => {
+      const text = String(message)
+      const found = items
+        .filter((item) => item.name && text.includes(item.name))
+        .sort((a, b) => text.indexOf(a.name) - text.indexOf(b.name))[0]
+      add(found ? `technical_sheet_details.${found.id}` : key, message)
+    })
+  })
+  return out
+}
+
 /** Mensajes de un campo como lista */
 export const fieldMessages = (errors, field) => {
   const value = errors?.[field]

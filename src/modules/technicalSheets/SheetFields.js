@@ -35,6 +35,7 @@ const makeStyles = (t) => ({
   derivedText: { fontFamily: font.montserrat, fontSize: 13, color: t.textEmphasis, textAlign: 'center', minHeight: 24, textAlignVertical: 'center' },
   cellIcon: { position: 'absolute', right: 5, top: 0, bottom: 0, justifyContent: 'center' },
   cellError: { backgroundColor: t.dangerSoft, paddingRight: 24 },
+  cellMessage: { fontFamily: font.inter, fontSize: 11, lineHeight: 14, color: t.danger, textAlign: 'center', paddingHorizontal: 2, paddingBottom: 4 },
   star: { color: t.danger },
   message: { fontFamily: font.inter, fontSize: 12, color: t.danger, marginTop: 4 },
 })
@@ -235,6 +236,7 @@ export const SheetDynamicRows = ({ table, index, rows, models, catalogsData, dis
                           onChange={(value) => onChangeCell(row.id, field.field, value)}
                         />
                       </View>
+                      {(cellErrs ?? []).length > 0 ? <Text style={styles.cellMessage}>{[].concat(cellErrs).join(' ')}</Text> : null}
                       <ErrorNote variant="popover" messages={cellErrs} size={15} style={styles.cellIcon} />
                     </View>
                   )
@@ -312,6 +314,7 @@ export const SheetStaticFields = ({ table, index, values, models, catalogsData, 
                           onChange={(value) => onChangeCell(cell.field, value)}
                         />
                       </View>
+                      {cellErrs.length > 0 ? <Text style={styles.cellMessage}>{[].concat(cellErrs).join(' ')}</Text> : null}
                       <ErrorNote variant="popover" messages={cellErrs} size={15} style={styles.cellIcon} />
                     </View>
                   )

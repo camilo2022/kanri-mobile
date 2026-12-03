@@ -82,7 +82,6 @@ const ACCOUNT_TYPES = { url: '/typification/account_types/all', listKey: 'accoun
 
 // Subtipo de archivo "certificado bancario" (el mismo id fijo que envía la web)
 const BANK_CERTIFICATE_SUBTYPE = 17
-const MAX_PDF_BYTES = 10 * 1024 * 1024
 // La web limita la fecha de nacimiento a personas entre 18 y 90 años
 const MIN_AGE = 18
 const MAX_AGE = 90
@@ -281,10 +280,6 @@ const SupplierCreate = ({ typeId }) => {
       const isPdf = file.mimeType === 'application/pdf' || /\.pdf$/i.test(file.name ?? '')
       if (!isPdf) {
         toast.error('El certificado debe ser un archivo PDF')
-        return
-      }
-      if (file.size && file.size > MAX_PDF_BYTES) {
-        toast.error('El certificado no puede pesar más de 10 MB')
         return
       }
       setCertificate({ uri: file.uri, name: file.name ?? 'certificado.pdf', type: 'application/pdf', size: file.size })

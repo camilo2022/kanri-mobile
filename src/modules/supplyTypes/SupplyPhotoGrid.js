@@ -22,7 +22,6 @@ import PhotoViewer from '../products/PhotoViewer'
  * @param {Function} [props.onRemoveFile] - (id) => void
  * @param {boolean} [props.invalid]
  */
-const MAX_BYTES = 2 * 1024 * 1024
 const TYPES = ['image/jpeg', 'image/jpg', 'image/png']
 const SIZE = 76
 
@@ -93,10 +92,6 @@ const SupplyPhotoGrid = ({ files = [], uploads = [], multiple, onAdd, onRemoveUp
     for (const asset of result.assets) {
       if (asset.mimeType && !TYPES.includes(asset.mimeType)) {
         toast.error('La foto debe ser JPG o PNG')
-        continue
-      }
-      if (asset.fileSize && asset.fileSize > MAX_BYTES) {
-        toast.error('La foto pesa más de 2 MB')
         continue
       }
       const type = asset.mimeType ?? 'image/jpeg'

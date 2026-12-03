@@ -38,6 +38,7 @@ const makeStyles = (t) => ({
   block: { gap: 8, marginTop: 14 },
   label: { fontFamily: font.interBold, fontSize: 10, letterSpacing: 0.8, color: t.gray500 },
   hint: { fontFamily: font.inter, fontSize: 12, color: t.textMuted },
+  errorText: { fontFamily: font.interSemi, fontSize: 12, color: t.danger },
   warnText: { fontFamily: font.interSemi, fontSize: 12, color: t.warningDark },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 999, paddingHorizontal: 14, minHeight: 40, backgroundColor: t.navy },
@@ -120,6 +121,8 @@ const MovementTransfer = ({ movement, sizes, saldo, received = {}, holdingProces
   const [chosen, setChosen] = useState(null) // proceso elegido, mientras se confirma
   const [observation, setObservation] = useState('')
   const [saving, setSaving] = useState(false)
+  // Errores 422 del backend (clave quantities.N.quantity: N es la posición de la talla en lo enviado)
+  const [errors, setErrors] = useState({})
 
   // Referencias donde se puede reasignar (permiso de guardar; sin él no hay nada que cargar)
   useEffect(() => {
@@ -208,6 +211,7 @@ const MovementTransfer = ({ movement, sizes, saldo, received = {}, holdingProces
   }
 
   const reset = () => {
+    setErrors({})
     setRequested({})
     setDistribution({})
     setTarget(null)
@@ -240,12 +244,15 @@ const MovementTransfer = ({ movement, sizes, saldo, received = {}, holdingProces
     }
 
     setSaving(true)
+    setErrors({})
     try {
       const response = await MovementsService.save(payload)
       toast.success(response?.message || 'Traslado realizado correctamente')
       reset()
       onSaved()
     } catch (error) {
+      setErrors(error?.errors ?? {})
+      setChosen(null)
       const fieldError = error?.errors ? Object.values(error.errors).flat()[0] : null
       toast.error(fieldError ?? error?.error?.message ?? error?.message ?? 'No fue posible realizar el traslado')
     } finally {
@@ -353,6 +360,8 @@ const MovementTransfer = ({ movement, sizes, saldo, received = {}, holdingProces
           const isLocked = locked(size.id)
           const short = totals.shortage[size.id] ?? 0
           const inputDisabled = !canSave || isLocked || (pending && !short) || (num(saldo[size.id]) <= 0 && !short)
+          const sentIndex = sizes.filter((item) => num(requested[item.id]) > 0).findIndex((item) => item.id === size.id)
+          const sizeErrors = [].concat(errors[`quantities.${sentIndex}.quantity`] ?? [])
           const moves = movementsForSize(sizes, size.id, totals.used, distribution)
           return (
             <View key={size.id} style={[styles.row, isLocked && styles.rowLocked]}>
@@ -361,6 +370,7 @@ const MovementTransfer = ({ movement, sizes, saldo, received = {}, holdingProces
                 <Text style={styles.rowInfo}>
                   Disponible {totals.remaining[size.id] ?? 0} de {num(received[size.id])}
                 </Text>
+                {sizeErrors.length > 0 ? <Text style={styles.errorText}>{sizeErrors.join(' ')}</Text> : null}
                 {moves.map((move) => (
                   <Text key={move.key} style={styles.rowInfo}>
                     {move.label}: {move.quantity}

@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useState } from 'react'
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native'
+import { ActivityIndicator, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native'
 import Feather from '@expo/vector-icons/Feather'
 import { useStyles, useTheme } from '../../theme/ThemeContext'
 import { font } from '../../theme/fonts'
@@ -16,7 +16,13 @@ import { font } from '../../theme/fonts'
  *   total de nivel 1 y quedan ocultas hasta tocar el botón + de ese total (como la web). Sin levels, tabla plana.
  */
 const INDEX_WIDTH = 44
-const CELL_WIDTH = 150
+// Cada columna se ajusta a su contenido más largo (encabezado o celda), entre un mínimo y 500 px
+const MIN_WIDTH = 60
+const MAX_WIDTH = 500
+const CELL_PAD = 22
+// Ancho aproximado del texto (Montserrat 13): las mayúsculas pesan más que las minúsculas
+const textWidth = (text, factor = 1) =>
+  Array.from(String(text)).reduce((total, char) => total + (/[A-ZÁÉÍÓÚÑ]/.test(char) ? 10.5 : /[0-9]/.test(char) ? 8.5 : 7.8), 0) * factor
 
 const makeStyles = (t) => ({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, paddingVertical: 4 },
@@ -31,10 +37,10 @@ const makeStyles = (t) => ({
   indexText: { fontFamily: font.montserratBold, fontSize: 12, color: t.textMuted },
   toggle: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: t.infoSoft },
   detailRow: { opacity: 0.85 },
-  headCell: { width: CELL_WIDTH, padding: 8, alignItems: 'center', justifyContent: 'center', borderRightWidth: 1, borderBottomWidth: 1, borderColor: t.border },
+  headCell: { paddingHorizontal: 8, paddingVertical: 6, alignItems: 'center', justifyContent: 'center', borderRightWidth: 1, borderBottomWidth: 1, borderColor: t.border },
   headText: { fontFamily: font.montserratBold, fontSize: 12, color: t.textEmphasis, textAlign: 'center' },
-  cell: { width: CELL_WIDTH, padding: 8, alignItems: 'center', justifyContent: 'center', borderRightWidth: 1, borderBottomWidth: 1, borderColor: t.border, backgroundColor: t.surface },
-  cellValue: { fontFamily: font.montserrat, fontSize: 13, color: t.textEmphasis, textAlign: 'center' },
+  cell: { paddingHorizontal: 8, paddingVertical: 3, alignItems: 'center', justifyContent: 'center', borderRightWidth: 1, borderBottomWidth: 1, borderColor: t.border, backgroundColor: t.surface },
+  cellValue: { fontFamily: font.montserrat, fontSize: 13, lineHeight: 17, color: t.textEmphasis, textAlign: 'center' },
   hint: { fontFamily: font.inter, fontSize: 11, color: t.textMuted, textAlign: 'center' },
   center: { alignItems: 'center', paddingVertical: 36, gap: 8 },
   emptyTitle: { fontFamily: font.montserratBold, fontSize: 15, color: t.textEmphasis },
@@ -68,11 +74,13 @@ const buildRows = (rows, levels, openRows) => {
   return [...result, ...details]
 }
 
+const COL_STEP = 4 // la ventana de columnas se mueve de a 4 para no redibujar en cada pixel
+const COL_SPARE = 4 // columnas de reserva a cada lado de la pantalla
 const FIRST_ROWS = 15
 const ROWS_STEP = 20
 
 // Una fila de la tabla. Con memo solo se vuelve a dibujar si cambia su propio dato, no toda la tabla
-const ReportRow = memo(function ReportRow({ row, index, number, fields, upperFields, hasDetails, open, isDetail, onToggle, styles, iconColor }) {
+const ReportRow = memo(function ReportRow({ row, index, number, fields, widths, offsets, from, to, upperFields, hasDetails, open, isDetail, onToggle, styles, iconColor }) {
   return (
     <View style={[styles.row, isDetail && styles.detailRow]}>
       <View style={styles.indexCell}>
@@ -90,17 +98,19 @@ const ReportRow = memo(function ReportRow({ row, index, number, fields, upperFie
           <Text style={styles.indexText}>{number}</Text>
         )}
       </View>
-      {fields.map((label) => {
+      <View style={{ width: offsets[from] }} />
+      {fields.slice(from, to).map((label) => {
         const cell = row[label] ?? {}
         const value = cell.value ?? '-'
         const text = upperFields.has(label) && typeof value === 'string' ? value.toUpperCase() : String(value)
         const style = cell.style ?? {}
         return (
-          <View key={label} style={[styles.cell, style.background ? { backgroundColor: style.background } : null, leftBorder(style.borderLeft)]}>
+          <View key={label} style={[styles.cell, { width: widths[label] }, style.background ? { backgroundColor: style.background } : null, leftBorder(style.borderLeft)]}>
             <Text style={[styles.cellValue, style.color ? { color: style.color } : null]}>{text}</Text>
           </View>
         )
       })}
+      <View style={{ width: offsets[fields.length] - offsets[to] }} />
     </View>
   )
 })
@@ -129,6 +139,42 @@ const ReportResults = ({ reportName, rows = [], fields = [], selectedFields = []
     () => new Set(fields.filter((label) => selectedFields.some((item) => item.label === label && (item.groupLabel === 'Procesos' || item.label === 'Estado')))),
     [fields, selectedFields],
   )
+  // Ancho de cada columna: el del texto más largo que lleva (mayúsculas pesan más), con tope de 500 px
+  const widths = useMemo(() => {
+    const result = {}
+    fields.forEach((label) => {
+      let longest = textWidth(label, 1.08)
+      rows.forEach((row) => {
+        const value = row[label]?.value ?? '-'
+        const text = upperFields.has(label) && typeof value === 'string' ? value.toUpperCase() : value
+        longest = Math.max(longest, textWidth(text))
+      })
+      result[label] = Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, Math.ceil(longest) + CELL_PAD))
+    })
+    return result
+  }, [fields, rows, upperFields])
+  // Columnas dibujadas: solo las que están en pantalla (más unas de reserva a cada lado). Con 70 columnas y 50 filas serían
+  // miles de celdas a la vez; los huecos se rellenan con espacios del ancho de las columnas que no se dibujan
+  const offsets = useMemo(() => {
+    const result = [0]
+    fields.forEach((label) => result.push(result[result.length - 1] + widths[label]))
+    return result
+  }, [fields, widths])
+  const { width: screenWidth } = useWindowDimensions()
+  const [range, setRange] = useState({ x: 0 })
+  const windowOf = (x) => {
+    let first = 0
+    while (first < fields.length - 1 && offsets[first + 1] <= x) first += 1
+    let last = first
+    while (last < fields.length && offsets[last] < x + screenWidth) last += 1
+    return { from: Math.max(0, Math.floor(first / COL_STEP) * COL_STEP - COL_SPARE), to: Math.min(fields.length, Math.ceil(last / COL_STEP) * COL_STEP + COL_SPARE) }
+  }
+  const { from, to } = windowOf(range.x)
+  const onScrollX = (event) => {
+    const x = Math.max(0, event.nativeEvent.contentOffset.x - INDEX_WIDTH)
+    const next = windowOf(x)
+    if (next.from !== from || next.to !== to) setRange({ x })
+  }
   // Se dibujan unas pocas filas primero y el resto por tandas: pintar 50-100 filas con todas sus columnas de una vez
   // congela el celular
   const [progress, setProgress] = useState({ rows, count: FIRST_ROWS })
@@ -161,19 +207,21 @@ const ReportResults = ({ reportName, rows = [], fields = [], selectedFields = []
       ) : (
         <>
           <View style={styles.tableBox}>
-            <ScrollView horizontal showsHorizontalScrollIndicator>
+            <ScrollView horizontal showsHorizontalScrollIndicator onScroll={onScrollX} scrollEventThrottle={64}>
               <View>
                 <View style={[styles.row, styles.headRow]}>
                   <View style={styles.indexCell}>
                     <Text style={styles.headText}>#</Text>
                   </View>
-                  {fields.map((label) => (
-                    <View key={label} style={styles.headCell}>
+                  <View style={{ width: offsets[from] }} />
+                  {fields.slice(from, to).map((label) => (
+                    <View key={label} style={[styles.headCell, { width: widths[label] }]}>
                       <Text style={styles.headText} numberOfLines={2}>
                         {label}
                       </Text>
                     </View>
                   ))}
+                  <View style={{ width: offsets[fields.length] - offsets[to] }} />
                 </View>
                 {visible.slice(0, shown).map(({ row, index, details, detail }) => (
                   <ReportRow
@@ -182,6 +230,10 @@ const ReportResults = ({ reportName, rows = [], fields = [], selectedFields = []
                     index={index}
                     number={offset + index + 1}
                     fields={fields}
+                    widths={widths}
+                    offsets={offsets}
+                    from={from}
+                    to={to}
                     upperFields={upperFields}
                     hasDetails={details?.length > 0}
                     open={openRows.includes(index)}

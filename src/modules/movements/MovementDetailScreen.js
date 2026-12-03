@@ -366,6 +366,13 @@ const MovementDetailScreen = () => {
   // Ya hay un movimiento en pantalla (las recargas que fallan por red no avisan)
   const shown = useRef(false)
   const reload = useCallback(() => setVersion((value) => value + 1), [])
+  // Tras guardar un traslado o decidir uno, la recarga SÍ debe avisar si falla: si no, se queda en pantalla el saldo viejo
+  // ("8 de 8") como si el traslado no hubiera pasado
+  const mustRefresh = useRef(false)
+  const reloadAfterChange = useCallback(() => {
+    mustRefresh.current = true
+    setVersion((value) => value + 1)
+  }, [])
 
   useEffect(() => {
     if (!allowed) return undefined
@@ -378,6 +385,7 @@ const MovementDetailScreen = () => {
         const response = await MovementsService.find(id, { signal: controller.signal })
         if (controller.signal.aborted) return
         shown.current = true
+        mustRefresh.current = false
         setMovement(withProductivityOrigins(response.data.movement))
         setFindSizes(response.data.sizes ?? null)
         setStatuses(response.data.statuses ?? [])
@@ -387,10 +395,10 @@ const MovementDetailScreen = () => {
         // Recarga en segundo plano con datos ya en pantalla: un fallo de red o de tiempo no se avisa (M-28: salía el
         // falso "No hay conexión" con la red activa); se sigue viendo lo cargado y se puede deslizar para reintentar
         const network = !!error?.error?.timeout || error?.error?.message === NETWORK_MESSAGE
-        if (network && shown.current) return
+        if (network && shown.current && !mustRefresh.current) return
         // En una recarga (deslizar hacia abajo, tras aprobar o trasladar) que falla se conserva lo que ya se veía:
         // solo se avisa (no se borra el movimiento). Sin datos previos se muestra la pantalla de "Reintentar"
-        toast.error(error?.error?.message ?? error?.message ?? 'No se pudo cargar el movimiento')
+        toast.error(mustRefresh.current ? 'El cambio se guardó, pero no se pudo actualizar la pantalla. Desliza hacia abajo para recargar.' : (error?.error?.message ?? error?.message ?? 'No se pudo cargar el movimiento'))
       } finally {
         if (!controller.signal.aborted) {
           setLoading(false)
@@ -579,9 +587,10 @@ const MovementDetailScreen = () => {
             movement={movement}
             sizes={sizes}
             saldo={curve?.saldo ?? {}}
+            received={curve?.ingreso ?? {}}
             holdingProcesses={holdingProcesses}
             canSave={can('movements.save')}
-            onSaved={reload}
+            onSaved={reloadAfterChange}
           />
         )}
       </PageCard>
@@ -628,7 +637,7 @@ const MovementDetailScreen = () => {
           onClose={() => setDecision(null)}
           onDone={() => {
             setDecision(null)
-            reload()
+            reloadAfterChange()
           }}
           onFailed={() => {
             setDecision(null)

@@ -100,7 +100,7 @@ const referenceOptions = (items) =>
     sizes: (item.model?.trademark?.sizes ?? []).map((size) => size.id),
   }))
 
-const MovementTransfer = ({ movement, sizes, saldo, holdingProcesses = [], canSave, onSaved }) => {
+const MovementTransfer = ({ movement, sizes, saldo, received = {}, holdingProcesses = [], canSave, onSaved }) => {
   const styles = useStyles(makeStyles)
   const { theme } = useTheme()
   const toast = useToast()
@@ -349,17 +349,17 @@ const MovementTransfer = ({ movement, sizes, saldo, holdingProcesses = [], canSa
       {/* Una fila por talla: disponible, lo que se traslada y de dónde sale o a dónde va */}
       <View style={styles.block}>
         <Text style={styles.label}>TALLAS</Text>
-        {sizes.filter((size) => Number(saldo[size.id] ?? 0) !== 0 || Number(requested[size.id] ?? 0) !== 0 || (totals.shortage[size.id] ?? 0) !== 0).map((size) => {
+        {sizes.filter((size) => Number(saldo[size.id] ?? 0) !== 0 || Number(received[size.id] ?? 0) !== 0 || Number(requested[size.id] ?? 0) !== 0 || (totals.shortage[size.id] ?? 0) !== 0).map((size) => {
           const isLocked = locked(size.id)
           const short = totals.shortage[size.id] ?? 0
-          const inputDisabled = !canSave || isLocked || (pending && !short)
+          const inputDisabled = !canSave || isLocked || (pending && !short) || (num(saldo[size.id]) <= 0 && !short)
           const moves = movementsForSize(sizes, size.id, totals.used, distribution)
           return (
             <View key={size.id} style={[styles.row, isLocked && styles.rowLocked]}>
               <View style={styles.rowBody}>
                 <Text style={styles.rowName}>{size.name}</Text>
                 <Text style={styles.rowInfo}>
-                  Disponible {totals.remaining[size.id] ?? 0} de {num(saldo[size.id])}
+                  Disponible {totals.remaining[size.id] ?? 0} de {num(received[size.id])}
                 </Text>
                 {moves.map((move) => (
                   <Text key={move.key} style={styles.rowInfo}>

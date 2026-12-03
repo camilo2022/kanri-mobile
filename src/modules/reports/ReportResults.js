@@ -1,14 +1,13 @@
-import { useState } from 'react'
-import { Pressable, ScrollView, Text, View } from 'react-native'
+import { memo, useCallback, useEffect, useMemo, useState } from 'react'
+import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native'
 import Feather from '@expo/vector-icons/Feather'
 import { useStyles, useTheme } from '../../theme/ThemeContext'
 import { font } from '../../theme/fonts'
-import { cardShadow, radius } from '../../theme/layout'
 
 /**
- * Resultados del reporte como tabla (igual que la web): encabezado fijo arriba, filas alternadas y desplazamiento
- * horizontal cuando las columnas no caben. Los colores de cada celda vienen del backend (cell.style) y se muestran como
- * una etiqueta de color.
+ * Resultados del reporte como tabla (igual que la web): encabezado arriba y desplazamiento horizontal cuando las
+ * columnas no caben. Con el mismo estilo de las tablas de la ficha técnica. Los colores de cada celda vienen del
+ * backend (cell.style) y pintan la celda completa, como en la web.
  *
  * @param {Array<Object>} rows - Registros: cada uno tiene { [columna]: { value, style } }
  * @param {string[]} fields - Nombres de las columnas, en orden
@@ -24,20 +23,18 @@ const makeStyles = (t) => ({
   title: { flexShrink: 1, fontFamily: font.montserratBold, fontSize: 15, color: t.textEmphasis },
   badge: { backgroundColor: t.tertiaryBg, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
   badgeText: { fontFamily: font.interBold, fontSize: 11, color: t.gray700 },
-  tableBox: { backgroundColor: t.surface, borderRadius: radius.card, overflow: 'hidden', ...cardShadow },
-  row: { flexDirection: 'row', alignItems: 'center', minHeight: 44 },
-  rowAlt: { backgroundColor: t.tertiaryBg },
-  headRow: { backgroundColor: t.navy, minHeight: 42 },
-  indexCell: { width: INDEX_WIDTH, paddingHorizontal: 8, alignItems: 'center' },
-  indexText: { fontFamily: font.interBold, fontSize: 11, color: t.textMuted },
+  // Mismo estilo que las tablas de la ficha técnica (SheetFields): cuadrícula con borde, encabezado gris y letra centrada
+  tableBox: { borderWidth: 1, borderColor: t.borderStrong ?? t.border, borderRadius: 12, overflow: 'hidden', backgroundColor: t.surface },
+  row: { flexDirection: 'row', alignItems: 'stretch' },
+  headRow: { backgroundColor: t.tertiaryBg },
+  indexCell: { width: INDEX_WIDTH, padding: 8, alignItems: 'center', justifyContent: 'center', borderRightWidth: 1, borderBottomWidth: 1, borderColor: t.border },
+  indexText: { fontFamily: font.montserratBold, fontSize: 12, color: t.textMuted },
   toggle: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: t.infoSoft },
   detailRow: { opacity: 0.85 },
-  headCell: { width: CELL_WIDTH, paddingHorizontal: 10, paddingVertical: 10 },
-  headText: { fontFamily: font.interBold, fontSize: 11, letterSpacing: 0.4, color: t.onBrand, textTransform: 'uppercase' },
-  cell: { width: CELL_WIDTH, paddingHorizontal: 10, paddingVertical: 8 },
-  cellValue: { fontFamily: font.montserrat, fontSize: 13, color: t.textEmphasis },
-  pill: { alignSelf: 'flex-start', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3 },
-  pillText: { fontFamily: font.montserratSemi, fontSize: 12 },
+  headCell: { width: CELL_WIDTH, padding: 8, alignItems: 'center', justifyContent: 'center', borderRightWidth: 1, borderBottomWidth: 1, borderColor: t.border },
+  headText: { fontFamily: font.montserratBold, fontSize: 12, color: t.textEmphasis, textAlign: 'center' },
+  cell: { width: CELL_WIDTH, padding: 8, alignItems: 'center', justifyContent: 'center', borderRightWidth: 1, borderBottomWidth: 1, borderColor: t.border, backgroundColor: t.surface },
+  cellValue: { fontFamily: font.montserrat, fontSize: 13, color: t.textEmphasis, textAlign: 'center' },
   hint: { fontFamily: font.inter, fontSize: 11, color: t.textMuted, textAlign: 'center' },
   center: { alignItems: 'center', paddingVertical: 36, gap: 8 },
   emptyTitle: { fontFamily: font.montserratBold, fontSize: 15, color: t.textEmphasis },
@@ -71,6 +68,43 @@ const buildRows = (rows, levels, openRows) => {
   return [...result, ...details]
 }
 
+const FIRST_ROWS = 15
+const ROWS_STEP = 20
+
+// Una fila de la tabla. Con memo solo se vuelve a dibujar si cambia su propio dato, no toda la tabla
+const ReportRow = memo(function ReportRow({ row, index, number, fields, upperFields, hasDetails, open, isDetail, onToggle, styles, iconColor }) {
+  return (
+    <View style={[styles.row, isDetail && styles.detailRow]}>
+      <View style={styles.indexCell}>
+        {hasDetails ? (
+          <Pressable
+            style={styles.toggle}
+            onPress={() => onToggle(index)}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={open ? 'Ocultar detalle' : 'Ver detalle'}
+          >
+            <Feather name={open ? 'minus' : 'plus'} size={13} color={iconColor} />
+          </Pressable>
+        ) : (
+          <Text style={styles.indexText}>{number}</Text>
+        )}
+      </View>
+      {fields.map((label) => {
+        const cell = row[label] ?? {}
+        const value = cell.value ?? '-'
+        const text = upperFields.has(label) && typeof value === 'string' ? value.toUpperCase() : String(value)
+        const style = cell.style ?? {}
+        return (
+          <View key={label} style={[styles.cell, style.background ? { backgroundColor: style.background } : null, leftBorder(style.borderLeft)]}>
+            <Text style={[styles.cellValue, style.color ? { color: style.color } : null]}>{text}</Text>
+          </View>
+        )
+      })}
+    </View>
+  )
+})
+
 const ReportResults = ({ reportName, rows = [], fields = [], selectedFields = [], levels, pagination, unit = 'registros' }) => {
   const styles = useStyles(makeStyles)
   const { theme } = useTheme()
@@ -81,9 +115,29 @@ const ReportResults = ({ reportName, rows = [], fields = [], selectedFields = []
   // Totales desplegados; se reinician cuando llegan resultados nuevos (la web limpia openRows al filtrar)
   const [expanded, setExpanded] = useState({ rows, open: [] })
   const openRows = expanded.rows === rows ? expanded.open : []
-  const toggleRow = (index) =>
-    setExpanded({ rows, open: openRows.includes(index) ? openRows.filter((item) => item !== index) : [...openRows, index] })
+  const toggleRow = useCallback(
+    (index) =>
+      setExpanded((prev) => {
+        const open = prev.rows === rows ? prev.open : []
+        return { rows, open: open.includes(index) ? open.filter((item) => item !== index) : [...open, index] }
+      }),
+    [rows],
+  )
   const visible = buildRows(rows, levels, openRows)
+  // Columnas en mayúsculas (procesos y estado): se calculan una vez, no por cada celda
+  const upperFields = useMemo(
+    () => new Set(fields.filter((label) => selectedFields.some((item) => item.label === label && (item.groupLabel === 'Procesos' || item.label === 'Estado')))),
+    [fields, selectedFields],
+  )
+  // Se dibujan unas pocas filas primero y el resto por tandas: pintar 50-100 filas con todas sus columnas de una vez
+  // congela el celular
+  const [progress, setProgress] = useState({ rows, count: FIRST_ROWS })
+  const shown = progress.rows === rows ? progress.count : FIRST_ROWS
+  useEffect(() => {
+    if (shown >= visible.length) return undefined
+    const timer = setTimeout(() => setProgress({ rows, count: shown + ROWS_STEP }), 60)
+    return () => clearTimeout(timer)
+  }, [shown, visible.length, rows])
 
   return (
     <View style={{ gap: 12 }}>
@@ -121,44 +175,23 @@ const ReportResults = ({ reportName, rows = [], fields = [], selectedFields = []
                     </View>
                   ))}
                 </View>
-                {visible.map(({ row, index, details, detail }, position) => (
-                  <View key={index} style={[styles.row, position % 2 === 1 && styles.rowAlt, detail && levels && styles.detailRow]}>
-                    <View style={styles.indexCell}>
-                      {details?.length > 0 ? (
-                        <Pressable
-                          style={styles.toggle}
-                          onPress={() => toggleRow(index)}
-                          hitSlop={8}
-                          accessibilityRole="button"
-                          accessibilityLabel={openRows.includes(index) ? 'Ocultar detalle' : 'Ver detalle'}
-                        >
-                          <Feather name={openRows.includes(index) ? 'minus' : 'plus'} size={13} color={theme.navyText} />
-                        </Pressable>
-                      ) : (
-                        <Text style={styles.indexText}>{offset + index + 1}</Text>
-                      )}
-                    </View>
-                    {fields.map((label) => {
-                      const cell = row[label] ?? {}
-                      const value = cell.value ?? '-'
-                      const selected = selectedFields.find((item) => item.label === label)
-                      const upper = (selected?.groupLabel === 'Procesos' || selected?.label === 'Estado') && typeof value === 'string'
-                      const text = upper ? value.toUpperCase() : String(value)
-                      const style = cell.style ?? {}
-                      return (
-                        <View key={label} style={[styles.cell, leftBorder(style.borderLeft)]}>
-                          {style.background || style.color ? (
-                            <View style={[styles.pill, style.background ? { backgroundColor: style.background } : null]}>
-                              <Text style={[styles.pillText, style.color ? { color: style.color } : null]}>{text}</Text>
-                            </View>
-                          ) : (
-                            <Text style={styles.cellValue}>{text}</Text>
-                          )}
-                        </View>
-                      )
-                    })}
-                  </View>
+                {visible.slice(0, shown).map(({ row, index, details, detail }) => (
+                  <ReportRow
+                    key={index}
+                    row={row}
+                    index={index}
+                    number={offset + index + 1}
+                    fields={fields}
+                    upperFields={upperFields}
+                    hasDetails={details?.length > 0}
+                    open={openRows.includes(index)}
+                    isDetail={!!detail && !!levels}
+                    onToggle={toggleRow}
+                    styles={styles}
+                    iconColor={theme.navyText}
+                  />
                 ))}
+                {shown < visible.length ? <ActivityIndicator style={{ paddingVertical: 12 }} color={theme.navy} /> : null}
               </View>
             </ScrollView>
           </View>

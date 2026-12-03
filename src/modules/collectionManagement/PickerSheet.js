@@ -41,8 +41,8 @@ const makeStyles = (t) => ({
   optionIcon: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: t.tertiaryBg },
   optionText: { flex: 1, fontFamily: font.interSemi, fontSize: 15, color: t.text },
   empty: { fontFamily: font.inter, fontSize: 14, color: t.textMuted, textAlign: 'center', padding: 24 },
-  cancel: { alignItems: 'center', paddingVertical: 16 },
-  cancelText: { fontFamily: font.poppinsSemi, fontSize: 15, color: t.textMuted },
+  cancel: { alignItems: 'center', justifyContent: 'center', minHeight: 48, marginHorizontal: 20, marginTop: 12, borderRadius: 14, backgroundColor: t.danger },
+  cancelText: { fontFamily: font.poppinsSemi, fontSize: 15, color: t.onBrand },
 })
 
 const toneOf = (theme, tone) => {

@@ -16,7 +16,7 @@ import StatusPill from '../../components/StatusPill'
 import useCrudList from '../../hooks/useCrudList'
 import { open } from '../../navigation/params'
 import MovementsService from '../../services/movements.service'
-import { movementRow, movementTone } from './movementModel'
+import { DESTINATION_COLORS, movementRow, movementTone } from './movementModel'
 import ErrorState from '../../components/ErrorState'
 import MoreDots from '../../components/MoreDots'
 
@@ -42,8 +42,14 @@ const makeStyles = (t) => ({
   card: { backgroundColor: t.surface, borderRadius: radius.card, padding: 14, gap: 8, ...cardShadow },
   top: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   id: { flex: 1, fontFamily: font.inter, fontSize: 12, color: t.textMuted },
+  destinationRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  destinationBar: { width: 5, height: 20, borderRadius: 3 },
+  referenceRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  processPill: { flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3, flexShrink: 0 },
+  processDot: { width: 8, height: 8, borderRadius: 4 },
+  processText: { fontFamily: font.interBold, fontSize: 12 },
   history: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: t.tertiaryBg },
-  reference: { fontFamily: font.montserratBold, fontSize: 16, color: t.textEmphasis },
+  reference: { flex: 1, fontFamily: font.montserratBold, fontSize: 16, color: t.textEmphasis },
   line: { fontFamily: font.inter, fontSize: 13, color: t.gray600 },
   lineStrong: { fontFamily: font.interSemi, color: t.gray700 },
   stats: { flexDirection: 'row', gap: 8, marginTop: 4 },
@@ -69,7 +75,9 @@ const Stat = ({ label, value, warn = false }) => {
 
 const MovementCard = ({ movement, onSelect }) => {
   const styles = useStyles(makeStyles)
+  const { theme } = useTheme()
   const row = useMemo(() => movementRow(movement), [movement])
+  const processColor = /^#[0-9a-f]{6}$/i.test(row.processColor ?? '') ? row.processColor : theme.navy
   return (
     <Pressable
       style={styles.card}
@@ -82,18 +90,35 @@ const MovementCard = ({ movement, onSelect }) => {
         <StatusPill label={row.status} tone={movementTone(row.status)} />
         <MoreDots />
       </View>
-      <Text style={styles.reference} numberOfLines={1}>
-        {row.reference}
-      </Text>
+      <View style={styles.referenceRow}>
+        <Text style={styles.reference} numberOfLines={1}>
+          {row.reference}
+        </Text>
+        <View style={[styles.processPill, { backgroundColor: `${processColor}22`, borderColor: processColor }]}>
+          <View style={[styles.processDot, { backgroundColor: processColor }]} />
+          <Text style={[styles.processText, { color: processColor }]} numberOfLines={1}>
+            {row.process}
+          </Text>
+        </View>
+      </View>
       <Text style={styles.line} numberOfLines={2}>
         <Text style={styles.lineStrong}>{row.trademark}</Text> · {row.collection}
       </Text>
       <Text style={styles.line} numberOfLines={2}>
-        {row.garmentType} · {row.category}
+        {row.garmentType}
       </Text>
       <Text style={styles.line} numberOfLines={2}>
-        {row.color} · {row.process} → {row.destination}
+        {row.category} · {row.subcategory}
       </Text>
+      <Text style={styles.line} numberOfLines={2}>
+        {row.color}
+      </Text>
+      <View style={styles.destinationRow}>
+        <View style={[styles.destinationBar, { backgroundColor: DESTINATION_COLORS[String(row.destination).toUpperCase()] ?? theme.gray400 }]} />
+        <Text style={[styles.line, { flex: 1 }]} numberOfLines={2}>
+          Destino · {row.destination}
+        </Text>
+      </View>
       <View style={styles.stats}>
         <Stat label="LOTE" value={row.batch} />
         <Stat label="CANTIDAD" value={row.approved} />

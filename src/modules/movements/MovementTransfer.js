@@ -349,7 +349,7 @@ const MovementTransfer = ({ movement, sizes, saldo, holdingProcesses = [], canSa
       {/* Una fila por talla: disponible, lo que se traslada y de dónde sale o a dónde va */}
       <View style={styles.block}>
         <Text style={styles.label}>TALLAS</Text>
-        {sizes.map((size) => {
+        {sizes.filter((size) => Number(saldo[size.id] ?? 0) !== 0 || Number(requested[size.id] ?? 0) !== 0 || (totals.shortage[size.id] ?? 0) !== 0).map((size) => {
           const isLocked = locked(size.id)
           const short = totals.shortage[size.id] ?? 0
           const inputDisabled = !canSave || isLocked || (pending && !short)

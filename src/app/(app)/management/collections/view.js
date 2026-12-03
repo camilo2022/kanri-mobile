@@ -377,7 +377,7 @@ const CollectionScreen = () => {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={sync} />}
       >
         <View style={styles.hero}>
-          <View style={styles.heroTop}>
+          <Pressable style={styles.heroTop} onPress={() => setMenu(true)} accessibilityRole="button" accessibilityLabel="Opciones de la colección">
             <View style={{ flex: 1, gap: 4 }}>
               <Text style={styles.heroLabel}>COLECCIÓN ACTIVA</Text>
               <Text style={styles.heroName}>{collection.name}</Text>
@@ -389,7 +389,7 @@ const CollectionScreen = () => {
             <Pressable style={styles.more} onPress={() => setMenu(true)} accessibilityRole="button" accessibilityLabel="Más acciones">
               <Feather name="more-vertical" size={20} color={theme.gray700} />
             </Pressable>
-          </View>
+          </Pressable>
           {canSave && draftCount > 0 ? (
             <View style={styles.saveBox}>
               <Text style={styles.saveText}>

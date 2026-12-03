@@ -50,7 +50,7 @@ export const SheetPhotoField = ({ label, required, errors, uri, savedUri, hasNew
   ]
   return (
     <View>
-      <ImagePickerField label={label} required={required} errors={errors} uri={uri} onChange={(asset) => !disabled && onPick(asset)} actions={actions} canChange={!disabled} />
+      <ImagePickerField label={label} required={required} errors={errors} uri={uri} onChange={(asset) => !disabled && onPick(asset)} actions={actions} canChange={!disabled} camera />
       <PhotoViewer uri={viewing} onClose={() => setViewing(null)} />
     </View>
   )

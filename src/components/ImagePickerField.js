@@ -7,6 +7,8 @@ import { font } from '../theme/fonts'
 import { cardShadow } from '../theme/layout'
 import { FieldLabel } from './forms'
 import Spinner from './Spinner'
+import ActionSheet from './ActionSheet'
+import { useToast } from '../context/ToastContext'
 
 /**
  * Campo para elegir una imagen de la galería (el input type="file" de la web). Muestra la vista previa y valida
@@ -21,6 +23,7 @@ import Spinner from './Spinner'
  * @param {number} [height] - alto de la zona rectangular (por defecto 200)
  * @param {Array} [actions] - { icon, label, onPress, danger }: iconos sobre la imagen (junto al de cambiar, como la web);
  *   Cambiar la imagen siempre es un icono dentro del recuadro, sin textos
+ * @param {boolean} [camera] - al elegir la imagen se ofrece también tomar la foto con la cámara (hoja Galería / Cámara)
  */
 const MAX_BYTES = 2 * 1024 * 1024
 const TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp']
@@ -102,9 +105,11 @@ const makeStyles = (t) => ({
   },
 })
 
-const ImagePickerField = ({ label, required, errors, uri, onChange, shape = 'rect', height = 200, actions, canChange = true }) => {
+const ImagePickerField = ({ label, required, errors, uri, onChange, shape = 'rect', height = 200, actions, canChange = true, camera = false }) => {
   const styles = useStyles(makeStyles)
   const { theme } = useTheme()
+  const toast = useToast()
+  const [sourceSheet, setSourceSheet] = useState(false)
   const [localError, setLocalError] = useState(null)
   // Mientras la imagen elegida se carga en pantalla: se muestra una animación y no se deja elegir otra
   const [loadingUri, setLoadingUri] = useState(null)
@@ -120,13 +125,26 @@ const ImagePickerField = ({ label, required, errors, uri, onChange, shape = 'rec
   const circle = shape === 'circle'
   const inline = !circle && !!actions
 
-  const pick = async () => {
+  // Con `camera`, tocar para elegir abre la hoja Galería / Cámara; sin ella, abre la galería directamente
+  const pick = () => {
     if (busy) return
+    if (camera) setSourceSheet(true)
+    else fromGallery()
+  }
+
+  const fromGallery = async () => receive(await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.7 }))
+
+  const fromCamera = async () => {
+    const permission = await ImagePicker.requestCameraPermissionsAsync()
+    if (!permission.granted) {
+      toast.warning('Se necesita permiso para usar la cámara')
+      return
+    }
+    receive(await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.7 }))
+  }
+
+  const receive = (result) => {
     setLocalError(null)
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      quality: 0.7,
-    })
     if (result.canceled || !result.assets?.length) return
     const asset = result.assets[0]
     if (asset.mimeType && !TYPES.includes(asset.mimeType)) {
@@ -217,6 +235,18 @@ const ImagePickerField = ({ label, required, errors, uri, onChange, shape = 'rec
           <Text style={styles.feedbackText}>{message}</Text>
         </View>
       ))}
+      {camera ? (
+        <ActionSheet
+          visible={sourceSheet}
+          onClose={() => setSourceSheet(false)}
+          title={label}
+          subtitle="¿Cómo quieres agregar la foto?"
+          actions={[
+            { icon: 'image', label: 'Elegir de la galería', onPress: fromGallery },
+            { icon: 'camera', label: 'Tomar foto', onPress: fromCamera },
+          ]}
+        />
+      ) : null}
     </View>
   )
 }

@@ -194,6 +194,9 @@ export const decisionPayload = ({ kind, detail, movement, quantities, observatio
   return { ...base, quantities: registeredQuantities(detail), observation }
 }
 
+// Color del indicador de cada destino (los mismos de .destination-indicator en la web)
+export const DESTINATION_COLORS = { NACIONAL: '#3b82f6', MEDELLIN: '#8b5cf6', STARA: '#10b981' }
+
 /** Datos de una fila del listado, con las mismas cuentas que la tabla de la web. */
 export const movementRow = (movement) => {
   const detail = movement.production_order_detail ?? {}
@@ -209,10 +212,12 @@ export const movementRow = (movement) => {
     collection: `${sheet.collection?.name ?? '-'}${sheet.collection?.description ? ` - ${sheet.collection.description}` : ''}`,
     garmentType: sheet.garment_type?.name ? `${sheet.garment_type.settings?.code ?? 'N/A'} - ${sheet.garment_type.name}` : '-',
     category: model.subcategory?.category?.[0]?.name ?? '-',
+    subcategory: model.subcategory?.name ?? '-',
     color: [sheet.color?.settings?.code, sheet.color?.name].filter(Boolean).join(' - ') || '-',
     reference: `${model.code ?? '-'}-${detail.production_order?.cut ?? '-'}`,
     destination: detail.destination ?? '-',
     process: movement.model?.name ?? '-',
+    processColor: movement.model?.settings?.color ?? null,
     batch: (detail.production_order_detail_quantities ?? []).reduce((total, item) => total + Number(item.quantity ?? 0), 0),
     approved: approvedTotal,
     inventory: approvedTotal - outputTotal,

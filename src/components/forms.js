@@ -65,8 +65,12 @@ const makeStyles = (t) => ({
     fontSize: 14,
     color: t.textEmphasis,
   },
-  option: { minHeight: 48, paddingVertical: 12, paddingHorizontal: 16, marginHorizontal: 8, borderRadius: 12, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  optionSelected: { backgroundColor: t.blue },
+  // Filas separadas por una línea, como la lista de asociar categoría / subcategoría
+  option: { minHeight: 52, paddingVertical: 14, paddingHorizontal: 20, borderTopWidth: 1, borderTopColor: t.border, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  optionSelected: { backgroundColor: t.blue, borderTopColor: t.blue },
+  grabber: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: t.gray300, marginTop: 10 },
+  closeButton: { alignItems: 'center', justifyContent: 'center', minHeight: 48, marginHorizontal: 16, marginTop: 12, borderRadius: 14, backgroundColor: t.danger },
+  closeText: { fontFamily: font.poppinsSemi, fontSize: 15, color: t.onBrand },
   optionText: { flex: 1, fontFamily: font.montserrat, fontSize: 14, color: t.text },
   optionTextSelected: { color: t.onBrand, fontFamily: font.montserratSemi },
   empty: { fontFamily: font.inter, color: t.textMuted, padding: 16, textAlign: 'center' },
@@ -333,6 +337,7 @@ export const SelectField = ({ icon, label, required, errors, value, onChange, op
       <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
         <Pressable style={styles.sheetBackdrop} onPress={() => setOpen(false)}>
           <Pressable style={styles.sheet}>
+            <View style={styles.grabber} />
             <Text style={styles.sheetTitle}>{label}</Text>
             {options.length > 8 ? (
               <TextInput
@@ -369,6 +374,16 @@ export const SelectField = ({ icon, label, required, errors, value, onChange, op
                 )
               }}
             />
+            <Pressable
+              style={styles.closeButton}
+              onPress={() => {
+                setOpen(false)
+                setQuery('')
+              }}
+              accessibilityRole="button"
+            >
+              <Text style={styles.closeText}>Cerrar</Text>
+            </Pressable>
           </Pressable>
         </Pressable>
       </Modal>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Pressable, ScrollView, Text, View } from 'react-native'
 import Feather from '@expo/vector-icons/Feather'
 import { useStyles, useTheme } from '../../theme/ThemeContext'
@@ -32,7 +32,7 @@ const makeStyles = (t) => ({
   tableHeader: { alignItems: 'center' },
   thText: { fontFamily: font.montserratBold, fontSize: 12, color: t.textEmphasis },
   headerLabel: { textAlign: 'center', textTransform: 'uppercase', color: t.red },
-  derivedText: { fontFamily: font.montserrat, fontSize: 13, color: t.textEmphasis, textAlign: 'center', minHeight: 40, textAlignVertical: 'center', paddingTop: 11 },
+  derivedText: { fontFamily: font.montserrat, fontSize: 13, color: t.textEmphasis, textAlign: 'center', minHeight: 24, textAlignVertical: 'center' },
   cellIcon: { position: 'absolute', right: 5, top: 0, bottom: 0, justifyContent: 'center' },
   cellError: { backgroundColor: t.dangerSoft, paddingRight: 24 },
   star: { color: t.danger },
@@ -144,9 +144,16 @@ const derivedListFor = (field, row, models, catalogsData) => {
 
 const DYN_WIDTH = 160
 const BOOL_WIDTH = 100 // una columna de solo un check no necesita tanto ancho
-// Ancho de la columna de un campo: las de check son angostas y el resto conserva el ancho de siempre
-const columnStyle = (field) => (field.type === 'boolean' ? { flexGrow: 0, flexBasis: BOOL_WIDTH, width: BOOL_WIDTH } : { flexGrow: 1, flexBasis: DYN_WIDTH, minWidth: DYN_WIDTH })
 const TRASH_WIDTH = 48
+// Ancho fijo de cada columna, igual en todas las filas (con ancho flexible cada fila repartía distinto según su contenido y
+// las columnas quedaban chuecas). Las de check son angostas; las demás se reparten el ancho disponible, con 160 como mínimo.
+const columnWidths = (body, boxWidth) => {
+  const checks = body.filter((field) => field.type === 'boolean').length
+  const others = body.length - checks
+  const free = boxWidth - 2 - TRASH_WIDTH - checks * BOOL_WIDTH
+  const wide = others > 0 ? Math.max(DYN_WIDTH, Math.floor(free / others)) : DYN_WIDTH
+  return Object.fromEntries(body.map((field) => [field.field, field.type === 'boolean' ? BOOL_WIDTH : wide]))
+}
 
 /**
  * Tabla dinámica: una tabla con una columna por campo y una fila por registro. Al cambiar un campo, la fila se recalcula en el padre
@@ -155,8 +162,12 @@ const TRASH_WIDTH = 48
 export const SheetDynamicRows = ({ table, index, rows, models, catalogsData, disabled, errors, onChangeCell, onAddRow, onDeleteRow, ensureDependent }) => {
   const styles = useStyles(makeStyles)
   const { theme } = useTheme()
-  const body = table?.body ?? []
+  const body = useMemo(() => table?.body ?? [], [table])
   const list = useMemo(() => Object.values(rows ?? {}), [rows])
+  const [boxWidth, setBoxWidth] = useState(0)
+  const widths = useMemo(() => columnWidths(body, boxWidth), [body, boxWidth])
+  const columnStyle = (field) => ({ width: widths[field.field], flexGrow: 0, flexShrink: 0 })
+  const tableWidth = body.reduce((sum, field) => sum + widths[field.field], TRASH_WIDTH)
   // Si la tabla tiene una sola columna con el mismo nombre del encabezado, no se repite el título
   const same = (a, b) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase()
   const showHeader = !!table?.header && !(body.length === 1 && same(table.header, body[0].label))
@@ -167,11 +178,11 @@ export const SheetDynamicRows = ({ table, index, rows, models, catalogsData, dis
   }, [list, body])
 
   return (
-    <View>
+    <View onLayout={(event) => setBoxWidth(Math.floor(event.nativeEvent.layout.width))}>
       {body.length === 0 ? <Text style={styles.empty}>Tabla no definida</Text> : null}
       {body.length > 0 ? (
-        <ScrollView horizontal nestedScrollEnabled showsHorizontalScrollIndicator contentContainerStyle={{ minWidth: '100%' }}>
-          <View style={[styles.table, { minWidth: body.reduce((sum, field) => sum + (field.type === 'boolean' ? BOOL_WIDTH : DYN_WIDTH), TRASH_WIDTH) }]}>
+        <ScrollView horizontal nestedScrollEnabled showsHorizontalScrollIndicator>
+          <View style={[styles.table, { width: tableWidth }]}>
             {showHeader ? (
               <View style={styles.tableRow}>
                 <View style={[styles.tableCell, styles.tableTh, styles.tableHeader, { flexGrow: 1 }]}>
@@ -210,7 +221,8 @@ export const SheetDynamicRows = ({ table, index, rows, models, catalogsData, dis
                   const cellErrs = rowErrors(errors, index, row.id, field.field)
                   return (
                     <View key={`${row.id}-${field.field}`} style={[styles.tableCell, styles.tableTd, columnStyle(field), field.type === 'boolean' && { alignItems: 'center' }, (cellErrs ?? []).length > 0 && styles.cellError]}>
-                      <View style={{ marginBottom: -16 }}>
+                      {/* Los campos editables traen un hueco para su aviso de error que en la celda sobra; el texto de solo lectura no lo trae y se cortaría */}
+                      <View style={field.type === 'derived' && !derivedListFor(field, row, models, catalogsData) ? undefined : { marginBottom: -16 }}>
                         <SheetField
                           bare
                           field={field}

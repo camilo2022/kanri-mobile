@@ -134,7 +134,7 @@ const CurveGrid = ({ sizes, curve }) => {
         <Total label="SALDO" value={totals.saldo} />
       </View>
       <View style={styles.sizes}>
-        {sizes.map((size) => (
+        {sizes.filter((size) => [curve.original, curve.ingreso, curve.salida, curve.saldo].some((values) => Number(values[size.id]) !== 0)).map((size) => (
           <View key={size.id} style={styles.size}>
             <Text style={styles.sizeName}>{size.name}</Text>
             <View style={styles.sizeRow}>
@@ -267,7 +267,7 @@ const StatusGroup = ({ status, items, kind, sizes, sizeNames, actionsFor, onActi
       </Pressable>
         <Appear visible={open}>
           <View style={styles.groupSizes}>
-            {sizes.map((size) => (
+            {sizes.filter((size) => Number(totals.bySize[size.id] ?? 0) !== 0).map((size) => (
               <View key={size.id} style={styles.groupSize}>
                 <Text style={styles.groupSizeText}>
                   {size.name} · {(totals.bySize[size.id] ?? 0).toLocaleString('es-CO')}

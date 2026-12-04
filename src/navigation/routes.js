@@ -28,6 +28,7 @@ export const ROUTES = {
   '/production_schedule': '/production_schedule',
   '/management/production': '/management/production',
   '/dashboards': '/dashboards', // Tableros: tablero hora a hora de los turnos de un proceso
+  '/notification_types': '/notification_types', // Eventos: alertas de notificación por evento
 
   ...Object.fromEntries(Object.keys(CATALOGS).map((key) => [`/${key}`, `/${key}`])),
 }

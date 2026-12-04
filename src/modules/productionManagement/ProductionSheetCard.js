@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { Image, Pressable, Text, View } from 'react-native'
-import Feather from '@expo/vector-icons/Feather'
-import { useStyles, useTheme } from '../../theme/ThemeContext'
+import { useStyles } from '../../theme/ThemeContext'
 import { font } from '../../theme/fonts'
 import { cardShadow, radius } from '../../theme/layout'
 import StatusPill from '../../components/StatusPill'
+import ActionSheet from '../../components/ActionSheet'
+import MoreDots from '../../components/MoreDots'
 import PhotoViewer from '../products/PhotoViewer'
 import ProductionOrderCard from './ProductionOrderCard'
 import { ordersFor } from './productionModel'
@@ -12,7 +13,7 @@ import { ordersFor } from './productionModel'
 /**
  * Ficha técnica dentro de la colección: referencia, código de la ficha, tipo de prenda, tono de lavado, tipo de bota,
  * observación, fotos delantera y trasera (se amplían al tocarlas) y sus órdenes de producción. Con permiso de guardar
- * muestra "Agregar orden" (como el botón de la fila de referencia de la web). Si el filtro de estado deja la ficha
+ * muestra los tres puntos, que abren "Agregar orden". Si el filtro de estado deja la ficha
  * sin órdenes, no se muestra (salvo que el filtro sea "Todas").
  */
 const makeStyles = (t) => ({
@@ -20,8 +21,6 @@ const makeStyles = (t) => ({
   top: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   reference: { fontFamily: font.montserratBold, fontSize: 16, color: t.textEmphasis },
   path: { fontFamily: font.inter, fontSize: 12, color: t.textMuted },
-  addButton: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, paddingHorizontal: 12, borderRadius: 10, backgroundColor: t.blue },
-  addText: { fontFamily: font.poppinsSemi, fontSize: 12, color: t.onBrand },
   info: { gap: 2 },
   infoLine: { fontFamily: font.inter, fontSize: 12, color: t.gray600 },
   infoLabel: { fontFamily: font.interSemi, color: t.gray700 },
@@ -44,8 +43,8 @@ const makeStyles = (t) => ({
  */
 const ProductionSheetCard = ({ sheet, status = 'all', levels = [], processes = [], unworkedDates = [], onEditOrder, onReassignOrder, onAddOrder }) => {
   const styles = useStyles(makeStyles)
-  const { theme } = useTheme()
   const [photo, setPhoto] = useState(null)
+  const [menu, setMenu] = useState(false)
   const orders = ordersFor(sheet, status)
   const brand = sheet.product?.trademark
   const subcategory = sheet.product?.subcategory
@@ -64,18 +63,13 @@ const ProductionSheetCard = ({ sheet, status = 'all', levels = [], processes = [
 
   return (
     <View style={styles.card}>
-      <View style={styles.top}>
+      <Pressable style={styles.top} disabled={!onAddOrder} onPress={() => setMenu(true)} accessibilityRole="button" accessibilityLabel={`Opciones de ${sheet.product?.code ?? 'la ficha'}`}>
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={styles.reference}>{sheet.product?.code ?? 'Sin referencia'}</Text>
           <Text style={styles.path}>{[brand?.name, category?.name, subcategory?.name].filter(Boolean).join(' › ') || 'Sin clasificar'}</Text>
         </View>
-        {onAddOrder ? (
-          <Pressable style={styles.addButton} onPress={onAddOrder} accessibilityRole="button" accessibilityLabel={`Agregar orden a ${sheet.product?.code ?? 'la ficha'}`}>
-            <Feather name="plus" size={14} color={theme.onBrand} />
-            <Text style={styles.addText}>Agregar orden</Text>
-          </Pressable>
-        ) : null}
-      </View>
+        {onAddOrder ? <MoreDots /> : null}
+      </Pressable>
 
       <View style={styles.info}>
         <Text style={styles.infoLine}>
@@ -143,6 +137,13 @@ const ProductionSheetCard = ({ sheet, status = 'all', levels = [], processes = [
       )}
 
       <PhotoViewer photo={photo} onClose={() => setPhoto(null)} />
+      <ActionSheet
+        visible={menu}
+        onClose={() => setMenu(false)}
+        title={sheet.product?.code ?? 'Ficha técnica'}
+        subtitle="Opciones de la ficha"
+        actions={[{ icon: 'plus', label: 'Agregar orden', onPress: onAddOrder }]}
+      />
     </View>
   )
 }

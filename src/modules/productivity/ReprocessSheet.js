@@ -201,7 +201,7 @@ const ReprocessSheet = ({ detail, onClose, onChanged }) => {
               </FormScroll>
             )}
             <View style={{ flexDirection: 'row', gap: 10 }}>
-              <Button title="Cerrar" variant="light" onPress={onClose} style={{ flex: 1 }} />
+              <Button title="Cerrar" variant="danger" onPress={onClose} style={{ flex: 1 }} />
               <Button title="Registrar" icon="rotate-ccw" variant="save" loading={busy} disabled={!data} onPress={submit} style={{ flex: 1.4 }} />
             </View>
           </Pressable>

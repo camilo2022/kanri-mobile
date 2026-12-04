@@ -86,7 +86,7 @@ const SheetScreen = () => {
   // Pendiente = distinta de la guardada (en una nueva: distinta de la recién creada, o ya dejada en la colección)
   const pending = !!sheet && (isNew ? !!stored || (draft !== null && !same(draft, original)) : !same(sheet, original))
 
-  usePageAction(sheetId === 'new' ? 'Nueva ficha técnica' : readOnly ? 'Consultar ficha técnica' : 'Editar ficha técnica')
+  usePageAction(sheetId === 'new' ? 'Crear ficha técnica' : readOnly ? 'Consultar ficha técnica' : 'Editar ficha técnica')
 
   // Si se llega directo (sin pasar por la colección), se carga lo necesario
   useEffect(() => {

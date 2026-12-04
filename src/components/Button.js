@@ -10,7 +10,7 @@ import PressableScale from './PressableScale'
  * Botón de KANRI, con las variantes de la web y el acabado del rediseño móvil (degradado de marca, sombra teñida y
  * animación de presión):
  * - 'primary' → degradado azul (login y acciones generales)
- * - 'save'    → degradado navy ("Guardar"), el .btn-primary-add de la web
+ * - 'save'    → degradado azul ("Guardar"), el .btn-primary-add de la web
  * - 'add'     → contorno navy que se llena al presionar ("Agregar Banco")
  * - 'back'    → verde ("Volver")
  * - 'danger' | 'success' | 'light' → botones de las confirmaciones
@@ -35,7 +35,7 @@ const makeStyles = (t) => ({
   },
   sm: { minHeight: 42, paddingHorizontal: 14, borderRadius: radius.input },
   primary: { backgroundColor: t.blue, borderColor: 'transparent', ...brandShadow, shadowOpacity: 0.22 },
-  save: { backgroundColor: t.navy, borderColor: 'transparent', ...brandShadow, shadowOpacity: 0.22 },
+  save: { backgroundColor: t.blue, borderColor: 'transparent', ...brandShadow, shadowOpacity: 0.22 },
   back: { backgroundColor: t.success, borderColor: t.success },
   danger: { backgroundColor: t.danger, borderColor: t.danger },
   success: { backgroundColor: t.success, borderColor: t.success },
@@ -49,7 +49,7 @@ const makeStyles = (t) => ({
   textSm: { fontSize: 14 },
 })
 
-const GRADIENTS = { primary: 'brandLight', save: 'brand' }
+const GRADIENTS = { primary: 'brandLight', save: 'brandLight' }
 
 const Button = ({ title, onPress, icon, iconRight = false, loading = false, disabled = false, variant = 'primary', size = 'md', style }) => {
   const styles = useStyles(makeStyles)

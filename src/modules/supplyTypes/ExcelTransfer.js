@@ -89,7 +89,7 @@ export const ImportReportModal = ({ report, onClose }) => {
             {report?.file ? <Text style={styles.note}>El servidor guardó un reporte detallado de los errores ({report.file}).</Text> : null}
           </ScrollView>
           <View style={styles.footer}>
-            <Button variant="light" title="Cerrar" onPress={onClose} />
+            <Button variant="danger" title="Cerrar" onPress={onClose} />
           </View>
         </Pressable>
       </Pressable>

@@ -34,8 +34,8 @@ const makeStyles = (t) => ({
   hint: { fontFamily: font.inter, fontSize: 13, color: t.textMuted, textAlign: 'center', marginTop: 12 },
   url: { fontFamily: font.inter, fontSize: 12, color: t.textMuted, textAlign: 'center', marginTop: 10 },
   buttons: { gap: 10, marginTop: 16 },
-  close: { alignItems: 'center', paddingVertical: 14 },
-  closeText: { fontFamily: font.poppinsSemi, fontSize: 15, color: t.textMuted },
+  close: { alignItems: 'center', justifyContent: 'center', minHeight: 48, marginTop: 8, borderRadius: 14, backgroundColor: t.danger },
+  closeText: { fontFamily: font.poppinsSemi, fontSize: 15, color: t.onBrand },
   loading: { alignItems: 'center', paddingVertical: 40, gap: 12 },
   loadingText: { fontFamily: font.montserratBold, fontSize: 11, letterSpacing: 1.5, color: t.gray500 },
 })

@@ -154,7 +154,7 @@ const ReassignScreen = () => {
     const list = ProductsService.all()
       .then((body) => body.data?.products ?? [])
       .catch((failure) => {
-        toast.error(failure?.error?.message ?? failure?.message ?? 'No se pudieron cargar las órdenes de origen')
+        toast.error(`Órdenes de origen: ${failure?.error?.message ?? failure?.message ?? 'No se pudieron cargar'}`)
         return []
       })
     Promise.all([ProductionManagementService.find(id), list])
@@ -164,7 +164,7 @@ const ReassignScreen = () => {
         setProducts(productList)
       })
       .catch((failure) => {
-        if (active) toast.error(failure?.error?.message ?? failure?.message ?? 'No se pudo cargar la orden')
+        if (active) toast.error(`Orden: ${failure?.error?.message ?? failure?.message ?? 'No se pudo cargar'}`)
       })
       .finally(() => {
         if (active) setLoading(false)

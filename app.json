@@ -53,7 +53,16 @@
           "cameraPermission": "KANRI usa la cámara para tomar fotos que se adjuntan a los registros."
         }
       ],
-      "expo-sharing"
+      "expo-sharing",
+      "expo-audio",
+      [
+        "expo-notifications",
+        {
+          "color": "#1D4ED8",
+          "defaultChannel": "kanri-notifications",
+          "sounds": ["./assets/sounds/pling.wav"]
+        }
+      ]
     ],
     "scheme": "kanri",
     "extra": {

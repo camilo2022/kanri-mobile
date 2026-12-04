@@ -1,10 +1,13 @@
+import { useEffect, useRef } from 'react'
 import { View } from 'react-native'
-import { Stack } from 'expo-router'
+import { Stack, useRouter } from 'expo-router'
+import * as Notifications from 'expo-notifications'
 import { ChromeProvider } from '../../context/ChromeContext'
 import { useTheme } from '../../theme/ThemeContext'
 import BottomBar from '../../components/BottomBar'
 import ScreenHeader from '../../components/ScreenHeader'
 import ScreenTransition from '../../components/ScreenTransition'
+import { resolveTarget } from '../../utils/notificationTarget'
 
 /**
  * Pantallas con sesión iniciada. Las pestañas principales viven en (tabs) con su propio encabezado y el menú fijo de abajo se dibuja aquí para todas; todo lo
@@ -12,6 +15,21 @@ import ScreenTransition from '../../components/ScreenTransition'
  */
 const AppLayout = () => {
   const { theme } = useTheme()
+  const router = useRouter()
+  const response = Notifications.useLastNotificationResponse()
+  const handled = useRef(null)
+
+  // Tocar la notificación del sistema abre el registro al que se refiere (ya con la sesión iniciada)
+  useEffect(() => {
+    if (!response) return
+    const key = response.notification.request.identifier
+    if (handled.current === key) return
+    handled.current = key
+    const data = response.notification.request.content.data ?? {}
+    if (data.model_id) resolveTarget(router, data)
+    else router.navigate('/notifications')
+  }, [response, router])
+
   return (
     <ChromeProvider>
       <View style={{ flex: 1, backgroundColor: theme.bg }}>

@@ -152,7 +152,7 @@ const OrderScreen = () => {
     [form, order, sheet, catalogs.processes, data],
   )
 
-  usePageAction(readOnly ? 'Consultar orden' : isNew ? 'Agregar orden' : 'Editar orden')
+  usePageAction(readOnly ? 'Consultar orden' : isNew ? 'Crear orden de producción' : 'Editar orden de producción')
 
   useEffect(() => {
     let active = true

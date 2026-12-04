@@ -8,6 +8,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { AuthProvider, useAuth } from '../context/AuthContext'
 import { ToastProvider } from '../context/ToastContext'
 import { ConfirmProvider } from '../context/ConfirmContext'
+import { NotificationsProvider } from '../context/NotificationsContext'
 import { ThemeProvider, useTheme } from '../theme/ThemeContext'
 import { fontAssets } from '../theme/fonts'
 
@@ -59,7 +60,9 @@ const RootLayout = () => (
       <AuthProvider>
         <ToastProvider>
           <ConfirmProvider>
-            <RootNavigator />
+            <NotificationsProvider>
+              <RootNavigator />
+            </NotificationsProvider>
           </ConfirmProvider>
         </ToastProvider>
       </AuthProvider>

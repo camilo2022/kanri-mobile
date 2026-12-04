@@ -1,5 +1,5 @@
+import { useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import Feather from '@expo/vector-icons/Feather'
 import { useStyles, useTheme } from '../../theme/ThemeContext'
 import { font } from '../../theme/fonts'
 import { radius } from '../../theme/layout'
@@ -22,12 +22,14 @@ import {
   unworkedOf,
 } from './productionModel'
 import { processRowsOf } from './orderFormModel'
+import ActionSheet from '../../components/ActionSheet'
+import MoreDots from '../../components/MoreDots'
 
 /**
  * Tarjeta de una orden de producción (un lote): estado, prioridad, tela, color, lugar, curva por destino con el total
  * por talla, y los procesos del catálogo con tipología, estado y fecha (como las columnas PROCESOS de la web: los que
  * no aplican al lugar salen como "No aplica"; si Gerencia no ha aprobado el proceso, "PENDIENTE"). Reemplaza la fila
- * ancha de la web por bloques apilados. `onEdit` muestra "Editar orden"; `onReassign`, "Reasignar curva".
+ * ancha de la web por bloques apilados. tocarla abre un menú: `onEdit` es "Editar orden de producción"; `onReassign`, "Reasignar curva".
  */
 const makeStyles = (t) => ({
   card: { backgroundColor: t.bg, borderRadius: radius.card, padding: 12, gap: 8, borderWidth: 1, borderColor: t.border },
@@ -59,23 +61,16 @@ const makeStyles = (t) => ({
   processNote: { fontFamily: font.inter, fontSize: 12, color: t.dangerDark, marginBottom: 2 },
   processNotePartial: { color: t.warningDark },
   off: { fontFamily: font.inter, fontSize: 11, color: t.textMuted },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 8, marginTop: 4 },
-  editButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    minHeight: 40,
-    paddingHorizontal: 12,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: t.border,
-  },
-  editText: { fontFamily: font.poppinsSemi, fontSize: 12, color: t.navyText },
 })
 
 const ProductionOrderCard = ({ order, sheet, processes = [], sizes = [], levels = [], unworkedDates = [], onEdit, onReassign }) => {
   const styles = useStyles(makeStyles)
   const { theme } = useTheme()
+  const [menu, setMenu] = useState(false)
+  const actions = [
+    ...(onReassign ? [{ icon: 'shuffle', label: 'Reasignar curva', onPress: onReassign }] : []),
+    ...(onEdit ? [{ icon: 'edit-2', label: 'Editar orden de producción', onPress: onEdit }] : []),
+  ]
   const curve = curveOf(order, sizes)
   const level = levels.find((item) => item.value === Number(order.priority))
   const color = colorLabel(order.color?.[0])
@@ -89,10 +84,11 @@ const ProductionOrderCard = ({ order, sheet, processes = [], sizes = [], levels 
   const offRows = rows ? rows.filter((row) => !row.enabled) : []
 
   return (
-    <View style={styles.card}>
+    <Pressable style={styles.card} disabled={actions.length === 0} onPress={() => setMenu(true)} accessibilityLabel={`Opciones del lote ${order.cut ?? ''}`}>
       <View style={styles.head}>
         <Text style={styles.lot}>Lote {order.cut ?? '—'}</Text>
         <StatusPill label={order.status ?? '—'} tone={orderStatusTone(order.status)} />
+        {actions.length > 0 ? <View style={{ marginLeft: 'auto' }}><MoreDots /></View> : null}
       </View>
 
       {/* Prioridad como en la web: una estrella por nivel (la actual con su número) y, al lado, el nombre del nivel */}
@@ -227,23 +223,8 @@ const ProductionOrderCard = ({ order, sheet, processes = [], sizes = [], levels 
         </View>
       )}
 
-      {onEdit || onReassign ? (
-        <View style={styles.actions}>
-          {onReassign ? (
-            <Pressable style={styles.editButton} onPress={onReassign} accessibilityRole="button" accessibilityLabel={`Reasignar curva del lote ${order.cut ?? ''}`}>
-              <Feather name="shuffle" size={14} color={theme.navyText} />
-              <Text style={styles.editText}>Reasignar curva</Text>
-            </Pressable>
-          ) : null}
-          {onEdit ? (
-            <Pressable style={styles.editButton} onPress={onEdit} accessibilityRole="button" accessibilityLabel={`Editar lote ${order.cut ?? ''}`}>
-              <Feather name="edit-2" size={14} color={theme.navyText} />
-              <Text style={styles.editText}>Editar orden</Text>
-            </Pressable>
-          ) : null}
-        </View>
-      ) : null}
-    </View>
+      <ActionSheet visible={menu} onClose={() => setMenu(false)} title={`Lote ${order.cut ?? '—'}`} subtitle="Opciones de la orden" actions={actions} />
+    </Pressable>
   )
 }
 

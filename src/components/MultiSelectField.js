@@ -147,7 +147,7 @@ const MultiSelectField = ({ icon, label, required, errors, value = [], onChange,
               }}
             />
             <View style={styles.footer}>
-              <Button variant="save" icon="check" title={selected.length ? `Listo (${selected.length})` : 'Listo'} onPress={close} />
+              <Button variant="success" icon="check" title={selected.length ? `Listo (${selected.length})` : 'Listo'} onPress={close} />
             </View>
           </Pressable>
         </Pressable>

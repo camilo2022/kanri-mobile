@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react'
-import { Animated, Easing, Image, View } from 'react-native'
+import { Animated, Easing, Image, Text, View } from 'react-native'
 import { usePathname, useRouter } from 'expo-router'
 import Feather from '@expo/vector-icons/Feather'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useStyles, useTheme } from '../theme/ThemeContext'
+import { font } from '../theme/fonts'
 import PressableScale from './PressableScale'
 import useKeyboard from '../hooks/useKeyboard'
 import { confirmLeave } from '../hooks/useDiscardGuard'
+import { useNotifications } from '../context/NotificationsContext'
 import { navInsetOf } from '../theme/layout'
 
 const LOGO = require('../../assets/logo-b.png')
@@ -56,6 +58,8 @@ const makeStyles = (t) => ({
     elevation: 6,
   },
   item: { height: PILL, justifyContent: 'center' },
+  badge: { position: 'absolute', top: -4, right: -8, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center', backgroundColor: t.danger, borderWidth: 1.5, borderColor: t.surface },
+  badgeText: { fontFamily: font.interBold, fontSize: 10, color: t.onBrand },
   pill: { width: PILL_WIDTH, height: PILL, borderRadius: PILL / 2, alignSelf: 'center', alignItems: 'center', justifyContent: 'center' },
 })
 
@@ -70,7 +74,7 @@ const ITEMS = {
 }
 
 /** Un acceso: solo el icono, centrado; al activarse se pinta una pastilla hundida detrás (animado). */
-const NavItem = ({ item, active, onPress, theme, styles }) => {
+const NavItem = ({ item, active, onPress, theme, styles, count = 0 }) => {
   const [progress] = useState(() => new Animated.Value(active ? 1 : 0))
   useEffect(() => {
     const animation = Animated.timing(progress, { toValue: active ? 1 : 0, duration: 260, easing: Easing.out(Easing.cubic), useNativeDriver: false })
@@ -94,7 +98,14 @@ const NavItem = ({ item, active, onPress, theme, styles }) => {
           {item.image ? (
             <Image source={theme.isDark ? item.imageDark : item.image} style={{ width: 34, height: 34 * LOGO_RATIO, opacity: active ? 1 : 0.75 }} resizeMode="contain" />
           ) : (
-            <Feather name={item.icon} size={22} color={active ? theme.blue : theme.gray500} />
+            <View>
+              <Feather name={item.icon} size={22} color={active ? theme.blue : theme.gray500} />
+              {count > 0 ? (
+                <View style={styles.badge}>
+                  <Text style={styles.badgeText}>{count > 9 ? '9+' : count}</Text>
+                </View>
+              ) : null}
+            </View>
           )}
         </Animated.View>
       </PressableScale>
@@ -109,6 +120,7 @@ const BottomBar = () => {
   const styles = useStyles(makeStyles)
   const { theme } = useTheme()
   const keyboardOpen = useKeyboard().open
+  const { unread } = useNotifications()
 
   if (keyboardOpen) return null
 
@@ -124,7 +136,7 @@ const BottomBar = () => {
             <NavItem key={key} item={ITEMS[key]} active={pathname === ITEMS[key].path} onPress={async () => {
                 // Un formulario con datos sin guardar pregunta antes de salir (M-06)
                 if (await confirmLeave()) router.navigate(ITEMS[key].path)
-              }} theme={theme} styles={styles} />
+              }} theme={theme} styles={styles} count={key === 'notifications' ? unread : 0} />
           ))}
         </View>
       </View>

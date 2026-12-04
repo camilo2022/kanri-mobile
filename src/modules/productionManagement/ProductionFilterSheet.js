@@ -20,8 +20,8 @@ const makeStyles = (t) => ({
   title: { fontFamily: font.montserratBold, fontSize: 17, color: t.textEmphasis },
   body: { gap: 10, paddingTop: 12, paddingBottom: 4 },
   label: { fontFamily: font.interBold, fontSize: 11, letterSpacing: 0.5, color: t.gray500, marginTop: 4 },
-  done: { alignItems: 'center', justifyContent: 'center', minHeight: 48, marginTop: 10, borderRadius: radius.button, backgroundColor: t.surfaceAlt },
-  doneText: { fontFamily: font.poppinsSemi, fontSize: 15, color: t.gray700 },
+  done: { alignItems: 'center', justifyContent: 'center', minHeight: 48, marginTop: 10, borderRadius: radius.button, backgroundColor: t.success },
+  doneText: { fontFamily: font.poppinsSemi, fontSize: 15, color: t.onBrand },
 })
 
 const ProductionFilterSheet = ({

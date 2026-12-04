@@ -201,7 +201,7 @@ const CalendarBody = ({ title = 'Selecciona la fecha', value, minimumDate, maxim
 
           <View style={styles.footer}>
             <Button
-              variant="save"
+              variant="success"
               icon="check"
               title="Listo"
               onPress={() => {

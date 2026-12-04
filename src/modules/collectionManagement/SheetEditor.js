@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 import Feather from '@expo/vector-icons/Feather'
 import { useConfirm } from '../../context/ConfirmContext'
 import { useToast } from '../../context/ToastContext'
@@ -10,7 +10,7 @@ import CollectionManagementService from '../../services/collectionManagement.ser
 import { FieldLabel, InputField, SelectField } from '../../components/forms'
 import StatusPill from '../../components/StatusPill'
 import PhotoField from './PhotoField'
-import StatusBadge, { useStatusColors } from './StatusBadge'
+import StatusBadge from './StatusBadge'
 import {
   PROCESS_STATUS_OPTIONS,
   STATUS,
@@ -52,9 +52,6 @@ const makeStyles = (t) => ({
   process: { borderWidth: 1, borderColor: t.border, borderRadius: 12, padding: 12, marginBottom: 12 },
   processHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 10 },
   processName: { flex: 1, fontFamily: font.montserratBold, fontSize: 14, color: t.textEmphasis },
-  segments: { flexDirection: 'row', gap: 8, marginBottom: 12 },
-  segment: { flex: 1, borderWidth: 1, borderColor: t.border, borderRadius: 10, minHeight: 44, alignItems: 'center', justifyContent: 'center', backgroundColor: t.surface },
-  segmentText: { fontFamily: font.poppinsSemi, fontSize: 12 },
   processError: { fontFamily: font.inter, fontSize: 12, color: t.danger, marginBottom: 6 },
   lockHint: { fontFamily: font.inter, fontSize: 12, color: t.textMuted, marginBottom: 10 },
   emptyNote: { flexDirection: 'row', alignItems: 'center', gap: 8 },
@@ -88,32 +85,6 @@ const Section = ({ icon, title, modified, children }) => {
   )
 }
 
-/** Estado de un proceso: botones en fila (Pendiente / En revisión); si ya está Aprobado solo se muestra. */
-const ProcessStatus = ({ value, onChange, disabled }) => {
-  const styles = useStyles(makeStyles)
-  const { theme } = useTheme()
-  const colorsOf = useStatusColors()
-  const options = value === STATUS.APPROVED ? [{ label: 'Aprobado', value: STATUS.APPROVED }] : PROCESS_STATUS_OPTIONS
-  return (
-    <View style={styles.segments}>
-      {options.map((option) => {
-        const active = option.value === value
-        const colors = colorsOf(option.value)
-        return (
-          <Pressable
-            key={option.value}
-            disabled={disabled}
-            onPress={() => onChange(option.value)}
-            style={[styles.segment, active && { backgroundColor: colors.bg, borderColor: colors.fg }, disabled && { opacity: 0.7 }]}
-          >
-            <Text style={[styles.segmentText, { color: active ? colors.fg : theme.gray600 }]}>{option.label}</Text>
-          </Pressable>
-        )
-      })}
-    </View>
-  )
-}
-
 const SheetEditor = ({ sheet, original, error, catalogs, readOnly, canReassign = !readOnly, unsaved = false, onChange }) => {
   const styles = useStyles(makeStyles)
   const { theme } = useTheme()
@@ -129,7 +100,8 @@ const SheetEditor = ({ sheet, original, error, catalogs, readOnly, canReassign =
   // Reglas de bloqueo de la web: Código/Referencia (aprobada o en revisión sin cambiarle el estado) y procesos
   // (con la ficha en Pendiente primero hay que cambiar su estado)
   const referenceLocked = isReferenceLocked(sheet, original)
-  const processesLocked = isProcessLocked(sheet)
+  // En una ficha nueva (siempre empieza en Pendiente) sí se eligen estado y tipología de cada proceso
+  const processesLocked = !isNew && isProcessLocked(sheet)
   const processes = catalogs.processes
   // Los estados posibles salen de la ficha guardada: así un Cancelado elegido por error se puede deshacer antes de guardar
   const statusOptions = statusOptionsFor(original ?? sheet)
@@ -188,7 +160,7 @@ const SheetEditor = ({ sheet, original, error, catalogs, readOnly, canReassign =
           </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.heroTitle} numberOfLines={1}>
-              {isNew ? 'Nueva ficha técnica' : sheet.product?.code || sheet.code || 'Ficha técnica'}
+              {isNew ? 'Crear ficha técnica' : sheet.product?.code || sheet.code || 'Ficha técnica'}
             </Text>
             <Text style={styles.heroPath} numberOfLines={2}>
               {[sheet.collection?.name ? `${sheet.collection.name} - ${sheet.collection.description ?? ''}` : null, trademark?.name, category?.name, subcategory?.name].filter(Boolean).join('  ›  ')}
@@ -394,7 +366,7 @@ const SheetEditor = ({ sheet, original, error, catalogs, readOnly, canReassign =
       )}
 
       <Section icon="git-branch" title="Procesos" modified={changed(['technical_sheet_details'])}>
-        {!readOnly && pending ? (
+        {!readOnly && pending && !isNew ? (
           <Text style={styles.lockHint}>Con la ficha en Pendiente los procesos no se editan: primero cambia el estado de la ficha.</Text>
         ) : null}
         {processes.map((process) => {
@@ -409,11 +381,17 @@ const SheetEditor = ({ sheet, original, error, catalogs, readOnly, canReassign =
                 <Text style={styles.processName}>{process.name}</Text>
                 <StatusBadge status={detail?.status || STATUS.PENDING} />
               </View>
-              <ProcessStatus
-                value={detail?.status}
-                disabled={disabled}
-                onChange={(value) => onChange((current) => applyProcessStatus(current, process, value, processes))}
-              />
+              {disabled ? (
+                <ReadField icon="flag" label="Estado" value={statusLabel(detail?.status)} />
+              ) : (
+                <SelectField
+                  icon="flag"
+                  label="Estado"
+                  value={detail?.status || STATUS.PENDING}
+                  onChange={(value) => onChange((current) => applyProcessStatus(current, process, value, processes))}
+                  options={PROCESS_STATUS_OPTIONS}
+                />
+              )}
               {disabled ? (
                 <ReadField icon="list" label="Tipología" value={detail?.typology?.[0]?.name} />
               ) : (

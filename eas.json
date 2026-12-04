@@ -9,7 +9,11 @@
       "android": { "buildType": "apk" },
       "ios": { "simulator": false },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://kanri-backend.orgbless.com/api"
+        "EXPO_PUBLIC_API_URL": "https://kanri-backend.orgbless.com/api",
+        "EXPO_PUBLIC_REVERB_APP_KEY": "",
+        "EXPO_PUBLIC_REVERB_HOST": "",
+        "EXPO_PUBLIC_REVERB_PORT": "443",
+        "EXPO_PUBLIC_REVERB_SCHEME": "https"
       }
     }
   }

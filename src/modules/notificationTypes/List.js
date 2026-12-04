@@ -19,13 +19,12 @@ import PressableScale from '../../components/PressableScale'
 import Reveal from '../../components/Reveal'
 import SearchInput from '../../components/SearchInput'
 import Spinner from '../../components/Spinner'
-import Button from '../../components/Button'
 import { colorOf, conditionText, groupAlerts } from './notificationTypesModel'
 
 /**
  * Eventos (List.js de la web): las alertas de notificación agrupadas por evento. Cada alerta muestra su ícono y color,
- * su nombre y la condición en que se dispara; tocarla abre sus acciones (Configurar, historial). Cada evento tiene su
- * botón "Nueva alerta".
+ * su nombre y la condición en que se dispara; tocarla abre sus acciones (Configurar, historial). Cada evento tiene sus
+ * tres puntos: tocarlo abre el menú con "Nueva alerta".
  */
 const PERM = 'notification_types.'
 
@@ -56,6 +55,7 @@ const NotificationTypesList = () => {
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState(null)
   const [selected, setSelected] = useState(null)
+  const [eventMenu, setEventMenu] = useState(null)
   const searchRef = useRef('')
   const mounted = useRef(false)
 
@@ -154,10 +154,10 @@ const NotificationTypesList = () => {
           groups.map(({ event, alerts }, index) => (
             <Reveal key={event.id} index={index}>
               <View style={styles.event}>
-                <View style={styles.eventHead}>
+                <PressableScale scaleTo={0.99} style={styles.eventHead} disabled={!can(`${PERM}store`)} onPress={() => setEventMenu(event)} accessibilityRole="button" accessibilityLabel={`Opciones de ${event.settings.label}`}>
                   <Text style={styles.eventName}>{event.settings.label}</Text>
-                  {can(`${PERM}store`) ? <Button variant="add" size="sm" icon="plus" title="Nueva alerta" onPress={() => open(router, '/notification_types/create', { eventKey: event.settings.key })} /> : null}
-                </View>
+                  {can(`${PERM}store`) ? <MoreDots /> : null}
+                </PressableScale>
                 {alerts.map((alert) => {
                   const color = colorOf(alert.settings.color)
                   return (
@@ -182,6 +182,14 @@ const NotificationTypesList = () => {
           ))
         )}
       </ScrollView>
+
+      <ActionSheet
+        visible={!!eventMenu}
+        onClose={() => setEventMenu(null)}
+        title={eventMenu?.settings.label ?? ''}
+        subtitle="Opciones del evento"
+        actions={eventMenu ? [{ icon: 'plus', label: 'Nueva alerta', onPress: () => open(router, '/notification_types/create', { eventKey: eventMenu.settings.key }) }] : []}
+      />
 
       <ActionSheet visible={!!selected} onClose={() => setSelected(null)} title={selected?.alert.name ?? ''} subtitle={selected?.event.settings.label ?? ''} actions={selected ? actionsFor(selected) : []} />
     </View>

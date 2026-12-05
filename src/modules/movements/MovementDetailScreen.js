@@ -35,6 +35,7 @@ import {
   PENDING,
 } from './movementModel'
 import Appear from '../../components/Appear'
+import SizeTable from '../../components/SizeTable'
 
 /**
  * Detalle de un movimiento (/movements/{id}, como Show.js de la web). Arriba la referencia y sus datos; luego la curva
@@ -133,28 +134,16 @@ const CurveGrid = ({ sizes, curve }) => {
         <Total label="SALIDA" value={totals.salida} />
         <Total label="SALDO" value={totals.saldo} />
       </View>
-      <View style={styles.sizes}>
-        {sizes.filter((size) => [curve.original, curve.ingreso, curve.salida, curve.saldo].some((values) => Number(values[size.id]) !== 0)).map((size) => (
-          <View key={size.id} style={styles.size}>
-            <Text style={styles.sizeName}>{size.name}</Text>
-            <View style={styles.sizeRow}>
-              <Text style={styles.sizeLabel}>Curva</Text>
-              <Text style={styles.sizeValue}>{curve.original[size.id] ?? 0}</Text>
-            </View>
-            <View style={styles.sizeRow}>
-              <Text style={styles.sizeLabel}>Ingreso</Text>
-              <Text style={styles.sizeValue}>{curve.ingreso[size.id] ?? 0}</Text>
-            </View>
-            <View style={styles.sizeRow}>
-              <Text style={styles.sizeLabel}>Salida</Text>
-              <Text style={styles.sizeValue}>{curve.salida[size.id] ?? 0}</Text>
-            </View>
-            <View style={[styles.sizeRow, styles.sizeSaldo]}>
-              <Text style={styles.sizeLabel}>Saldo</Text>
-              <Text style={styles.sizeSaldoValue}>{curve.saldo[size.id] ?? 0}</Text>
-            </View>
-          </View>
-        ))}
+      <View style={{ marginTop: 16 }}>
+        <SizeTable
+          sizes={sizes.filter((size) => [curve.original, curve.ingreso, curve.salida, curve.saldo].some((values) => Number(values[size.id]) !== 0))}
+          rows={[
+            { key: 'original', label: 'Curva', values: curve.original },
+            { key: 'ingreso', label: 'Ingreso', values: curve.ingreso },
+            { key: 'salida', label: 'Salida', values: curve.salida },
+            { key: 'saldo', label: 'Saldo', values: curve.saldo, strong: true },
+          ]}
+        />
       </View>
     </>
   )
@@ -198,18 +187,11 @@ const DetailCard = ({ detail, kind, sizeNames, actions = [], onAction, actionsDi
         </Text>
       ) : null}
 
-      <View style={styles.chips}>
-        {shown.map((sizeId) => (
-          <View key={sizeId} style={styles.chip}>
-            <Text style={styles.chipText}>
-              {sizeNames[sizeId]} · {quantityForSize(detail, sizeId)}
-            </Text>
-          </View>
-        ))}
-        <View style={[styles.chip, styles.chipTotal]}>
-          <Text style={[styles.chipText, styles.chipTotalText]}>Total {total}</Text>
-        </View>
-      </View>
+      <SizeTable
+        sizes={shown.map((sizeId) => ({ id: sizeId, name: sizeNames[sizeId] }))}
+        rows={[{ key: 'units', label: kind === 'input' ? 'Ingresó' : 'Salió', values: Object.fromEntries(shown.map((sizeId) => [sizeId, quantityForSize(detail, sizeId)])), total }]}
+        labelWidth={70}
+      />
 
       {(detail.movement_detail_redistributions ?? []).map((item) => (
         <Text key={item.id ?? `${item.input_size_id}-${item.output_size_id}`} style={styles.note}>
@@ -266,15 +248,11 @@ const StatusGroup = ({ status, items, kind, sizes, sizeNames, actionsFor, onActi
         <Feather name={open ? 'chevron-down' : 'chevron-right'} size={18} color={theme.gray500} />
       </Pressable>
         <Appear visible={open}>
-          <View style={styles.groupSizes}>
-            {sizes.filter((size) => Number(totals.bySize[size.id] ?? 0) !== 0).map((size) => (
-              <View key={size.id} style={styles.groupSize}>
-                <Text style={styles.groupSizeText}>
-                  {size.name} · {(totals.bySize[size.id] ?? 0).toLocaleString('es-CO')}
-                </Text>
-              </View>
-            ))}
-          </View>
+          <SizeTable
+            sizes={sizes.filter((size) => Number(totals.bySize[size.id] ?? 0) !== 0)}
+            rows={[{ key: 'total', label: 'Total', values: totals.bySize, total: totals.total, strong: true }]}
+            labelWidth={70}
+          />
           {bulkActions.length > 0 ? (
             <View style={styles.bulk}>
               {bulkActions.map((action) => (

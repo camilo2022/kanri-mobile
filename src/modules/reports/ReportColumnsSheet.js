@@ -26,7 +26,7 @@ const SPEED = 14
 
 const makeStyles = (t) => ({
   root: { flex: 1, backgroundColor: t.bg },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingBottom: 12, backgroundColor: t.surface, borderBottomWidth: 1, borderBottomColor: t.border },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingTop: 16, paddingBottom: 12, backgroundColor: t.surface, borderBottomWidth: 1, borderBottomColor: t.border },
   title: { fontFamily: font.montserratBold, fontSize: 18, color: t.textEmphasis },
   close: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   body: { padding: 20, gap: 14, paddingBottom: 30 },
@@ -379,13 +379,13 @@ const ReportColumnsSheet = ({ availableFields = {}, selectedFields = [], onSave,
 
         <View style={[styles.footer, { paddingBottom: navInsetOf(insets) + 12 }]}>
           <View style={styles.footerButton}>
-            <Button title="Restablecer" variant="light" onPress={() => setFields(selectedFields)} />
+            <Button title="Restablecer" variant="light" style={{ paddingHorizontal: 8 }} onPress={() => setFields(selectedFields)} />
           </View>
           <View style={styles.footerButton}>
-            <Button title="Cancelar" variant="light" onPress={onClose} />
+            <Button title="Cancelar" variant="light" style={{ paddingHorizontal: 8 }} onPress={onClose} />
           </View>
           <View style={styles.footerButton}>
-            <Button title="Aplicar" icon="check-square" variant="save" onPress={() => onSave(fields)} />
+            <Button title="Aplicar" icon="check-square" variant="save" style={{ paddingHorizontal: 8 }} onPress={() => onSave(fields)} />
           </View>
         </View>
       </View>

@@ -16,6 +16,9 @@ import { radius, size } from '../../theme/layout'
  * @param {string} value - '#RRGGBB' o ''
  * @param {(color: string) => void} onChange
  * @param {string|string[]} [errors]
+ * @param {string} [label] - 'Color asociado' por defecto
+ * @param {boolean} [required]
+ * @param {string} [hint] - texto de ayuda bajo el campo ('' para ocultarlo)
  */
 const isHex = (text) => /^#[0-9A-F]{6}$/.test(text || '')
 const clamp = (n) => Math.min(1, Math.max(0, n))
@@ -103,7 +106,7 @@ const Drag = ({ style, height, onMove, children }) => {
   )
 }
 
-const ColorField = ({ value = '', onChange, errors }) => {
+const ColorField = ({ value = '', onChange, errors, label = 'Color asociado', required = false, hint = 'Con él se reconoce en tablas y botones. No se repite entre procesos, subprocesos ni operaciones.' }) => {
   const styles = useStyles(makeStyles)
   const { theme } = useTheme()
   const list = Array.isArray(errors) ? errors : errors ? [errors] : []
@@ -128,7 +131,7 @@ const ColorField = ({ value = '', onChange, errors }) => {
 
   return (
     <View style={styles.group}>
-      <FieldLabel icon="droplet" label="Color asociado" />
+      <FieldLabel icon="droplet" label={label} required={required} />
       <View style={[styles.box, list.length > 0 && styles.invalid]}>
         <Pressable onPress={() => setOpen((on) => !on)} accessibilityRole="button" accessibilityLabel="Abrir paleta de colores">
           <View style={[styles.preview, { backgroundColor: isHex(current) ? current : theme.tertiaryBg }]} />
@@ -195,7 +198,7 @@ const ColorField = ({ value = '', onChange, errors }) => {
           </Drag>
         </View>
       ) : null}
-      <Text style={styles.hint}>Con él se reconoce en tablas y botones. No se repite entre procesos, subprocesos ni operaciones.</Text>
+      {hint ? <Text style={styles.hint}>{hint}</Text> : null}
       {list.map((message, index) => (
         <View key={index} style={styles.feedback}>
           <Feather name="alert-circle" size={13} color={theme.danger} />

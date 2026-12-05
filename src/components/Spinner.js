@@ -90,7 +90,7 @@ const Spinner = ({ size = 'large', light = false, screen = false, style, childre
 
   if (!screen) return spinner
   return (
-    <View style={{ flex: 1, alignSelf: 'stretch', minHeight: height * 0.6, alignItems: 'center', justifyContent: 'center', gap: 14 }}>
+    <View style={{ flex: 1, alignSelf: 'stretch', minHeight: height * 0.3, alignItems: 'center', justifyContent: 'center', gap: 14 }}>
       {spinner}
       {children}
     </View>

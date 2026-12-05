@@ -1,7 +1,7 @@
 /**
- * Validación local de obligatorios ANTES de pedir la confirmación de guardar (K-17 / M-05): si falta algo, se marca bajo
- * cada campo con el mismo texto del backend y no se pregunta "¿Deseas continuar?". El resto de reglas (formato,
- * duplicados, longitudes) las sigue validando el backend y llegan como 422 bajo cada campo.
+ * Los campos obligatorios los valida SOLO el backend, igual que la web: el formulario pregunta "¿Deseas continuar?", manda la
+ * petición y los errores 422 salen bajo cada campo. `requiredErrors` ya no revisa nada en el celular (devuelve siempre {}):
+ * se conserva porque los formularios lo llaman, pero no marca ningún campo antes de enviar.
  */
 export const REQUIRED_MESSAGE = 'Este campo es obligatorio.'
 
@@ -9,10 +9,7 @@ export const isBlank = (value) =>
   value === null || value === undefined || (typeof value === 'string' && value.trim() === '') || (Array.isArray(value) && value.length === 0)
 
 /**
- * @param {Object} values
- * @param {string[]} keys - campos obligatorios (admite rutas 'settings.code' con `get`)
- * @param {Function} [get] - (values, key) => valor
- * @returns {Object} { campo: ['Este campo es obligatorio.'] } solo con los que faltan
+ * Ya no valida en el celular: los obligatorios los valida el backend (ver arriba). Siempre devuelve {}.
+ * @returns {Object}
  */
-export const requiredErrors = (values, keys, get = (source, key) => source?.[key]) =>
-  Object.fromEntries(keys.filter((key) => isBlank(get(values, key))).map((key) => [key, [REQUIRED_MESSAGE]]))
+export const requiredErrors = () => ({})

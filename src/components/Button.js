@@ -88,9 +88,11 @@ const Button = ({ title, onPress, icon, iconRight = false, loading = false, disa
             {loading ? (
               <ActivityIndicator color={color} />
             ) : (
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, flexShrink: 1 }}>
                 {icon && !iconRight ? <Feather name={icon} size={size === 'sm' ? 16 : 18} color={color} /> : null}
-                <Text style={[styles.text, size === 'sm' && styles.textSm, { color }]}>{title}</Text>
+                <Text style={[styles.text, size === 'sm' && styles.textSm, { color, flexShrink: 1 }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+                  {title}
+                </Text>
                 {icon && iconRight ? <Feather name={icon} size={size === 'sm' ? 16 : 18} color={color} /> : null}
               </View>
             )}

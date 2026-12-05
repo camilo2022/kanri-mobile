@@ -137,6 +137,70 @@ export const previewMessage = (text, fields) => {
 
 export const messageToPlain = (html) => plainText(html)
 
+// ---- Variables como chips en el campo del mensaje ---------------------------------------------------------------
+// En la web cada variable es un chip con su nombre. Un campo de texto del celular no puede dibujar chips en línea, así que se
+// muestra «Nombre» en lugar de {{clave}}; al guardar se vuelve a {{clave}} (y de ahí al <span data-variable>). Si dos
+// variables comparten nombre, la segunda lleva su clave para poder distinguirlas.
+export const chipLabels = (fields) => {
+  const byKey = {}
+  const keyByLabel = {}
+  fields.forEach((field) => {
+    const label = keyByLabel[field.label] && keyByLabel[field.label] !== field.key ? `${field.label} (${field.key})` : field.label
+    byKey[field.key] = label
+    keyByLabel[label] = field.key
+  })
+  return { byKey, keyByLabel }
+}
+
+/** De {{clave}} a «Nombre» para mostrarlo en el campo. */
+export const toDisplay = (raw, labels) => String(raw ?? '').replace(TOKEN, (token, key) => (labels.byKey[key] ? `«${labels.byKey[key]}»` : token))
+
+/** De «Nombre» a {{clave}}; un «…» que no corresponde a ninguna variable (por ejemplo, a medio borrar) queda como texto. */
+export const toRaw = (display, labels) => String(display ?? '').replace(/«([^»\n]+)»/g, (chip, label) => (labels.keyByLabel[label] ? `{{${labels.keyByLabel[label]}}}` : chip))
+
+/**
+ * Borrado atómico de una variable: si al borrar se quita aunque sea una letra de un «Nombre», se quita la variable completa
+ * (como el chip de la web). Devuelve { text, cursor } con el texto mostrado ya corregido, o null si el cambio no fue un borrado
+ * que toque una variable.
+ */
+export const deleteWholeChips = (before, after) => {
+  if (after.length >= before.length) return null
+  let start = 0
+  while (start < after.length && before[start] === after[start]) start += 1
+  let end = 0
+  while (end < after.length - start && before[before.length - 1 - end] === after[after.length - 1 - end]) end += 1
+  // Solo un borrado puro: lo que quedó es lo de antes sin un tramo
+  if (before.slice(0, start) + before.slice(before.length - end) !== after) return null
+  let from = start
+  let to = before.length - end
+  let touched = false
+  for (const chip of before.matchAll(/«[^»\n]+»/g)) {
+    const chipStart = chip.index
+    const chipEnd = chip.index + chip[0].length
+    if (chipStart < to && chipEnd > from && (chipStart < from || chipEnd > to)) {
+      from = Math.min(from, chipStart)
+      to = Math.max(to, chipEnd)
+      touched = true
+    }
+  }
+  if (!touched) return null
+  return { text: before.slice(0, from) + before.slice(to), cursor: from }
+}
+
+/** La vista previa en partes: texto normal y chips (las variables), para dibujarlas como etiquetas. */
+export const previewParts = (raw, labels) => {
+  const parts = []
+  let last = 0
+  String(raw ?? '').replace(TOKEN, (token, key, index) => {
+    if (index > last) parts.push({ text: raw.slice(last, index) })
+    if (labels.byKey[key]) parts.push({ text: labels.byKey[key], chip: true })
+    last = index + token.length
+    return token
+  })
+  if (last < String(raw ?? '').length) parts.push({ text: raw.slice(last) })
+  return parts
+}
+
 // ---- Destinatarios ---------------------------------------------------------------------------------------------
 
 const getPath = (item, path) => path.split('.').reduce((value, segment) => value?.[segment], item)

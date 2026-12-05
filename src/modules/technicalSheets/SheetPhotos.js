@@ -4,6 +4,7 @@ import Feather from '@expo/vector-icons/Feather'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useStyles, useTheme } from '../../theme/ThemeContext'
 import { font } from '../../theme/fonts'
+import { cardShadow } from '../../theme/layout'
 import ImagePickerField from '../../components/ImagePickerField'
 
 /**
@@ -17,6 +18,8 @@ const makeStyles = (t) => ({
   readOnlyWrap: { marginBottom: 16 },
   label: { fontFamily: font.inter, fontSize: 12, color: t.textMuted, marginBottom: 6 },
   thumb: { width: '100%', height: 220, borderRadius: 12, backgroundColor: t.gray100, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  // Mismo botón de ampliar que las fotos al editar la ficha: círculo pequeño con la lupa
+  zoomBadge: { position: 'absolute', top: 8, right: 8, width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: t.surface, borderWidth: 1, borderColor: t.border, ...cardShadow },
   none: { fontFamily: font.inter, fontSize: 13, color: t.textMuted },
 })
 
@@ -45,7 +48,7 @@ export const PhotoViewer = ({ uri, onClose }) => {
 export const SheetPhotoField = ({ label, required, errors, uri, savedUri, hasNew, onPick, onRevert, disabled }) => {
   const [viewing, setViewing] = useState(null)
   const actions = [
-    ...(uri ? [{ icon: 'maximize-2', label: 'Ampliar', onPress: () => setViewing(uri) }] : []),
+    ...(uri ? [{ icon: 'zoom-in', label: 'Ampliar', onPress: () => setViewing(uri) }] : []),
     ...(hasNew && savedUri && !disabled ? [{ icon: 'rotate-ccw', label: 'Quitar imagen cargada', danger: true, onPress: onRevert }] : []),
   ]
   return (
@@ -73,7 +76,11 @@ export const SheetPhotoView = ({ label, uri }) => {
             <Text style={styles.none}>No hay foto</Text>
           </>
         )}
-        {uri ? <Feather name="zoom-in" size={18} color={theme.gray700} style={{ position: 'absolute', top: 10, right: 10 }} /> : null}
+        {uri ? (
+          <View style={styles.zoomBadge}>
+            <Feather name="zoom-in" size={15} color={theme.gray700} />
+          </View>
+        ) : null}
       </Pressable>
       <PhotoViewer uri={viewing} onClose={() => setViewing(null)} />
     </View>

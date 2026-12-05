@@ -16,15 +16,19 @@ import MultiSelectField from '../../components/MultiSelectField'
 import NavIcon from '../../components/NavIcon'
 import Spinner from '../../components/Spinner'
 import { useDirty } from '../../hooks/useDiscardGuard'
+import ColorField from '../processes/ColorField'
 import IconSheet from './IconSheet'
 import {
-  DEFAULT_COLOR,
-  PALETTE,
   RECIPIENT_KEYS,
   RECIPIENT_TITLES,
   colorOf,
   defaultFormat,
+  chipLabels,
+  deleteWholeChips,
   fieldsOf,
+  previewParts,
+  toDisplay,
+  toRaw,
   formatOptions,
   htmlToText,
   loadRecipientOptions,
@@ -32,7 +36,6 @@ import {
   recipientsPayload,
   savedSelection,
   textToHtml,
-  validColor,
 } from './notificationTypesModel'
 
 /**
@@ -82,6 +85,7 @@ const makeStyles = (t) => ({
   toast: { flexDirection: 'row', gap: 12, backgroundColor: t.bg, borderRadius: radius.input, borderWidth: 1, borderColor: t.border, padding: 12, marginBottom: 10 },
   toastBody: { flex: 1, gap: 2 },
   toastTitle: { fontFamily: font.montserratBold, fontSize: 14, color: t.textEmphasis },
+  chipInline: { backgroundColor: t.infoSoft, color: t.navyText, fontFamily: font.interSemi },
   toastText: { fontFamily: font.inter, fontSize: 13, color: t.gray600 },
   toastTime: { fontFamily: font.inter, fontSize: 11, color: t.gray500, marginTop: 2 },
   empty: { fontFamily: font.inter, fontSize: 13, color: t.textMuted },
@@ -136,7 +140,7 @@ const AlertForm = ({ eventKey, alertId }) => {
   const [name, setName] = useState('')
   const [title, setTitle] = useState('')
   const [icon, setIcon] = useState('FaBell')
-  const [color, setColor] = useState(DEFAULT_COLOR)
+  const [color, setColor] = useState('')
   const [text, setText] = useState('')
   const [varFormats, setVarFormats] = useState({})
   const [touched, setTouched] = useState(false)
@@ -176,7 +180,7 @@ const AlertForm = ({ eventKey, alertId }) => {
           setName(record.name ?? '')
           setTitle(saved.title ?? '')
           setIcon(saved.icon || 'FaBell')
-          setColor(saved.color ?? DEFAULT_COLOR)
+          setColor(saved.color ?? '')
           const parsed = htmlToText(saved.message)
           setText(parsed.text)
           setVarFormats(parsed.formats)
@@ -231,6 +235,8 @@ const AlertForm = ({ eventKey, alertId }) => {
   const triggerParameters = isCreate ? (trigger?.parameters ?? []) : (alert?.trigger?.parameters ?? [])
   const variables = useMemo(() => (isCreate ? [...(event?.settings?.variables ?? []), ...(trigger?.variables ?? [])] : (alert?.settings?.variables ?? [])), [isCreate, event, trigger, alert])
   const fields = useMemo(() => fieldsOf(variables), [variables])
+  const labels = useMemo(() => chipLabels(fields), [fields])
+  const display = toDisplay(text, labels)
   const formatFor = (field) => varFormats[field.key] ?? defaultFormat(field, formats)
 
   // Variables usadas en el texto que admiten formato (fecha, número, entidad…)
@@ -254,18 +260,25 @@ const AlertForm = ({ eventKey, alertId }) => {
     dropError('settings.trigger', 'settings.conditions')
   }
 
-  const changeText = (next) => {
-    setText(next)
+  const changeText = (typed) => {
+    // Borrar parte de una variable borra la variable completa
+    const whole = deleteWholeChips(display, typed)
+    const next = whole ? whole.text : typed
+    if (whole) {
+      setSelection({ start: whole.cursor, end: whole.cursor })
+      setForceSelection(true)
+    }
+    setText(toRaw(next, labels))
     setTouched(true)
     dropError('settings.message')
   }
 
   const insertVariable = (field) => {
-    const token = `{{${field.key}}} `
-    const start = Math.min(selection.start, text.length)
-    const end = Math.min(selection.end, text.length)
+    const token = `«${labels.byKey[field.key] ?? field.label}» `
+    const start = Math.min(selection.start, display.length)
+    const end = Math.min(selection.end, display.length)
     const position = start + token.length
-    setText(`${text.slice(0, start)}${token}${text.slice(end)}`)
+    setText(toRaw(`${display.slice(0, start)}${token}${display.slice(end)}`, labels))
     setSelection({ start: position, end: position })
     setForceSelection(true)
     setTouched(true)
@@ -437,27 +450,7 @@ const AlertForm = ({ eventKey, alertId }) => {
                 </Pressable>
                 <Feedback messages={errorsOf('settings.icon')} styles={styles} theme={theme} />
               </View>
-              <FieldLabel icon="droplet" label="Color" required />
-              <View style={styles.palette}>
-                {PALETTE.map((item) => (
-                  <Pressable key={item} style={[styles.swatch, { backgroundColor: item }, color.toUpperCase() === item && styles.swatchOn]} onPress={() => changeColor(item)} accessibilityRole="button" accessibilityLabel={`Color ${item}`}>
-                    {color.toUpperCase() === item ? <Feather name="check" size={16} color="#fff" /> : null}
-                  </Pressable>
-                ))}
-              </View>
-              <InputField
-                icon="edit-3"
-                label="Código del color"
-                value={color}
-                onChangeText={(next) => {
-                  const digits = next.toUpperCase().replace(/[^0-9A-F]/g, '').slice(0, 6)
-                  changeColor(digits ? `#${digits}` : '')
-                }}
-                maxLength={7}
-                autoCapitalize="characters"
-                placeholder="#RRGGBB"
-                errors={errorsOf('settings.color').length ? errorsOf('settings.color') : color && !validColor(color) ? ['Usa el formato #RRGGBB.'] : undefined}
-              />
+              <ColorField label="Color" required hint="" value={color} onChange={changeColor} errors={errorsOf('settings.color')} />
             </Section>
 
             <Section number={2} title="Mensaje" styles={styles}>
@@ -472,7 +465,7 @@ const AlertForm = ({ eventKey, alertId }) => {
                 label="Mensaje"
                 required
                 multiline
-                value={text}
+                value={display}
                 onChangeText={changeText}
                 onSelectionChange={(selectionEvent) => {
                   setSelection(selectionEvent.nativeEvent.selection)
@@ -555,7 +548,16 @@ const AlertForm = ({ eventKey, alertId }) => {
                     {title || 'Título'}
                   </Text>
                   <Text style={styles.toastText} numberOfLines={4}>
-                    {previewText || (!isCreate && !touched ? htmlToText(originalHtml).text : '') || 'Mensaje'}
+                    {previewParts(text || (!isCreate && !touched ? htmlToText(originalHtml).text : ''), labels).map((part, index) =>
+                      part.chip ? (
+                        <Text key={index} style={styles.chipInline}>
+                          {` ${part.text} `}
+                        </Text>
+                      ) : (
+                        part.text
+                      ),
+                    )}
+                    {!previewText && !(!isCreate && !touched) ? 'Mensaje' : ''}
                   </Text>
                   <Text style={styles.toastTime}>ahora</Text>
                 </View>

@@ -13,6 +13,7 @@ import { cardShadow, radius, NAV_SPACE } from '../../../../theme/layout'
 import ActionSheet from '../../../../components/ActionSheet'
 import Button from '../../../../components/Button'
 import Fab from '../../../../components/Fab'
+import LocationPath from '../../../../components/LocationPath'
 import SearchInput from '../../../../components/SearchInput'
 import CollectionManagementService from '../../../../services/collectionManagement.service'
 import useCollectionManagement from '../../../../modules/collectionManagement/useCollectionManagement'
@@ -411,7 +412,7 @@ const CollectionScreen = () => {
         {brand && brand.categories.length === 0 ? <Text style={styles.emptyText}>Esta marca aún no tiene categorías asociadas.</Text> : null}
 
         {/* Fichas técnicas */}
-        {category ? (
+        {brand ? (
           <View style={styles.list}>
             <Level icon="file-text" title="Fichas técnicas" />
             <View style={styles.toolbar}>
@@ -422,6 +423,9 @@ const CollectionScreen = () => {
                 <Feather name="sliders" size={20} color={theme.gray700} />
               </Pressable>
             </View>
+            <LocationPath parts={[brand?.name, category?.name, subcategory?.name]} />
+            {category ? (
+              <>
             <Text style={styles.count}>
               {visibleSheets.length} {visibleSheets.length === 1 ? 'ficha' : 'fichas'}
               {subcategory ? ` en ${subcategory.name}` : ` en ${category.name}`}
@@ -456,9 +460,11 @@ const CollectionScreen = () => {
                 />
               ))
             )}
+              </>
+            ) : (
+              <Text style={styles.emptyText}>Elige una categoría para ver sus subcategorías y fichas técnicas.</Text>
+            )}
           </View>
-        ) : brand ? (
-          <Text style={styles.emptyText}>Elige una categoría para ver sus subcategorías y fichas técnicas.</Text>
         ) : null}
       </ScrollView>
 

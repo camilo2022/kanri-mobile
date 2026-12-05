@@ -8,6 +8,7 @@ import Button from '../../components/Button'
 import MovementsService from '../../services/movements.service'
 import { decisionPayload, quantityForSize } from './movementModel'
 import FormScreen, { FormScroll } from '../../components/FormScreen'
+import SizeTable from '../../components/SizeTable'
 import useKeyboard from '../../hooks/useKeyboard'
 import { navInsetOf } from '../../theme/layout'
 
@@ -75,6 +76,7 @@ const makeStyles = (t) => ({
     color: t.textEmphasis,
     backgroundColor: t.surface,
   },
+  tableInput: { width: 46, height: 36, borderWidth: 1, borderColor: t.border, borderRadius: 8, textAlign: 'center', padding: 0, fontFamily: font.montserratBold, fontSize: 14, color: t.textEmphasis, backgroundColor: t.surface },
   total: { fontFamily: font.interSemi, fontSize: 13, color: t.gray700, marginTop: 10 },
   textarea: {
     minHeight: 90,
@@ -198,20 +200,35 @@ const MovementDecisionSheet = ({ kind, detail, movement, sizes, onDone, onFailed
               <>
                 <Text style={styles.label}>Cantidades a aprobar (máximo lo registrado)</Text>
                 {lines.length === 0 ? <Text style={styles.empty}>Este detalle no tiene unidades.</Text> : null}
-                {lines.map((line) => (
-                  <View key={line.size.id} style={styles.sizeRow}>
-                    <Text style={styles.sizeName}>{line.size.name}</Text>
-                    <Text style={styles.sizeMax}>máx. {line.original}</Text>
-                    <TextInput
-                      style={styles.input}
-                      value={values[line.size.id] ?? ''}
-                      onChangeText={(text) => changeValue(line, text)}
-                      keyboardType="number-pad"
-                      selectTextOnFocus
-                      accessibilityLabel={`Cantidad a aprobar de la talla ${line.size.name}`}
-                    />
-                  </View>
-                ))}
+                {lines.length > 0 ? (
+                  <SizeTable
+                    sizes={lines.map((line) => line.size)}
+                    labelWidth={76}
+                    cellWidth={56}
+                    rows={[
+                      { key: 'registered', label: 'Registrado', values: Object.fromEntries(lines.map((line) => [line.size.id, line.original])) },
+                      {
+                        key: 'approve',
+                        label: 'A aprobar',
+                        strong: true,
+                        total: approvedTotal,
+                        cell: (size) => {
+                          const line = lines.find((item) => item.size.id === size.id)
+                          return (
+                            <TextInput
+                              style={styles.tableInput}
+                              value={values[size.id] ?? ''}
+                              onChangeText={(text) => changeValue(line, text)}
+                              keyboardType="number-pad"
+                              selectTextOnFocus
+                              accessibilityLabel={`Cantidad a aprobar de la talla ${size.name}`}
+                            />
+                          )
+                        },
+                      },
+                    ]}
+                  />
+                ) : null}
                 <Text style={styles.total}>
                   Total a aprobar: {approvedTotal} de {registeredTotal}
                 </Text>

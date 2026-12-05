@@ -78,9 +78,9 @@ const makeStyles = (t) => ({
     gap: 8,
   },
   overlayButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: t.surface,
@@ -203,12 +203,12 @@ const ImagePickerField = ({ label, required, errors, uri, onChange, shape = 'rec
           <View style={styles.overlay}>
             {canChange ? (
               <Pressable style={styles.overlayButton} onPress={pick} accessibilityLabel={uri ? 'Cambiar imagen' : 'Elegir imagen'}>
-                <Feather name="upload" size={16} color={theme.navyText} />
+                <Feather name="upload" size={15} color={theme.gray700} />
               </Pressable>
             ) : null}
             {actions.map((action) => (
               <Pressable key={action.icon} style={styles.overlayButton} onPress={action.onPress} accessibilityLabel={action.label}>
-                <Feather name={action.icon} size={16} color={action.danger ? theme.danger : theme.navyText} />
+                <Feather name={action.icon} size={15} color={action.danger ? theme.danger : theme.gray700} />
               </Pressable>
             ))}
           </View>

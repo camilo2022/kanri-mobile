@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { Pressable, ScrollView, Text, View } from 'react-native'
 import { useStyles, useTheme } from '../../theme/ThemeContext'
 import { font } from '../../theme/fonts'
 import { radius } from '../../theme/layout'
@@ -45,6 +45,18 @@ const makeStyles = (t) => ({
   sizes: { fontFamily: font.inter, fontSize: 12, color: t.textMuted, marginLeft: 100 },
   empty: { fontFamily: font.inter, fontSize: 12, color: t.textMuted, marginLeft: 100 },
   totals: { fontFamily: font.inter, fontSize: 12, color: t.gray700 },
+  // Curva como en la web: DESTINO · REFERENCIA · una columna por talla · TOTAL
+  curveTable: { borderRadius: radius.input, borderWidth: 1, borderColor: t.border, overflow: 'hidden', backgroundColor: t.surface, alignSelf: 'flex-start' },
+  curveRow: { flexDirection: 'row', alignItems: 'stretch' },
+  curveHead: { backgroundColor: t.tertiaryBg },
+  curveFoot: { backgroundColor: t.tertiaryBg, borderTopWidth: 1, borderTopColor: t.border },
+  curveCell: { paddingVertical: 7, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center', borderRightWidth: 1, borderRightColor: t.border },
+  curveCellLast: { borderRightWidth: 0 },
+  curveBorder: { borderTopWidth: 1, borderTopColor: t.border },
+  curveHeadText: { fontFamily: font.interSemi, fontSize: 10, letterSpacing: 0.5, color: t.gray500, textTransform: 'uppercase', textAlign: 'center' },
+  curveText: { fontFamily: font.inter, fontSize: 12, color: t.textEmphasis, textAlign: 'center' },
+  scrollHint: { fontFamily: font.inter, fontSize: 11, color: t.textMuted },
+  curveTotal: { fontFamily: font.montserratBold, fontSize: 12, color: t.textEmphasis, textAlign: 'center' },
   // Procesos como la tablita de Gestión de Colecciones: encabezado gris, filas con borde y columnas centradas
   table: { borderRadius: radius.input, borderWidth: 1, borderColor: t.border, overflow: 'hidden', backgroundColor: t.surface },
   tableHead: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6, paddingHorizontal: 10, paddingRight: 4, backgroundColor: t.tertiaryBg },
@@ -78,18 +90,22 @@ const ProductionOrderCard = ({ order, sheet, processes = [], sizes = [], levels 
   const supplier = order.production_place === PLACE.SATELITE ? supplierLabel(order.supplier) : null
   const sizeTotals = sizes.map((size) => ({ name: size.name, total: curve.reduce((sum, row) => sum + (row.sizes.find((item) => item.id === size.id)?.quantity ?? 0), 0) }))
   const grandTotal = curve.reduce((sum, row) => sum + row.total, 0)
+  // Las tallas sin unidades en esta orden no se muestran (igual que en Movimientos)
+  const shownSizes = sizes.filter((size, index) => sizeTotals[index].total > 0)
+  const shownTotals = sizeTotals.filter((item) => item.total > 0)
   const reassignments = order.reassignments?.length ?? 0
   // Con el catálogo de procesos se pinta como la web; si no llegó, los procesos guardados en la orden
   const rows = processes.length ? processRowsOf({ order, sheet, processes, place: order.production_place, unworkedDates }) : null
   const offRows = rows ? rows.filter((row) => !row.enabled) : []
 
   return (
-    <Pressable style={styles.card} disabled={actions.length === 0} onPress={() => setMenu(true)} accessibilityLabel={`Opciones del lote ${order.cut ?? ''}`}>
-      <View style={styles.head}>
+    <View style={styles.card}>
+      {/* Solo el encabezado abre las opciones: si fuera toda la tarjeta, deslizar la tabla de la curva abriría el menú */}
+      <Pressable style={styles.head} disabled={actions.length === 0} onPress={() => setMenu(true)} accessibilityRole="button" accessibilityLabel={`Opciones del lote ${order.cut ?? ''}`}>
         <Text style={styles.lot}>Lote {order.cut ?? '—'}</Text>
         <StatusPill label={order.status ?? '—'} tone={orderStatusTone(order.status)} />
         {actions.length > 0 ? <View style={{ marginLeft: 'auto' }}><MoreDots /></View> : null}
-      </View>
+      </Pressable>
 
       {/* Prioridad como en la web: una estrella por nivel (la actual con su número) y, al lado, el nombre del nivel */}
       <View style={styles.priorityRow}>
@@ -110,34 +126,70 @@ const ProductionOrderCard = ({ order, sheet, processes = [], sizes = [], levels 
       ) : null}
 
       <Text style={styles.label}>CURVA</Text>
-      {curve.map((row) => {
-        // Un destino sin referencia ni unidades no se pinta: la web tampoco lo muestra como curva
-        if (!row.reference && row.total === 0) return null
-        const filled = row.sizes.filter((size) => size.quantity > 0)
-        return (
-          <View key={row.destination} style={{ gap: 2 }}>
-            <View style={styles.row}>
-              <Text style={styles.destination}>{row.destination}</Text>
-              <Text style={styles.reference} numberOfLines={1}>
-                {row.reference?.code ?? 'Sin referencia'}
-              </Text>
-              <Text style={styles.total}>{row.total} u.</Text>
-            </View>
-            {filled.length > 0 ? (
-              <Text style={styles.sizes}>{filled.map((size) => `${size.name} ${size.quantity}`).join(' · ')}</Text>
-            ) : (
-              <Text style={styles.empty}>Sin cantidades por talla</Text>
-            )}
-          </View>
-        )
-      })}
       {curve.every((row) => !row.reference && row.total === 0) ? (
         <Text style={styles.empty}>Sin curva</Text>
       ) : (
-        <Text style={styles.totals}>
-          Total por talla: {sizeTotals.map((item) => `${item.name} ${item.total}`).join(' · ')} · Total {grandTotal} u.
-        </Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+          <View style={styles.curveTable}>
+            <View style={[styles.curveRow, styles.curveHead]}>
+              <View style={[styles.curveCell, { width: 84 }]}>
+                <Text style={styles.curveHeadText}>Destino</Text>
+              </View>
+              <View style={[styles.curveCell, { width: 96 }]}>
+                <Text style={styles.curveHeadText}>Referencia</Text>
+              </View>
+              {shownSizes.map((size) => (
+                <View key={size.id} style={[styles.curveCell, { width: 40 }]}>
+                  <Text style={styles.curveHeadText}>{size.name}</Text>
+                </View>
+              ))}
+              <View style={[styles.curveCell, styles.curveCellLast, { width: 50 }]}>
+                <Text style={styles.curveHeadText}>Total</Text>
+              </View>
+            </View>
+            {curve
+              // Un destino sin referencia ni unidades no se pinta: la web tampoco lo muestra como curva
+              .filter((row) => row.reference || row.total > 0)
+              .map((row) => (
+                <View key={row.destination} style={[styles.curveRow, styles.curveBorder]}>
+                  <View style={[styles.curveCell, { width: 84 }]}>
+                    <Text style={styles.curveText}>{row.destination}</Text>
+                  </View>
+                  <View style={[styles.curveCell, { width: 96 }]}>
+                    <Text style={styles.curveText} numberOfLines={1}>
+                      {row.reference?.code ?? '-'}
+                    </Text>
+                  </View>
+                  {shownSizes.map((size) => {
+                    const quantity = row.sizes.find((item) => item.id === size.id)?.quantity ?? 0
+                    return (
+                      <View key={size.id} style={[styles.curveCell, { width: 40 }]}>
+                        <Text style={[styles.curveText, quantity === 0 && { opacity: 0.35 }]}>{quantity === 0 ? '-' : quantity}</Text>
+                      </View>
+                    )
+                  })}
+                  <View style={[styles.curveCell, styles.curveCellLast, { width: 50 }]}>
+                    <Text style={styles.curveTotal}>{row.total}</Text>
+                  </View>
+                </View>
+              ))}
+            <View style={[styles.curveRow, styles.curveFoot]}>
+              <View style={[styles.curveCell, { width: 84 + 96 }]}>
+                <Text style={styles.curveTotal}>TOTAL</Text>
+              </View>
+              {shownTotals.map((item, index) => (
+                <View key={shownSizes[index].id} style={[styles.curveCell, { width: 40 }]}>
+                  <Text style={styles.curveTotal}>{item.total}</Text>
+                </View>
+              ))}
+              <View style={[styles.curveCell, styles.curveCellLast, { width: 50 }]}>
+                <Text style={styles.curveTotal}>{grandTotal}</Text>
+              </View>
+            </View>
+          </View>
+        </ScrollView>
       )}
+      {shownSizes.length > 4 && !curve.every((row) => !row.reference && row.total === 0) ? <Text style={styles.scrollHint}>Desliza la tabla hacia los lados para ver todas las tallas</Text> : null}
 
       <Text style={styles.label}>PROCESOS</Text>
       {rows ? (
@@ -224,7 +276,7 @@ const ProductionOrderCard = ({ order, sheet, processes = [], sizes = [], levels 
       )}
 
       <ActionSheet visible={menu} onClose={() => setMenu(false)} title={`Lote ${order.cut ?? '—'}`} subtitle="Opciones de la orden" actions={actions} />
-    </Pressable>
+    </View>
   )
 }
 

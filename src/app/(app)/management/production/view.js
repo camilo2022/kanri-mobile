@@ -10,6 +10,7 @@ import { useStyles, useTheme } from '../../../../theme/ThemeContext'
 import { font } from '../../../../theme/fonts'
 import { cardShadow, radius, NAV_SPACE } from '../../../../theme/layout'
 import ActionSheet from '../../../../components/ActionSheet'
+import LocationPath from '../../../../components/LocationPath'
 import SearchInput from '../../../../components/SearchInput'
 import ProductionManagementService from '../../../../services/productionManagement.service'
 import { processesService } from '../../../../services/processes.service'
@@ -323,6 +324,8 @@ const ProductionScreen = () => {
           <Feather name="sliders" size={20} color={theme.gray700} />
         </Pressable>
       </View>
+
+      <LocationPath parts={[brand?.name, category?.name, subcategory?.name]} />
 
       <Text style={styles.count}>
         {shownSheets.length} {shownSheets.length === 1 ? 'ficha técnica' : 'fichas técnicas'}

@@ -55,7 +55,7 @@ const makeStyles = (t) => ({
   emphasis: { fontFamily: font.interSemi, color: t.gray900 },
   question: { fontFamily: font.interSemi, fontSize: 15, color: t.gray900, textAlign: 'center', marginTop: 8 },
   buttons: { flexDirection: 'row', gap: 12, marginTop: 22, width: '100%' },
-  button: { flex: 1 },
+  button: { flex: 1, paddingHorizontal: 8 },
 })
 
 export const ConfirmProvider = ({ children }) => {

@@ -53,6 +53,34 @@ const leftBorder = (css) => {
   return match ? { borderLeftWidth: Number(match[1]), borderLeftColor: match[2] } : null
 }
 
+// Color de letra legible sobre el fondo de la celda. El backend manda fondos pastel (subtotales, colores por proceso) casi
+// siempre sin color de letra; con el tema oscuro la letra del tema es blanca y sobre un pastel claro no se ve. Se usa el
+// color pedido (backend o tema) si contrasta lo suficiente con el fondo y, si no, negro o blanco, el que más contraste dé.
+const rgbOf = (color) => {
+  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(color ?? '').trim())?.[1]
+  if (!hex) return null
+  const full = hex.length === 3 ? [...hex].map((char) => char + char).join('') : hex
+  return [0, 2, 4].map((start) => parseInt(full.slice(start, start + 2), 16))
+}
+const luminance = (rgb) => {
+  const [r, g, b] = rgb.map((channel) => {
+    const value = channel / 255
+    return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+const contrastOf = (first, second) => {
+  const [light, dark] = [luminance(first), luminance(second)].sort((a, b) => b - a)
+  return (light + 0.05) / (dark + 0.05)
+}
+const readableText = (preferred, background) => {
+  const back = rgbOf(background)
+  if (!back) return preferred
+  const wanted = rgbOf(preferred)
+  if (wanted && contrastOf(wanted, back) >= 3.5) return preferred
+  return contrastOf([17, 24, 39], back) >= contrastOf([255, 255, 255], back) ? '#111827' : '#FFFFFF'
+}
+
 // Filas visibles con sus detalles (buildRows de la web): el detalle (nivel 2) va antes de su total (nivel 1)
 const buildRows = (rows, levels, openRows) => {
   if (!levels) return rows.map((row, index) => ({ row, index }))
@@ -80,7 +108,7 @@ const FIRST_ROWS = 15
 const ROWS_STEP = 20
 
 // Una fila de la tabla. Con memo solo se vuelve a dibujar si cambia su propio dato, no toda la tabla
-const ReportRow = memo(function ReportRow({ row, index, number, fields, widths, offsets, from, to, upperFields, hasDetails, open, isDetail, onToggle, styles, iconColor }) {
+const ReportRow = memo(function ReportRow({ row, index, number, fields, widths, offsets, from, to, upperFields, hasDetails, open, isDetail, onToggle, styles, iconColor, textColor, surface }) {
   return (
     <View style={[styles.row, isDetail && styles.detailRow]}>
       <View style={styles.indexCell}>
@@ -106,7 +134,7 @@ const ReportRow = memo(function ReportRow({ row, index, number, fields, widths, 
         const style = cell.style ?? {}
         return (
           <View key={label} style={[styles.cell, { width: widths[label] }, style.background ? { backgroundColor: style.background } : null, leftBorder(style.borderLeft)]}>
-            <Text style={[styles.cellValue, style.color ? { color: style.color } : null]}>{text}</Text>
+            <Text style={[styles.cellValue, { color: readableText(style.color ?? textColor, style.background ?? surface) }]}>{text}</Text>
           </View>
         )
       })}
@@ -241,6 +269,8 @@ const ReportResults = ({ reportName, rows = [], fields = [], selectedFields = []
                     onToggle={toggleRow}
                     styles={styles}
                     iconColor={theme.navyText}
+                    textColor={theme.textEmphasis}
+                    surface={theme.surface}
                   />
                 ))}
                 {shown < visible.length ? <ActivityIndicator style={{ paddingVertical: 12 }} color={theme.navy} /> : null}

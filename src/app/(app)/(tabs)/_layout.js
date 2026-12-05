@@ -18,7 +18,7 @@ const TabsLayout = () => {
     >
       <Tabs.Screen name="index" options={{ title: 'Inicio' }} />
       <Tabs.Screen name="menu" options={{ title: 'Módulos' }} />
-      <Tabs.Screen name="dashboard" options={{ title: 'Dashboard' }} />
+      <Tabs.Screen name="dashboard" options={{ title: 'Chat IA' }} />
       <Tabs.Screen name="notifications" options={{ title: 'Notificaciones' }} />
       <Tabs.Screen name="audits" options={{ title: 'Auditoría' }} />
       <Tabs.Screen name="profile" options={{ title: 'Perfil' }} />

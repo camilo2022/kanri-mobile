@@ -1,8 +1,5 @@
-import { Text, View } from 'react-native'
-import { useStyles } from '../../theme/ThemeContext'
-import { font } from '../../theme/fonts'
+import InfoLine from '../../components/InfoLine'
 import PageCard from '../../components/PageCard'
-import StatusPill from '../../components/StatusPill'
 import { SheetPhotoView } from './SheetPhotos'
 import { statusTone } from './sheetModel'
 
@@ -11,59 +8,38 @@ import { statusTone } from './sheetModel'
  * edición de un proceso): código, subgrupo, fecha, estado, colección, medidas, tipos, patronista, observación,
  * descripción y las dos fotos (que se amplían al tocarlas). También es la vista de la ficha en la pantalla principal.
  */
-const makeStyles = (t) => ({
-  row: { paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: t.border },
-  label: { fontFamily: font.inter, fontSize: 12, color: t.textMuted },
-  value: { fontFamily: font.montserrat, fontSize: 14, color: t.textEmphasis, marginTop: 2 },
-  pillRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-})
-
 const codeName = (item) => (item?.name ? `${item.settings?.code ?? 'N/A'} - ${item.name}` : '-')
 
-const Row = ({ label, children, last = false, styles }) => (
-  <View style={[styles.row, last && { borderBottomWidth: 0 }]}>
-    <Text style={styles.label}>{label}</Text>
-    {typeof children === 'string' || typeof children === 'number' ? <Text style={styles.value}>{children}</Text> : children}
-  </View>
-)
-
 const SheetInfoCard = ({ sheet, title = 'Ficha técnica' }) => {
-  const styles = useStyles(makeStyles)
   if (!sheet) return null
   const maker = sheet.pattern_maker
   return (
     <PageCard title={title}>
       <SheetPhotoView label="Foto Delantera" uri={sheet.photo_d?.path ?? null} />
       <SheetPhotoView label="Foto Trasera" uri={sheet.photo_t?.path ?? null} />
-      <Row styles={styles} label="Código">{sheet.code || '-'}</Row>
-      <Row styles={styles} label="Consecutivo">{sheet.consecutive ? String(sheet.consecutive) : '-'}</Row>
-      <Row styles={styles} label="Subgrupo">{sheet.subgroup?.name || '-'}</Row>
-      <Row styles={styles} label="Fecha">{sheet.date || '-'}</Row>
-      <Row styles={styles} label="Estado">
-        <View style={[styles.pillRow, { marginTop: 4 }]}>
-          <StatusPill label={sheet.status ?? 'Sin estado'} tone={statusTone(sheet.status)} />
-        </View>
-      </Row>
-      <Row styles={styles} label="Colección">
-        {sheet.collection?.name ? `${sheet.collection.name} - ${sheet.collection.description ?? ''}` : '-'}
-      </Row>
-      <Row styles={styles} label="Medida de Pretina">{sheet.measure_of_waistband ? String(sheet.measure_of_waistband) : '-'}</Row>
-      <Row styles={styles} label="N° de Botones">{sheet.number_of_buttons ? String(sheet.number_of_buttons) : '-'}</Row>
-      <Row styles={styles} label="Muestra Física">{sheet.physical_sample ? 'Sí' : 'No'}</Row>
-      <Row styles={styles} label="Color">{codeName(sheet.color)}</Row>
-      <Row styles={styles} label="Tipo de Prenda">{codeName(sheet.garment_type)}</Row>
-      <Row styles={styles} label="Tono de Lavado">{codeName(sheet.wash_tone)}</Row>
-      <Row styles={styles} label="Tipo de Trasero">{codeName(sheet.back_type)}</Row>
-      <Row styles={styles} label="Tipo de Bota">{codeName(sheet.boot_type)}</Row>
-      <Row styles={styles} label="Tipo de Cotilla">{codeName(sheet.yoke_type)}</Row>
-      <Row styles={styles} label="Tipo de Pretina">{codeName(sheet.waistband_type)}</Row>
-      <Row styles={styles} label="Patronista">
-        {maker
-          ? `${maker.person?.names ?? ''} ${maker.person?.last_names ?? ''} | ${maker.person?.document ?? ''} | ${maker.position?.name || '-'}`
-          : '-'}
-      </Row>
-      <Row styles={styles} label="Observación">{sheet.observation || '-'}</Row>
-      <Row styles={styles} label="Descripción" last>{sheet.description || '-'}</Row>
+      <InfoLine first icon="hash" label="Código" value={sheet.code || '-'} />
+      <InfoLine icon="list" label="Consecutivo" value={sheet.consecutive ? String(sheet.consecutive) : '-'} />
+      <InfoLine icon="layers" label="Subgrupo" value={sheet.subgroup?.name || '-'} />
+      <InfoLine icon="calendar" label="Fecha" value={sheet.date || '-'} />
+      <InfoLine icon="flag" label="Estado" value={sheet.status ?? 'Sin estado'} tone={statusTone(sheet.status)} />
+      <InfoLine icon="folder" label="Colección" value={sheet.collection?.name ? `${sheet.collection.name} - ${sheet.collection.description ?? ''}` : '-'} />
+      <InfoLine icon="maximize-2" label="Medida de Pretina" value={sheet.measure_of_waistband ? String(sheet.measure_of_waistband) : '-'} />
+      <InfoLine icon="disc" label="N° de Botones" value={sheet.number_of_buttons ? String(sheet.number_of_buttons) : '-'} />
+      <InfoLine icon="check-square" label="Muestra Física" value={sheet.physical_sample ? 'Sí' : 'No'} />
+      <InfoLine icon="droplet" label="Color" value={codeName(sheet.color)} />
+      <InfoLine icon="scissors" label="Tipo de Prenda" value={codeName(sheet.garment_type)} />
+      <InfoLine icon="droplet" label="Tono de Lavado" value={codeName(sheet.wash_tone)} />
+      <InfoLine icon="package" label="Tipo de Trasero" value={codeName(sheet.back_type)} />
+      <InfoLine icon="package" label="Tipo de Bota" value={codeName(sheet.boot_type)} />
+      <InfoLine icon="package" label="Tipo de Cotilla" value={codeName(sheet.yoke_type)} />
+      <InfoLine icon="package" label="Tipo de Pretina" value={codeName(sheet.waistband_type)} />
+      <InfoLine
+        icon="user"
+        label="Patronista"
+        value={maker ? `${maker.person?.names ?? ''} ${maker.person?.last_names ?? ''} | ${maker.person?.document ?? ''} | ${maker.position?.name || '-'}` : '-'}
+      />
+      <InfoLine icon="message-square" label="Observación" value={sheet.observation || '-'} />
+      <InfoLine icon="align-left" label="Descripción" value={sheet.description || '-'} />
     </PageCard>
   )
 }

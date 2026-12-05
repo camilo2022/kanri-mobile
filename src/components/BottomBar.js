@@ -68,7 +68,7 @@ const ITEMS = {
   // Inicio es el logo B de KANRI, siempre en la mitad del menú (azul en tema claro, blanco en oscuro)
   home: { path: '/', label: 'Inicio', image: LOGO, imageDark: LOGO_WHITE },
   menu: { path: '/menu', label: 'Módulos', icon: 'grid' },
-  dashboard: { path: '/dashboard', label: 'Dashboard', icon: 'bar-chart-2' },
+  dashboard: { path: '/dashboard', label: 'Chat IA', icon: 'message-circle' },
   notifications: { path: '/notifications', label: 'Notificaciones', icon: 'bell' },
   profile: { path: '/profile', label: 'Perfil', icon: 'user' },
 }

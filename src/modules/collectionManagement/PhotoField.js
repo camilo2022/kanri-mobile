@@ -1,12 +1,10 @@
 import { useState } from 'react'
 import { Image, Modal, Pressable, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import * as ImagePicker from 'expo-image-picker'
 import Feather from '@expo/vector-icons/Feather'
-import { useToast } from '../../context/ToastContext'
 import { useStyles, useTheme } from '../../theme/ThemeContext'
 import { font } from '../../theme/fonts'
-import { FieldLabel } from '../../components/forms'
+import ImagePickerField from '../../components/ImagePickerField'
 
 /**
  * Foto de la ficha (delantera o trasera). Muestra la foto guardada o la nueva elegida en la galería o con la cámara;
@@ -57,76 +55,29 @@ const PhotoField = ({ label, photo, onChange, disabled, errors = [] }) => {
   const styles = useStyles(makeStyles)
   const { theme } = useTheme()
   const insets = useSafeAreaInsets()
-  const toast = useToast()
   const [preview, setPreview] = useState(false)
   const uri = photo?.local ? photo.uri : photo?.path
 
-  const receive = (result) => {
-    if (result.canceled || !result.assets?.length) return
-    const asset = result.assets[0]
-    // `original` conserva la foto guardada para poder deshacer
-    onChange({ local: true, uri: asset.uri, mimeType: asset.mimeType, original: photo?.local ? photo.original : photo })
-  }
+  // `original` conserva la foto guardada para poder deshacer
+  const receive = (asset) => onChange({ local: true, uri: asset.uri, mimeType: asset.file?.type, original: photo?.local ? photo.original : photo })
 
-  const pickFromGallery = async () => {
-    receive(await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.6 }))
-  }
-
-  const takePhoto = async () => {
-    const permission = await ImagePicker.requestCameraPermissionsAsync()
-    if (!permission.granted) {
-      toast.warning('Se necesita permiso para usar la cámara')
-      return
-    }
-    receive(await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.6 }))
-  }
+  const actions = [
+    ...(uri ? [{ icon: 'zoom-in', label: 'Ampliar', onPress: () => setPreview(true) }] : []),
+    ...(photo?.local && !disabled ? [{ icon: 'rotate-ccw', label: 'Quitar imagen cargada', danger: true, onPress: () => onChange(photo.original ?? null) }] : []),
+  ]
 
   return (
     <View style={styles.group}>
-      <FieldLabel icon="image" label={label} required />
-      <View style={styles.row}>
-        <Pressable
-          style={[styles.frame, errors.length > 0 && styles.invalid]}
-          onPress={() => uri && setPreview(true)}
-          disabled={!uri}
-          accessibilityLabel={`Ver ${label}`}
-        >
-          {uri ? <Image source={{ uri }} style={styles.image} resizeMode="cover" resizeMethod="resize" /> : <Feather name="image" size={30} color={theme.gray400} />}
-          {photo?.local ? (
-            <View style={styles.newTag}>
-              <Text style={styles.newTagText}>NUEVA</Text>
-            </View>
-          ) : null}
-        </Pressable>
-        <View style={styles.buttons}>
-          {disabled ? (
-            <Text style={[styles.buttonText, { color: theme.textMuted }]}>{uri ? 'Toca la foto para verla en grande' : 'Sin foto'}</Text>
-          ) : (
-            <>
-              <Pressable style={styles.button} onPress={pickFromGallery}>
-                <Feather name="upload" size={16} color={theme.gray700} />
-                <Text style={styles.buttonText}>{uri ? 'Cambiar foto' : 'Elegir de la galería'}</Text>
-              </Pressable>
-              <Pressable style={styles.button} onPress={takePhoto}>
-                <Feather name="camera" size={16} color={theme.gray700} />
-                <Text style={styles.buttonText}>Tomar foto</Text>
-              </Pressable>
-              {photo?.local ? (
-                <Pressable style={styles.button} onPress={() => onChange(photo.original ?? null)}>
-                  <Feather name="rotate-ccw" size={16} color={theme.gray700} />
-                  <Text style={styles.buttonText}>Deshacer</Text>
-                </Pressable>
-              ) : null}
-            </>
-          )}
-        </View>
-      </View>
-      {errors.map((message, index) => (
-        <View key={index} style={styles.feedback}>
-          <Feather name="alert-circle" size={13} color={theme.danger} />
-          <Text style={styles.feedbackText}>{message}</Text>
-        </View>
-      ))}
+      <ImagePickerField
+        label={label}
+        required
+        errors={errors}
+        uri={uri ?? null}
+        onChange={(asset) => !disabled && receive(asset)}
+        actions={actions}
+        canChange={!disabled}
+        camera
+      />
 
       <Modal visible={preview} transparent animationType="fade" onRequestClose={() => setPreview(false)} statusBarTranslucent>
         <Pressable style={styles.previewBackdrop} onPress={() => setPreview(false)}>

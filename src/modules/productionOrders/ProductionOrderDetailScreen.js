@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { Image, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native'
+import { RefreshControl, ScrollView, Text, View } from 'react-native'
 import Spinner from '../../components/Spinner'
 import { useFocusEffect, useRouter } from 'expo-router'
 import { open, useRouteParams } from '../../navigation/params'
@@ -13,9 +13,8 @@ import { cardShadow, radius, NAV_SPACE } from '../../theme/layout'
 import Button from '../../components/Button'
 import InfoLine from '../../components/InfoLine'
 import PageCard from '../../components/PageCard'
-import LocationPath from '../../components/LocationPath'
 import StatusPill from '../../components/StatusPill'
-import PhotoViewer from '../products/PhotoViewer'
+import { SheetPhotoView } from '../technicalSheets/SheetPhotos'
 import { fileUrl } from '../trademarks/fileUrl'
 import ProductionOrdersService from '../../services/productionOrders.service'
 import {
@@ -41,13 +40,7 @@ import {
  */
 const makeStyles = (t) => ({
   scroll: { paddingHorizontal: 12, paddingBottom: 40 + NAV_SPACE, gap: 4 },
-  editButton: { marginBottom: 16 },
-  photos: { flexDirection: 'row', gap: 12, marginBottom: 12 },
-  photo: { width: 96, height: 124, borderRadius: 12, borderWidth: 1, borderColor: t.border, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  photoImage: { width: '100%', height: '100%' },
-  photoLabel: { fontFamily: font.inter, fontSize: 11, color: t.textMuted, textAlign: 'center', marginTop: 4 },
-  photoEmpty: { fontFamily: font.inter, fontSize: 11, color: t.gray400 },
-  sheetPath: { marginBottom: 6 },
+  actions: { gap: 10, marginTop: 12 },
   center: { alignItems: 'center', paddingVertical: 48, gap: 12, paddingHorizontal: 24 },
   centerText: { fontFamily: font.montserratBold, fontSize: 11, letterSpacing: 1.5, color: t.gray500 },
   emptyText: { fontFamily: font.inter, fontSize: 13, color: t.textMuted },
@@ -142,7 +135,6 @@ const ProductionOrderDetailScreen = () => {
   const [order, setOrder] = useState(null)
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
-  const [photo, setPhoto] = useState(null)
 
   usePageAction('Ver Orden de Producción')
 
@@ -204,15 +196,6 @@ const ProductionOrderDetailScreen = () => {
   const category = subcategory?.category?.[0]
   const front = fileUrl(sheet.photo_d?.path)
   const back = fileUrl(sheet.photo_t?.path)
-  const sheetPhotos = [
-    { label: 'Delantera', uri: front },
-    { label: 'Trasera', uri: back },
-  ]
-  const openPhoto = (index) => {
-    const photos = sheetPhotos.filter((item) => item.uri).map((item) => ({ uri: item.uri, title: `${sheet.product?.code ?? ''} · ${item.label}` }))
-    const target = sheetPhotos[index]?.uri
-    if (photos.length) setPhoto({ photos, index: Math.max(0, photos.findIndex((item) => item.uri === target)) })
-  }
   const productTotal = DESTINATIONS.reduce((total, destination) => total + curveTotal(curveDetail(order, destination)), 0)
 
   return (
@@ -246,39 +229,43 @@ const ProductionOrderDetailScreen = () => {
       </View>
 
       <PageCard title="Ficha técnica">
-        <View style={styles.photos}>
-          {sheetPhotos.map((item, index) => (
-            <View key={item.label}>
-              <Pressable style={styles.photo} disabled={!item.uri} onPress={() => openPhoto(index)} accessibilityRole="imagebutton" accessibilityLabel={`Ver foto ${item.label.toLowerCase()}`}>
-                {item.uri ? <Image source={{ uri: item.uri }} style={styles.photoImage} resizeMode="contain" resizeMethod="resize" /> : <Text style={styles.photoEmpty}>N/A</Text>}
-              </Pressable>
-              <Text style={styles.photoLabel}>{item.label}</Text>
-            </View>
-          ))}
-        </View>
-        <View style={styles.sheetPath}>
-          <LocationPath parts={[sheet.product?.trademark?.name, category?.name, subcategory?.name]} />
-        </View>
+        <SheetPhotoView label="Foto Delantera" uri={front} />
+        <SheetPhotoView label="Foto Trasera" uri={back} />
         <InfoLine first icon="tag" label="Referencia" value={sheet.product?.code} />
         <InfoLine icon="hash" label="Código de la ficha" value={sheet.code} />
+        <InfoLine icon="award" label="Marca" value={sheet.product?.trademark?.name} />
+        <InfoLine icon="grid" label="Categoría" value={category?.name} />
+        <InfoLine icon="layers" label="Subcategoría" value={subcategory?.name} />
         <InfoLine icon="scissors" label="Tipo de prenda" value={sheet.garment_type?.name} />
-        <InfoLine icon="folder" label="Colección" value={sheet.collection?.name} />
-        {sheet.observation ? (
-          <View style={{ paddingTop: 10, borderTopWidth: 1, borderTopColor: theme.border }}>
-            <Text style={styles.sizeLabel}>Observación de la ficha</Text>
-            <Text style={styles.note}>{sheet.observation}</Text>
-          </View>
-        ) : null}
+        <InfoLine icon="folder" label="Colección" value={[sheet.collection?.name, sheet.collection?.description].filter(Boolean).join(' - ')} />
+        <InfoLine icon="message-square" label="Observación de la ficha" value={sheet.observation} />
+        <InfoLine icon="align-left" label="Descripción de la ficha" value={sheet.description} />
       </PageCard>
 
-      {can('technical_sheets.production_orders.update') ? (
-        <Button
-          variant="primary"
-          icon="edit-2"
-          title="Editar orden"
-          onPress={() => open(router, '/products/orders/edit', { id: productId, orderId })}
-          style={styles.editButton}
-        />
+      {can('technical_sheets.production_orders.update') || can('technical_sheets.production_orders.audit') || can('products.find') ? (
+        <PageCard title="Acciones">
+          <View style={styles.actions}>
+            {can('technical_sheets.production_orders.update') ? (
+              <Button title="Editar orden de producción" icon="edit-2" variant="save" onPress={() => open(router, '/products/orders/edit', { id: productId, orderId })} />
+            ) : null}
+            {can('products.find') ? (
+              <Button
+                title="Ver productividad"
+                icon="activity"
+                variant="add"
+                onPress={() => open(router, '/products/productivity', { sheetId: order.technical_sheet_id ?? sheet.id, orderId: order.id, title: [referenceOf(order), order.cut].filter(Boolean).join('-') })}
+              />
+            ) : null}
+            {can('technical_sheets.production_orders.audit') ? (
+              <Button
+                title="Ver historial de cambios"
+                icon="clock"
+                variant="add"
+                onPress={() => open(router, '/audit_timeline', { path: '/technical_sheets/production_orders', permission: 'technical_sheets.production_orders.audit', id: order.id, title: order.consecutive ?? referenceOf(order) })}
+              />
+            ) : null}
+          </View>
+        </PageCard>
       ) : null}
 
       <PageCard title="Datos de la orden">
@@ -322,7 +309,6 @@ const ProductionOrderDetailScreen = () => {
         <QuantityRows rows={pieces} empty="Sin piezas registradas." />
       </PageCard>
 
-      <PhotoViewer photo={photo} onClose={() => setPhoto(null)} />
     </ScrollView>
   )
 }

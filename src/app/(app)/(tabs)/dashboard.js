@@ -4,15 +4,15 @@ import EmptyState from '../../../components/EmptyState'
 import TabHeader from '../../../components/TabHeader'
 
 /**
- * Dashboard (/dashboard en la web, hoy una página vacía con solo el título): aquí irá el panel personalizado del usuario,
- * se implementará más adelante. Por ahora solo avisa que viene en camino.
+ * Chat IA (la pestaña que antes era el Dashboard; la ruta sigue siendo /dashboard): aquí irá un agente de inteligencia artificial
+ * que asesore, ayude y analice. Se implementará más adelante; por ahora solo avisa que viene en camino.
  */
 const Dashboard = () => {
   const { theme } = useTheme()
   return (
     <View style={{ flex: 1, backgroundColor: theme.bg }}>
-      <TabHeader title="Dashboard" subtitle="Tu panel personalizado" />
-      <EmptyState icon="bar-chart-2" title="Próximamente" text="Aquí podrás tener tu panel de dashboard personalizado. Estamos trabajando en ello." />
+      <TabHeader title="Chat IA" subtitle="Tu asistente de inteligencia artificial" />
+      <EmptyState icon="message-circle" title="Próximamente" text="Pronto podrás preguntarle a un asistente de inteligencia artificial que te ayude y analice tu información." />
     </View>
   )
 }

@@ -11,6 +11,7 @@ import { useToast } from '../../context/ToastContext'
 import { useStyles, useTheme } from '../../theme/ThemeContext'
 import { font } from '../../theme/fonts'
 import Button from '../../components/Button'
+import InfoLine from '../../components/InfoLine'
 import PageCard from '../../components/PageCard'
 import StatusPill from '../../components/StatusPill'
 import PickerSheet from '../collectionManagement/PickerSheet'
@@ -53,11 +54,12 @@ const SheetSummary = ({ productId }) => {
   const [dismissed, setDismissed] = useState(false)
   const [saving, setSaving] = useState(false)
 
-  usePageAction('Ficha técnica')
+  usePageAction('Ver Ficha Técnica')
 
   const product = data.product
   const sheet = data.sheet
   const canCreate = can('technical_sheets.store') && can('products.update')
+  const canAudit = can('products.audit') && !!sheet?.id
   const canEdit = can('technical_sheets.update') && can('products.update') && !product?.deleted_at
   const detailMap = sheet
     ? (sheet.technical_sheet_details ?? []).reduce((acc, detail) => {
@@ -110,22 +112,11 @@ const SheetSummary = ({ productId }) => {
   return (
     <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
       <PageCard title="Producto">
-        <View style={styles.row}>
-          <Text style={styles.rowLabel}>Referencia</Text>
-          <Text style={styles.rowValue}>{product.code || '-'}</Text>
-        </View>
-        <View style={styles.row}>
-          <Text style={styles.rowLabel}>Marca · Grupo</Text>
-          <Text style={styles.rowValue}>
-            {[product.trademark?.name, product.trademark?.group?.[0]?.name].filter(Boolean).join(' · ') || '-'}
-          </Text>
-        </View>
-        <View style={[styles.row, { borderBottomWidth: 0 }]}>
-          <Text style={styles.rowLabel}>Categoría · Subcategoría</Text>
-          <Text style={styles.rowValue}>
-            {[product.subcategory?.category?.[0]?.name, product.subcategory?.name].filter(Boolean).join(' · ') || '-'}
-          </Text>
-        </View>
+        <InfoLine first icon="bookmark" label="Referencia" value={product.code || '-'} />
+        <InfoLine icon="tag" label="Marca" value={product.trademark?.name || '-'} />
+        <InfoLine icon="layers" label="Grupo" value={product.trademark?.group?.[0]?.name || '-'} />
+        <InfoLine icon="folder" label="Categoría" value={product.subcategory?.category?.[0]?.name || '-'} />
+        <InfoLine icon="grid" label="Subcategoría" value={product.subcategory?.name || '-'} />
       </PageCard>
 
       {!sheet ? (
@@ -138,7 +129,7 @@ const SheetSummary = ({ productId }) => {
       ) : (
         <>
           <SheetInfoCard sheet={sheet} />
-          {canEdit ? (
+          {canEdit || canAudit ? (
           <PageCard title="Acciones">
             <View style={styles.actions}>
               {canEdit ? (
@@ -146,6 +137,14 @@ const SheetSummary = ({ productId }) => {
               ) : null}
               {canEdit ? (
                 <Button title="Cambiar estado" icon="refresh-cw" variant="add" loading={saving} disabled={saving} onPress={() => setPicker(true)} />
+              ) : null}
+              {canAudit ? (
+                <Button
+                  title="Ver historial de cambios"
+                  icon="clock"
+                  variant="add"
+                  onPress={() => open(router, '/audit_timeline', { path: '/technical_sheets', permission: 'products.audit', id: sheet.id, title: product.code })}
+                />
               ) : null}
             </View>
           </PageCard>

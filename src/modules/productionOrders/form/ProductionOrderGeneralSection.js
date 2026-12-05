@@ -1,9 +1,9 @@
-import { useState } from 'react'
-import { Image, Modal, Pressable, Text, View } from 'react-native'
+import { Pressable, Text, View } from 'react-native'
 import Feather from '@expo/vector-icons/Feather'
 import { useStyles, useTheme } from '../../../theme/ThemeContext'
 import { font } from '../../../theme/fonts'
 import InfoLine from '../../../components/InfoLine'
+import { SheetPhotoView } from '../../technicalSheets/SheetPhotos'
 import { InputField, SelectField, SwitchField } from '../../../components/forms'
 import { fieldErrorsOf } from './productionOrderFormModel'
 
@@ -26,15 +26,6 @@ const makeStyles = (t) => ({
   },
   lotLabel: { fontFamily: font.montserratBold, fontSize: 11, color: t.onBrand, opacity: 0.85 },
   lotValue: { fontFamily: font.montserratBold, fontSize: 15, color: t.onBrand },
-  photos: { flexDirection: 'row', gap: 12, marginBottom: 12 },
-  photoBox: { flex: 1, gap: 6 },
-  photoLabel: { fontFamily: font.inter, fontSize: 13, color: t.gray800 },
-  photo: { width: '100%', height: 170, borderRadius: 12, borderWidth: 1, borderColor: t.border, backgroundColor: t.tertiaryBg },
-  photoEmpty: { alignItems: 'center', justifyContent: 'center' },
-  photoZoom: { position: 'absolute', top: 8, right: 8, width: 28, height: 28, borderRadius: 14, backgroundColor: t.overlay, alignItems: 'center', justifyContent: 'center' },
-  zoomBackdrop: { flex: 1, backgroundColor: t.overlay, alignItems: 'center', justifyContent: 'center', padding: 16 },
-  zoomImage: { width: '100%', height: '85%' },
-  zoomClose: { position: 'absolute', top: 48, right: 20, width: 42, height: 42, borderRadius: 21, backgroundColor: t.glass, alignItems: 'center', justifyContent: 'center' },
   labelRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 },
   labelText: { fontFamily: font.inter, fontSize: 14, color: t.gray800 },
   trazos: {
@@ -63,29 +54,6 @@ const PLACES = [
   { label: 'BLESS', value: 'BLESS' },
   { label: 'SATÉLITE', value: SATELLITE },
 ]
-
-// Foto de la ficha (delantera o trasera), con toque para ampliarla; sin foto, un recuadro vacío
-const SheetPhoto = ({ label, uri, onZoom }) => {
-  const styles = useStyles(makeStyles)
-  const { theme } = useTheme()
-  return (
-    <View style={styles.photoBox}>
-      <Text style={styles.photoLabel}>{label}</Text>
-      {uri ? (
-        <Pressable onPress={() => onZoom(uri)} accessibilityRole="imagebutton" accessibilityLabel={`Ampliar ${label}`}>
-          <Image source={{ uri }} style={styles.photo} resizeMode="contain" resizeMethod="resize" />
-          <View style={styles.photoZoom}>
-            <Feather name="zoom-in" size={14} color={theme.onBrand} />
-          </View>
-        </Pressable>
-      ) : (
-        <View style={[styles.photo, styles.photoEmpty]}>
-          <Feather name="image" size={22} color={theme.gray400} />
-        </View>
-      )}
-    </View>
-  )
-}
 
 const ErrorText = ({ messages }) => {
   const styles = useStyles(makeStyles)
@@ -120,7 +88,6 @@ const ProductionOrderGeneralSection = ({
 }) => {
   const styles = useStyles(makeStyles)
   const { theme } = useTheme()
-  const [zoomed, setZoomed] = useState(null)
   const product = sheet?.product
   const satellite = general.production_place === SATELLITE
   const strokesErrors = strokesErrorsOf(errors)
@@ -135,10 +102,8 @@ const ProductionOrderGeneralSection = ({
         <Text style={styles.lotValue}>{cut || '-'}</Text>
       </View>
 
-      <View style={styles.photos}>
-        <SheetPhoto label="Foto Delantera" uri={sheet?.photo_d?.path} onZoom={setZoomed} />
-        <SheetPhoto label="Foto Trasera" uri={sheet?.photo_t?.path} onZoom={setZoomed} />
-      </View>
+      <SheetPhotoView label="Foto Delantera" uri={sheet?.photo_d?.path ?? null} />
+      <SheetPhotoView label="Foto Trasera" uri={sheet?.photo_t?.path ?? null} />
       <ErrorText messages={fieldErrorsOf(errors, 'photo_d.file')} />
       <ErrorText messages={fieldErrorsOf(errors, 'photo_t.file')} />
 
@@ -278,16 +243,6 @@ const ProductionOrderGeneralSection = ({
           <ErrorText messages={strokesErrors} />
         </View>
       </View>
-
-      {/* Ampliar la foto (la lupa de la web) */}
-      <Modal visible={!!zoomed} transparent animationType="fade" onRequestClose={() => setZoomed(null)}>
-        <Pressable style={styles.zoomBackdrop} onPress={() => setZoomed(null)}>
-          {zoomed ? <Image source={{ uri: zoomed }} style={styles.zoomImage} resizeMode="contain" resizeMethod="resize" /> : null}
-          <Pressable style={styles.zoomClose} onPress={() => setZoomed(null)} hitSlop={10} accessibilityLabel="Cerrar foto">
-            <Feather name="x" size={22} color={theme.onBrand} />
-          </Pressable>
-        </Pressable>
-      </Modal>
     </>
   )
 }

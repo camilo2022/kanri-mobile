@@ -52,6 +52,7 @@ const makeStyles = (t) => ({
   toolbar: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' }, // arriba: el aviso del buscador no baja el botón
   filterButton: { width: 50, height: 50, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: t.surface, borderWidth: 1, borderColor: t.border },
   count: { fontFamily: font.inter, fontSize: 12, color: t.textMuted },
+  groupTitle: { fontFamily: font.montserratBold, fontSize: 14, color: t.textEmphasis, marginTop: 4 },
   center: { alignItems: 'center', paddingVertical: 40, gap: 10 },
   centerText: { fontFamily: font.montserratBold, fontSize: 11, letterSpacing: 1.5, color: t.gray500 },
   emptyTitle: { fontFamily: font.montserratBold, fontSize: 15, color: t.gray500, textAlign: 'center' },
@@ -427,9 +428,9 @@ const CollectionScreen = () => {
             {category ? (
               <>
             <Text style={styles.count}>
-              {visibleSheets.length} {visibleSheets.length === 1 ? 'ficha' : 'fichas'}
-              {subcategory ? ` en ${subcategory.name}` : ` en ${category.name}`}
+              {visibleSheets.length} {visibleSheets.length === 1 ? 'ficha técnica' : 'fichas técnicas'}
             </Text>
+            <Text style={styles.groupTitle}>{subcategory?.name ?? category.name}</Text>
             {sheetsLoading || (loadingSheets && visibleSheets.length === 0) ? (
               <View style={styles.center}>
                 <Spinner screen>

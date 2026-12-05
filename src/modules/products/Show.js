@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Image, ScrollView, Text, View } from 'react-native'
+import { ScrollView, Text, View } from 'react-native'
 import Feather from '@expo/vector-icons/Feather'
 import Spinner from '../../components/Spinner'
 import { useRouter } from 'expo-router'
@@ -9,13 +9,11 @@ import ProductsService from '../../services/products.service'
 import { processesService } from '../../services/processes.service'
 import { useStyles, useTheme } from '../../theme/ThemeContext'
 import { font } from '../../theme/fonts'
-import { radius, NAV_SPACE } from '../../theme/layout'
+import { NAV_SPACE } from '../../theme/layout'
 import InfoLine from '../../components/InfoLine'
 import PageCard from '../../components/PageCard'
-import PressableScale from '../../components/PressableScale'
 import StatusPill from '../../components/StatusPill'
-import { fileUrl } from '../trademarks/fileUrl'
-import PhotoViewer from './PhotoViewer'
+import { SheetPhotoView } from '../technicalSheets/SheetPhotos'
 
 /**
  * Ver un producto con toda la información que la web muestra en las columnas de la tabla de productos
@@ -40,13 +38,7 @@ const makeStyles = (t) => ({
   scroll: { paddingHorizontal: 12, paddingBottom: 40 + NAV_SPACE, gap: 14 },
   loading: { alignItems: 'center', paddingVertical: 48, gap: 12 },
   loadingText: { fontFamily: font.montserratBold, fontSize: 12, letterSpacing: 1.5, color: t.gray500 },
-  photos: { flexDirection: 'row', gap: 12, marginBottom: 6 },
-  photoBox: { flex: 1, gap: 6 },
-  photoLabel: { fontFamily: font.inter, fontSize: 12, color: t.textMuted },
   // Fondo blanco fijo (`white`): las fotos de la ficha suelen tener fondo claro
-  photo: { height: 170, borderRadius: radius.input, borderWidth: 1, borderColor: t.border, backgroundColor: t.white, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  photoImage: { width: '100%', height: '100%' },
-  photoEmpty: { fontFamily: font.inter, fontSize: 12, color: t.textMuted },
   process: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, borderTopWidth: 1, borderTopColor: t.border },
   processFirst: { borderTopWidth: 0 },
   number: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: t.surfaceAlt },
@@ -57,25 +49,6 @@ const makeStyles = (t) => ({
 
 const capitalize = (text) => (text ? `${text.charAt(0).toUpperCase()}${text.slice(1).toLowerCase()}` : '')
 
-const Photo = ({ label, photo, onOpen }) => {
-  const styles = useStyles(makeStyles)
-  const uri = fileUrl(photo?.path)
-  return (
-    <View style={styles.photoBox}>
-      <Text style={styles.photoLabel}>{label}</Text>
-      {uri ? (
-        <PressableScale style={styles.photo} onPress={() => onOpen({ uri, title: label })} accessibilityLabel={`Ampliar ${label}`}>
-          <Image source={{ uri }} style={styles.photoImage} resizeMode="contain" resizeMethod="resize" />
-        </PressableScale>
-      ) : (
-        <View style={styles.photo}>
-          <Text style={styles.photoEmpty}>-</Text>
-        </View>
-      )}
-    </View>
-  )
-}
-
 const ProductShow = ({ id, product: initial }) => {
   const router = useRouter()
   const toast = useToast()
@@ -84,7 +57,6 @@ const ProductShow = ({ id, product: initial }) => {
   const [product, setProduct] = useState(initial ?? null)
   const [loading, setLoading] = useState(!initial)
   const [processes, setProcesses] = useState([])
-  const [preview, setPreview] = useState(null)
 
   usePageAction('Ver Producto')
 
@@ -153,10 +125,8 @@ const ProductShow = ({ id, product: initial }) => {
               <PageCard title="Información de la Ficha Técnica">
                 {sheet ? (
                   <>
-                    <View style={styles.photos}>
-                      <Photo label="Foto Delantera" photo={sheet.photo_d} onOpen={setPreview} />
-                      <Photo label="Foto Trasera" photo={sheet.photo_t} onOpen={setPreview} />
-                    </View>
+                    <SheetPhotoView label="Foto Delantera" uri={sheet.photo_d?.path ?? null} />
+                    <SheetPhotoView label="Foto Trasera" uri={sheet.photo_t?.path ?? null} />
                     <InfoLine icon="file-text" label="Código" value={sheet.code || '-'} />
                     <InfoLine icon="hash" label="Consecutivo" value={sheet.consecutive || '-'} />
                     <InfoLine icon="archive" label="Colección" value={collection || '-'} />
@@ -204,7 +174,6 @@ const ProductShow = ({ id, product: initial }) => {
           </>
         ) : null}
       </ScrollView>
-      <PhotoViewer photo={preview} onClose={() => setPreview(null)} />
     </>
   )
 }

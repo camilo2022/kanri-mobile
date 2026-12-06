@@ -20,10 +20,10 @@ const readPath = (path, data) => {
     .reduce((acc, key) => (acc === null || acc === undefined ? undefined : acc[key]), data)
 }
 
-export const dataGet = (path, data, fallback = undefined, separator = ' ') => {
+export const dataGet = (path, data, fallback = undefined, separator) => {
   if (Array.isArray(path)) {
     const values = path.map((item) => readPath(item, data)).filter((value) => value !== undefined && value !== null && value !== '')
-    return values.length ? values.join(separator) : fallback
+    return values.length ? values.join(separator ?? (/(^|.)code$/.test(path[0]) ? ' - ' : ' ')) : fallback
   }
   return readPath(path, data) ?? fallback
 }

@@ -4,7 +4,7 @@
  */
 
 /** Lee una ruta tipo 'name' o 'category.name'. Si es una lista de rutas, las une con `separator`. */
-export const dataGet = (path, data, defaultValue = undefined, separator = ' ') => {
+export const dataGet = (path, data, defaultValue = undefined, separator) => {
   const getSingleValue = (singlePath) => {
     if (!singlePath) return undefined
     return singlePath
@@ -18,7 +18,7 @@ export const dataGet = (path, data, defaultValue = undefined, separator = ' ') =
     const values = path
       .map((p) => getSingleValue(p))
       .filter((value) => value !== undefined && value !== null && value !== '')
-    return values.length ? values.join(separator) : defaultValue
+    return values.length ? values.join(separator ?? (/(^|.)code$/.test(path[0]) ? ' - ' : ' ')) : defaultValue
   }
   return getSingleValue(path) ?? defaultValue
 }

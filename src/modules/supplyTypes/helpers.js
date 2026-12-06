@@ -1,8 +1,9 @@
 /**
  * Lee un dato de un objeto con ruta con punto ('settings.code', 'person.names'), como el dataGet de la web.
- * Si `path` es una lista, une los valores que existan con `separator` (['settings.code', 'name'] → '001 ROJO').
+ * Si `path` es una lista, une los valores que existan con `separator` (['settings.code', 'name'] → '001 - ROJO'; el código
+ * va separado con " - " y lo demás con espacio, salvo que se mande otro `separator`).
  */
-export const dataGet = (path, data, defaultValue = undefined, separator = ' ') => {
+export const dataGet = (path, data, defaultValue = undefined, separator) => {
   const single = (item) => {
     if (!item) return undefined
     return item
@@ -14,7 +15,8 @@ export const dataGet = (path, data, defaultValue = undefined, separator = ' ') =
 
   if (Array.isArray(path)) {
     const values = path.map(single).filter((value) => value !== undefined && value !== null && value !== '')
-    return values.length ? values.join(separator) : defaultValue
+    const joiner = separator ?? (/(^|.)code$/.test(path[0]) ? ' - ' : ' ')
+    return values.length ? values.join(joiner) : defaultValue
   }
   return single(path) ?? defaultValue
 }

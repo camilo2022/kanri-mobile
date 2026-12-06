@@ -11,6 +11,7 @@ import { useToast } from '../../context/ToastContext'
 import { useStyles, useTheme } from '../../theme/ThemeContext'
 import { font } from '../../theme/fonts'
 import Button from '../../components/Button'
+import InfoLine from '../../components/InfoLine'
 import PageCard from '../../components/PageCard'
 import { DateField, InputField, SelectField, SwitchField } from '../../components/forms'
 import TechnicalSheetsService from '../../services/technicalSheets.service'
@@ -281,22 +282,11 @@ const SheetEditor = ({ productId, mode, processId = null }) => {
     <FormScreen>
       <FormScroll contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         <PageCard title="Producto">
-          <View style={styles.row}>
-            <Text style={styles.rowLabel}>Referencia</Text>
-            <Text style={styles.rowValue}>{product.code || '-'}</Text>
-          </View>
-          <View style={styles.row}>
-            <Text style={styles.rowLabel}>Marca · Grupo</Text>
-            <Text style={styles.rowValue}>
-              {[product.trademark?.name, product.trademark?.group?.[0]?.name].filter(Boolean).join(' · ') || '-'}
-            </Text>
-          </View>
-          <View style={[styles.row, { borderBottomWidth: 0 }]}>
-            <Text style={styles.rowLabel}>Categoría · Subcategoría</Text>
-            <Text style={styles.rowValue}>
-              {[product.subcategory?.category?.[0]?.name, product.subcategory?.name].filter(Boolean).join(' · ') || '-'}
-            </Text>
-          </View>
+          <InfoLine first icon="bookmark" label="Referencia" value={product.code || '-'} />
+          <InfoLine icon="tag" label="Marca" value={product.trademark?.name || '-'} />
+          <InfoLine icon="layers" label="Grupo" value={product.trademark?.group?.[0]?.name || '-'} />
+          <InfoLine icon="folder" label="Categoría" value={product.subcategory?.category?.[0]?.name || '-'} />
+          <InfoLine icon="grid" label="Subcategoría" value={product.subcategory?.name || '-'} />
         </PageCard>
 
         {isProcess ? (

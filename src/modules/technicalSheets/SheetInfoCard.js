@@ -23,8 +23,8 @@ const SheetInfoCard = ({ sheet, title = 'Ficha técnica' }) => {
       <InfoLine icon="calendar" label="Fecha" value={sheet.date || '-'} />
       <InfoLine icon="flag" label="Estado" value={sheet.status ?? 'Sin estado'} tone={statusTone(sheet.status)} />
       <InfoLine icon="folder" label="Colección" value={sheet.collection?.name ? `${sheet.collection.name} - ${sheet.collection.description ?? ''}` : '-'} />
-      <InfoLine icon="maximize-2" label="Medida de Pretina" value={sheet.measure_of_waistband ? String(sheet.measure_of_waistband) : '-'} />
-      <InfoLine icon="disc" label="N° de Botones" value={sheet.number_of_buttons ? String(sheet.number_of_buttons) : '-'} />
+      <InfoLine icon="maximize-2" label="Medida de Pretina" value={sheet.measure_of_waistband ?? '-'} />
+      <InfoLine icon="disc" label="N° de Botones" value={sheet.number_of_buttons ?? '-'} />
       <InfoLine icon="check-square" label="Muestra Física" value={sheet.physical_sample ? 'Sí' : 'No'} />
       <InfoLine icon="droplet" label="Color" value={codeName(sheet.color)} />
       <InfoLine icon="scissors" label="Tipo de Prenda" value={codeName(sheet.garment_type)} />

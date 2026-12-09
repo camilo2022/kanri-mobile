@@ -20,7 +20,7 @@ import ProductionOrdersService from '../../services/productionOrders.service'
 import ProductsService from '../../services/products.service'
 import TransformationsService from '../../services/transformations.service'
 import { DESTINATIONS, DESTINATION_LABELS, referenceOf, sizesOf, statusTone } from '../productionOrders/productionOrderModel'
-import { buildDetails, fieldMessages, headerOptions } from '../technicalSheets/sheetModel'
+import { buildDetails, cleanDecimal, cleanInteger, fieldMessages, headerOptions } from '../technicalSheets/sheetModel'
 import DetailTree from '../technicalSheets/SheetDetailTree'
 import useTechnicalSheetData from '../technicalSheets/useTechnicalSheetData'
 import TransformationCurveSection from './TransformationCurveSection'
@@ -563,9 +563,9 @@ const TransformationCreateScreen = () => {
             icon="ruler"
             label="Medida de la pretina"
             required
-            keyboardType="number-pad"
+            keyboardType="decimal-pad"
             value={numericValue(form.measure_of_waistband)}
-            onChangeText={(value) => setField('measure_of_waistband', value.replace(/\D/g, ''))}
+            onChangeText={(value) => setField('measure_of_waistband', cleanDecimal(value))}
             errors={errorOf(field('measure_of_waistband'))}
           />
           <InputField
@@ -574,7 +574,7 @@ const TransformationCreateScreen = () => {
             required
             keyboardType="number-pad"
             value={numericValue(form.number_of_buttons)}
-            onChangeText={(value) => setField('number_of_buttons', value.replace(/\D/g, ''))}
+            onChangeText={(value) => setField('number_of_buttons', cleanInteger(value))}
             errors={errorOf(field('number_of_buttons'))}
           />
           <SwitchField

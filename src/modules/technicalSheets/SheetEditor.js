@@ -26,6 +26,8 @@ import {
   PHOTO_TYPE_ID,
   buildDetails,
   buildPayload,
+  cleanDecimal,
+  cleanInteger,
   fieldMessages,
   headerOptions,
   keyOf,
@@ -318,8 +320,8 @@ const SheetEditor = ({ productId, mode, processId = null }) => {
                   placeholder="Seleccione..."
                 />
               ) : null}
-              {textField('measure_of_waistband', 'Medida de Pretina', { keyboardType: 'number-pad' })}
-              {textField('number_of_buttons', 'N° de Botones', { keyboardType: 'number-pad' })}
+              {textField('measure_of_waistband', 'Medida de Pretina', { keyboardType: 'decimal-pad', onChangeText: (value) => setForm('measure_of_waistband', cleanDecimal(value)) })}
+              {textField('number_of_buttons', 'N° de Botones', { keyboardType: 'number-pad', onChangeText: (value) => setForm('number_of_buttons', cleanInteger(value)) })}
               <SwitchField
                 label="¿Muestra física?"
                 value={!!draft.form.physical_sample}

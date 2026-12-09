@@ -23,6 +23,17 @@ export const HEADER_FIELDS = [
   'number_of_buttons', 'pattern_maker_id', 'observation', 'description',
 ]
 
+/**
+ * Botones (entero) y medida de pretina (con decimales) aceptan 0 y arrancan vacíos. Al escribir se quitan los ceros a la izquierda
+ * (con 0 y un 1 queda 1, no 01); 0.5 se respeta.
+ */
+export const cleanInteger = (value) => String(value ?? '').replace(/\D/g, '').replace(/^0+(?=\d)/, '')
+export const cleanDecimal = (value) => {
+  const [whole, ...rest] = String(value ?? '').replace(',', '.').replace(/[^\d.]/g, '').split('.')
+  const integer = whole.replace(/^0+(?=\d)/, '')
+  return rest.length ? `${integer}.${rest.join('')}` : integer
+}
+
 export const keyOf = (modelType, modelId) => `${modelType}:${modelId}`
 
 /**
@@ -39,10 +50,13 @@ const toList = (value) => (Array.isArray(value) ? value : Object.values(value ??
  * existen en los detalles de la ficha.
  */
 export const inheritStatus = (details, modelType, item, status) => {
-  const next = { ...details, [keyOf(modelType, item.id)]: { ...details[keyOf(modelType, item.id)], status } }
+  // Un detalle Aprobado que cambia de estado queda marcado como reabierto (`reopened`) y la marca se conserva aunque se vuelva a
+  // aprobar: así el backend guarda sus filas nuevas en vez de descartarlo por estar ya Aprobado
+  const change = (detail) => ({ ...detail, status, ...(detail?.reopened || (detail?.status === 'Aprobado' && status !== 'Aprobado') ? { reopened: true } : {}) })
+  const next = { ...details, [keyOf(modelType, item.id)]: change(details[keyOf(modelType, item.id)]) }
   const apply = (type, child) => {
     const key = keyOf(type, child.id)
-    if (next[key]) next[key] = { ...next[key], status }
+    if (next[key]) next[key] = change(next[key])
   }
   const applyOperations = (subprocess) => toList(subprocess.operations).forEach((operation) => apply(OPERATION_MODEL, operation))
   if (modelType === PROCESS_MODEL) {
@@ -514,6 +528,7 @@ export const buildPayload = ({ form, details, dinamicValues, staticValues, suppl
       status: detail.status,
       typology: detail.typology?.[0]?.id,
       settings,
+      ...(detail.reopened ? { reopened: true } : {}),
     }
   })
   payload.supplies = Object.values(supplies).map((item) => item?.id).filter(Boolean)

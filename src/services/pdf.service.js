@@ -31,7 +31,7 @@ const nameFromUrl = (url) => {
   }
 }
 
-const openOnDevice = async (url) => {
+const openOnDevice = async (url, onDownloaded) => {
   const folder = new Directory(Paths.cache, 'kanri-pdf')
   folder.create({ idempotent: true, intermediates: true })
   const safeName = (nameFromUrl(url) || 'documento.pdf').replace(/[^\w.-]+/g, '-')
@@ -42,6 +42,8 @@ const openOnDevice = async (url) => {
   } catch (error) {
     throw toDownloadError(error)
   }
+  // Ya descargado: quien llama puede quitar su aviso de carga antes de que se abra la hoja del sistema
+  await onDownloaded?.()
   if (!(await Sharing.isAvailableAsync())) {
     throw { error: { message: 'Este dispositivo no permite abrir el PDF descargado.' } }
   }
@@ -50,12 +52,13 @@ const openOnDevice = async (url) => {
 
 /**
  * Abre un PDF a partir de su dirección firmada. Lanza { error: { message } } para mostrarlo en un aviso.
+ * `onDownloaded` (opcional, puede devolver una promesa): se llama al terminar la descarga, antes de la hoja del sistema.
  */
-export const openPdf = async (url) => {
+export const openPdf = async (url, { onDownloaded } = {}) => {
   if (!url) throw { error: { message: 'Este documento no tiene PDF disponible.' } }
   if (Platform.OS === 'web') {
     window.open(url, '_blank', 'noopener')
     return
   }
-  await openOnDevice(url)
+  await openOnDevice(url, onDownloaded)
 }

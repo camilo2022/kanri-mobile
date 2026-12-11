@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from 'react'
 import { AccessibilityInfo } from 'react-native'
 import Svg, { Circle, ClipPath, Defs as SvgDefs, Ellipse, G, LinearGradient, Path, RadialGradient, Stop, Use } from 'react-native-svg'
+import { useTheme } from '../../theme/ThemeContext'
 import { B_PATH, BELLY_PATH, FACE_PATH } from './blessi.paths'
 
 /**
@@ -8,6 +9,8 @@ import { B_PATH, BELLY_PATH, FACE_PATH } from './blessi.paths'
  * kanri-frontend/src/components/assistant/AssistantAvatar.js, blessi-avatar.css y blessi-demo.html). El dibujo es el mismo;
  * como en el celular no hay CSS, cada animación del CSS se calcula aquí a partir de un reloj (como JeansMascot) con los
  * mismos tiempos y valores, y se escribe en el `transform` de cada pieza.
+ * Sin `round`: barriga sin relleno, B blanco azulado en modo oscuro y, del 1 de diciembre al 6 de enero, gorro de Papá Noel
+ * (y nieve si lleva decoraciones). El redondo no cambia con el tema ni con la temporada.
  *
  * @param {'idle'|'wave'|'listen'|'think'|'talk'} [state]
  * @param {number} [size] - ancho en px (en `round`, el diámetro)
@@ -247,17 +250,25 @@ const Face = ({ id, mode, t }) => {
   )
 }
 
-const Letter = ({ id, mode, t }) => (
-  <>
-    <Path d={BELLY_PATH} fill="#eeeefc" />
-    <Path d={FACE_PATH} fill={`url(#${id}-face)`} />
-    <Use href={`#${id}-b`} transform="translate(8 11)" fill="#12124a" />
-    <Use href={`#${id}-b`} transform="translate(4 5.5)" fill="#1a1a5e" />
-    <Use href={`#${id}-b`} fill={`url(#${id}-grad)`} />
-    <Use href={`#${id}-b`} fill={`url(#${id}-sheen)`} />
-    <Face id={id} mode={mode} t={t} />
-  </>
-)
+// Colores de la B. Sin `round` la barriga queda sin relleno (se ve el fondo) y, en modo oscuro, la B pasa a blanco
+// azulado con la cara sin relleno para que se lean los ojos, las cejas y la boca (blessi-avatar.scss de la web)
+const LETTER_LIGHT = { deep: '#12124a', edge: '#1a1a5e' }
+const LETTER_DARK = { deep: '#8b90c8', edge: '#b7bbe6', main: '#f4f5ff' }
+
+const Letter = ({ id, mode, t, round, dark }) => {
+  const colors = dark && !round ? LETTER_DARK : LETTER_LIGHT
+  return (
+    <>
+      {round ? <Path d={BELLY_PATH} fill="#eeeefc" /> : null}
+      {dark && !round ? null : <Path d={FACE_PATH} fill={`url(#${id}-face)`} />}
+      <Use href={`#${id}-b`} transform="translate(8 11)" fill={colors.deep} />
+      <Use href={`#${id}-b`} transform="translate(4 5.5)" fill={colors.edge} />
+      <Use href={`#${id}-b`} fill={colors.main ?? `url(#${id}-grad)`} />
+      <Use href={`#${id}-b`} fill={`url(#${id}-sheen)`} />
+      <Face id={id} mode={mode} t={t} />
+    </>
+  )
+}
 
 const Reactions = ({ mode, t }) => {
   if (mode === 'think') {
@@ -285,9 +296,74 @@ const Reactions = ({ mode, t }) => {
   return null
 }
 
-const Decorations = ({ sparks, t }) => (
+/* ---------- Temporada navideña (1 de diciembre al 6 de enero, fecha del dispositivo) ---------- */
+
+const isChristmas = () => {
+  const today = new Date()
+  return today.getMonth() === 11 || (today.getMonth() === 0 && today.getDate() <= 6)
+}
+
+// 14 copos: posición, radio, duración de la caída (s), retraso (s) y vaivén lateral (bl-snow-fall de la web)
+const FLAKES = [
+  { x: 140, r: 7, dur: 9, delay: -1, drift: 26 },
+  { x: 260, r: 5, dur: 11, delay: -6, drift: -22 },
+  { x: 380, r: 8, dur: 8, delay: -3, drift: 30 },
+  { x: 500, r: 5, dur: 12, delay: -9, drift: -18 },
+  { x: 610, r: 7, dur: 9.5, delay: -4, drift: 24 },
+  { x: 720, r: 5, dur: 10.5, delay: -7, drift: -26 },
+  { x: 830, r: 8, dur: 8.5, delay: -2, drift: 20 },
+  { x: 940, r: 6, dur: 11.5, delay: -8, drift: -30 },
+  { x: 1050, r: 7, dur: 9, delay: -5, drift: 22 },
+  { x: 200, r: 4, dur: 13, delay: -10, drift: -16 },
+  { x: 440, r: 4, dur: 12.5, delay: -11, drift: 18 },
+  { x: 670, r: 4, dur: 13.5, delay: -12, drift: -20 },
+  { x: 890, r: 4, dur: 12, delay: -3.5, drift: 16 },
+  { x: 1000, r: 5, dur: 10, delay: -6.5, drift: -24 },
+]
+const FLAKE_LIGHT = { fill: '#eef0ff', stroke: '#a9b1ee', strokeOpacity: 1 }
+const FLAKE_DARK = { fill: '#ffffff', stroke: '#ffffff', strokeOpacity: 0.4 }
+
+// Nieve: cada copo baja en línea recta de tiempo con un vaivén (0 → drift a mitad de camino → -0,6 drift al final)
+const Snow = ({ t, dark }) => {
+  const colors = dark ? FLAKE_DARK : FLAKE_LIGHT
+  return (
+    <G fill={colors.fill} stroke={colors.stroke} strokeOpacity={colors.strokeOpacity} strokeWidth="3" opacity={0.95}>
+      {FLAKES.map((flake) => {
+        const p = phase(t, flake.dur, flake.delay)
+        const dx = keyframes([[0, 0], [0.5, flake.drift], [1, -0.6 * flake.drift]], p)
+        const dy = keyframes([[0, 0], [0.5, 420], [1, 880]], p)
+        return <Circle key={flake.x} cx={flake.x + dx} cy={-110 + dy} r={flake.r * 2.4} />
+      })}
+    </G>
+  )
+}
+
+// Gorro de Papá Noel sobre el rizo de arriba de la B, ladeado a la izquierda con el pompón colgando
+const SantaHat = () => (
+  <G transform="translate(590 76) scale(-1.3 1.3) rotate(-24)">
+    <Path
+      d="M-78 -8 C-76 -78 -26 -132 38 -126 C82 -122 112 -98 110 -66 C98 -80 74 -80 62 -62 C52 -46 54 -26 58 -8 Z"
+      fill="#a81c2e"
+      stroke="#6e0e1c"
+      strokeWidth="4"
+      strokeLinejoin="round"
+    />
+    <Path d="M-52 -20 C-50 -64 -26 -98 8 -110 C-10 -80 -8 -48 2 -16 Z" fill="#d13d52" opacity={0.5} />
+    <Circle cx="110" cy="-60" r="26" fill="#ffffff" stroke="#d9dbf2" strokeWidth="4" />
+    <Path
+      d="M-96 -6 C-96 -24 -78 -30 -50 -28 L52 -28 C82 -30 96 -24 96 -6 C96 12 82 20 52 18 L-50 18 C-78 20 -96 12 -96 -6 Z"
+      fill="#ffffff"
+      stroke="#d9dbf2"
+      strokeWidth="4"
+      strokeLinejoin="round"
+    />
+  </G>
+)
+
+const Decorations = ({ sparks, snow, dark, t }) => (
   <>
     <Ellipse cx="590" cy="655" rx="330" ry="22" fill="#1b1b63" opacity={mix(0.2, 0.12, swing(phase(t, 3.2)))} transform={scaleAt(mix(1, 0.85, swing(phase(t, 3.2))), 1, 590, 655)} />
+    {snow ? <Snow t={t} dark={dark} /> : null}
     {sparks
       ? SPARKS.map((spark) => {
           const k = swing(phase(t, 2.8, spark.delay))
@@ -312,8 +388,9 @@ const bodyTransform = (mode, t) => {
   return `translate(0 ${float}) ${rotateAt(tilt, 590, 600)}`
 }
 
+// Reloj de las animaciones. `moving` = el reloj corre (animado y sin «reducir movimiento»); la nieve solo sale así
 const useAvatarClock = (animated) => {
-  const [t, setT] = useState(0)
+  const [clock, setClock] = useState({ t: 0, moving: false })
   useEffect(() => {
     if (!animated) return undefined
     let active = true
@@ -322,15 +399,16 @@ const useAvatarClock = (animated) => {
       .then((reduce) => {
         if (!active || reduce) return
         const start = Date.now()
-        timer = setInterval(() => setT((Date.now() - start) / 1000), TICK_MS)
+        timer = setInterval(() => setClock({ t: (Date.now() - start) / 1000, moving: true }), TICK_MS)
       })
       .catch(() => {})
     return () => {
       active = false
       clearInterval(timer)
+      setClock((prev) => (prev.moving ? { t: prev.t, moving: false } : prev))
     }
   }, [animated])
-  return t
+  return clock
 }
 
 const useIdleWave = (state, enabled) => {
@@ -355,12 +433,15 @@ const AssistantAvatar = ({ state = 'idle', size = 64, idleWave = true, round = f
   const id = `bl${useId().replace(/[^a-zA-Z0-9]/g, '')}`
   const waving = useIdleWave(state, idleWave && animated)
   const mode = waving ? 'wave' : state
-  const t = useAvatarClock(animated)
+  const { t, moving } = useAvatarClock(animated)
   // Instante en que empezó el estado actual (para el "pop" de los brazos)
   const [changedAt, setChangedAt] = useState({ mode, t })
   if (changedAt.mode !== mode) setChangedAt({ mode, t })
   const since = animated ? Math.max(0, t - changedAt.t) : 1
+  const dark = useTheme().theme.isDark
   const showDecor = !round && (decorations ?? size >= DECORATIONS_FROM)
+  // Temporada: gorro en el avatar sin recorte; nieve solo con decoraciones y con el reloj andando (no con «reducir movimiento»)
+  const season = !round && isChristmas()
   const height = round ? size : Math.round((size * VIEW_HEIGHT) / VIEW_WIDTH)
   const body = bodyTransform(mode, t)
 
@@ -377,13 +458,13 @@ const AssistantAvatar = ({ state = 'idle', size = 64, idleWave = true, round = f
       <AvatarDefs id={id} round={round} />
       {round ? (
         <>
+          {/* Redondo: fondo blanco, sin borde (como la web), sin gorro ni nieve */}
           <Circle cx={ROUND.x} cy={ROUND.y} r={ROUND.r} fill="#ffffff" />
           <G clipPath={`url(#${id}-clip)`}>
             <G transform={body}>
-              <Letter id={id} mode={mode} t={t} />
+              <Letter id={id} mode={mode} t={t} round dark={dark} />
             </G>
           </G>
-          <Circle cx={ROUND.x} cy={ROUND.y} r={ROUND.r - 3} fill="none" stroke="#24247f" strokeWidth="6" />
           <G transform={body}>
             <Arms id={id} mode={mode} t={t} since={since} />
             <Reactions mode={mode} t={t} />
@@ -391,9 +472,10 @@ const AssistantAvatar = ({ state = 'idle', size = 64, idleWave = true, round = f
         </>
       ) : (
         <>
-          <Decorations sparks={showDecor} t={t} />
+          <Decorations sparks={showDecor} snow={showDecor && season && moving} dark={dark} t={t} />
           <G transform={body}>
-            <Letter id={id} mode={mode} t={t} />
+            <Letter id={id} mode={mode} t={t} dark={dark} />
+            {season ? <SantaHat /> : null}
             <Arms id={id} mode={mode} t={t} since={since} />
             <Reactions mode={mode} t={t} />
           </G>

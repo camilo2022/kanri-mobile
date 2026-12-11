@@ -62,7 +62,13 @@ const useVoiceInput = ({ onResult, onError }) => {
     Speech?.ExpoSpeechRecognitionModule.stop()
   }, [])
 
-  return { supported: !!Speech, listening, start, stop }
+  // Corta el dictado y descarta lo que faltaba por entregar (stop() aún entrega el resultado final)
+  const abort = useCallback(() => {
+    Speech?.ExpoSpeechRecognitionModule.abort()
+    setListening(false)
+  }, [])
+
+  return { supported: !!Speech, listening, start, stop, abort }
 }
 
 export default useVoiceInput

@@ -15,5 +15,5 @@ export const MODEL_OPTIONS = [
   { id: 'claude-sonnet-5-5', label: 'Sonnet', description: 'Más preciso, para preguntas complejas' },
   { id: 'claude-haiku-5-5', label: 'Haiku', description: 'Más rápido y económico' },
 ]
-export const DEFAULT_MODEL = MODEL_OPTIONS[0].id
-export const MODEL_KEY = 'kanri_assistant_model'
+// El chat siempre empieza con Haiku (más rápido y económico); Sonnet se elige a mano cuando hace falta
+export const DEFAULT_MODEL = 'claude-haiku-5-5'

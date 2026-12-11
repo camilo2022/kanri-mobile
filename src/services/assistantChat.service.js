@@ -36,6 +36,37 @@ const toLinks = (links) =>
     error: link.error,
   }))
 
+/**
+ * Aclaración que pide Blessi (nivel 2, guía sección 18): `{intro, questions: [{question, chip, multiple, default, options}]}`
+ * se convierte al mismo `flow` de la tarjeta de preguntas: un paso `choice` por pregunta (q0, q1…) cuyas opciones valen
+ * su posición. Las posiciones van como texto ("0", "1"…), igual que en la web, para que la opción 0 cuente como
+ * respuesta por defecto (la tarjeta descarta valores vacíos).
+ */
+const toFlow = (clarification) => ({
+  intro: clarification.intro,
+  template: `Respondo tus preguntas:\n${clarification.questions.map((question, index) => `- ${question.question} {q${index}}`).join('\n')}`,
+  variants: [],
+  steps: clarification.questions.map((question, index) => ({
+    key: `q${index}`,
+    type: 'choice',
+    chip: question.chip,
+    label: question.chip,
+    question: question.question,
+    multiple: !!question.multiple,
+    default: question.multiple ? [String(question.default)] : String(question.default),
+    options: question.options.map((option, position) => ({
+      value: String(position),
+      label: option.label,
+      text: option.label,
+      description: option.description ?? undefined,
+      recommended: position === question.default,
+    })),
+  })),
+})
+
+// El mensaje de Blessi con aclaración se muestra como tarjeta de preguntas debajo de su burbuja (activa al llegar)
+const toQuestions = (clarification, base) => ({ ...base, type: 'questions', clarification: true, title: 'Aclaración', flow: toFlow(clarification), state: 'active' })
+
 const resetLabel = (value) => new Date(value).toLocaleString('es-CO', { weekday: 'long', hour: 'numeric', minute: '2-digit' })
 
 const waitForRun = (runId, channelName) =>
@@ -78,43 +109,53 @@ const waitForRun = (runId, channelName) =>
     giveUp = setTimeout(() => finish({ status: 'failed', error: { message: 'Blessi tardó demasiado en responder. Intenta de nuevo.' } }), GIVE_UP_MS)
   })
 
-const errorReply = (message, text, files, context) => ({
-  message: { id: `a-${Date.now()}`, role: 'assistant', type: 'error', text: message, retryText: text, retryFiles: files, retryContext: context },
+const errorReply = (message, text, files, context, clarificationReply) => ({
+  message: { id: `a-${Date.now()}`, role: 'assistant', type: 'error', text: message, retryText: text, retryFiles: files, retryContext: context, retryClarification: clarificationReply },
   usage: null,
 })
 
 // Con adjuntos va multipart (images[] y files[]); sin adjuntos, JSON. El contexto son los datos ocultos de la tarjeta de preguntas.
-const buildBody = (conversationId, text, model, files, context) => {
+// `clarification_reply`: la respuesta a una aclaración de Blessi (no cuenta en el límite diario; el servidor lo comprueba).
+const buildBody = (conversationId, text, model, files, context, clarificationReply) => {
   if (!files.length) {
-    return { conversation_id: conversationId == null ? null : String(conversationId), message: text, model: model ?? null, ...(context ? { context } : {}) }
+    return {
+      conversation_id: conversationId == null ? null : String(conversationId),
+      message: text,
+      model: model ?? null,
+      ...(context ? { context } : {}),
+      ...(clarificationReply ? { clarification_reply: true } : {}),
+    }
   }
   const body = new FormData()
   if (conversationId != null) body.append('conversation_id', String(conversationId))
   if (text) body.append('message', text)
   if (model) body.append('model', model)
   if (context) body.append('context', context)
+  if (clarificationReply) body.append('clarification_reply', '1')
   files.forEach(({ file, kind }) => body.append(kind === 'image' ? 'images[]' : 'files[]', file))
   return body
 }
 
-const sendMessage = async (conversationId, text, model, files = [], context = null) => {
+const sendMessage = async (conversationId, text, model, files = [], context = null, clarificationReply = false) => {
   try {
-    const queued = await api.post('/assistant/chat/messages', buildBody(conversationId, text, model, files, context), files.length ? { ...MULTIPART, timeout: 90000 } : undefined)
+    const queued = await api.post('/assistant/chat/messages', buildBody(conversationId, text, model, files, context, clarificationReply), files.length ? { ...MULTIPART, timeout: 90000 } : undefined)
     const { run_id: runId, channel, conversation_id: newConversationId } = queued.data.data
     const run = await waitForRun(runId, channel)
 
-    if (run.status === 'failed') return errorReply(run.error?.message ?? 'No pude obtener la respuesta en este momento.', text, files, context)
+    if (run.status === 'failed') return errorReply(run.error?.message ?? 'No pude obtener la respuesta en este momento.', text, files, context, clarificationReply)
+
+    const reply = {
+      id: `a-${Date.now()}`,
+      role: 'assistant',
+      type: run.reply.type,
+      text: run.reply.text?.trim() || EMPTY_REPLY,
+      messageId: run.reply.message_id,
+      tables: run.reply.tables ?? [],
+      links: toLinks(run.reply.links),
+    }
 
     return {
-      message: {
-        id: `a-${Date.now()}`,
-        role: 'assistant',
-        type: run.reply.type,
-        text: run.reply.text?.trim() || EMPTY_REPLY,
-        messageId: run.reply.message_id,
-        tables: run.reply.tables ?? [],
-        links: toLinks(run.reply.links),
-      },
+      message: run.reply.clarification ? toQuestions(run.reply.clarification, reply) : reply,
       conversationId: newConversationId,
       usage: toUsage(run.usage),
     }
@@ -126,7 +167,7 @@ const sendMessage = async (conversationId, text, model, files = [], context = nu
         usage: toUsage(limit.usage),
       }
     }
-    return errorReply(failureMessage(error), text, files, context)
+    return errorReply(failureMessage(error), text, files, context, clarificationReply)
   }
 }
 
@@ -143,24 +184,32 @@ const getConversation = async (id) => {
   try {
     const response = await api.get(`/assistant/chat/conversations/${id}`, { params: { per_page: 200 } })
     const { messages } = response.data.data
-    return messages.map((message) => ({
-      id: message.id,
-      role: message.role,
-      type: 'text',
-      text: message.text,
-      messageId: message.id,
-      createdAt: message.created_at,
-      attachments: (message.attachments ?? []).map(({ name, kind, available, available_until: availableUntil }, index) => ({
-        name,
-        kind,
-        messageId: message.id,
-        index,
-        available,
-        availableUntil,
-      })),
-      tables: message.tables ?? [],
-      links: toLinks(message.links),
-    }))
+    return messages
+      .map((message) => {
+        const base = {
+          id: message.id,
+          role: message.role,
+          type: 'text',
+          text: message.text,
+          messageId: message.id,
+          createdAt: message.created_at,
+          attachments: (message.attachments ?? []).map(({ name, kind, available, available_until: availableUntil }, index) => ({
+            name,
+            kind,
+            messageId: message.id,
+            index,
+            available,
+            availableUntil,
+          })),
+          tables: message.tables ?? [],
+          links: toLinks(message.links),
+        }
+        return message.clarification ? toQuestions(message.clarification, base) : base
+      })
+      // La aclaración solo sigue activa si es el último mensaje; si ya hay mensajes después, queda colapsada con sus preguntas
+      .map((message, index, list) =>
+        message.type === 'questions' && index !== list.length - 1 ? { ...message, state: 'answered', summary: message.flow.steps.map((step) => ({ label: step.question, value: '' })) } : message,
+      )
   } catch (error) {
     throw toApiError(error)
   }

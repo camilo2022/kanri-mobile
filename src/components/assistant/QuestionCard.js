@@ -178,8 +178,15 @@ const QuestionCard = ({ message, disabled, onSubmit, onDiscard }) => {
         {(summary ?? []).map((item) => (
           <View key={item.label} style={styles.summary}>
             <Feather name="check" size={14} color={theme.navyText} style={{ marginTop: 2 }} />
+            {/* Sin valor (aclaración recargada del historial) se muestra solo la pregunta */}
             <Text style={styles.summaryText}>
-              {item.label}: <Text style={{ fontFamily: font.interBold }}>{item.value}</Text>
+              {item.value ? (
+                <>
+                  {item.label}: <Text style={{ fontFamily: font.interBold }}>{item.value}</Text>
+                </>
+              ) : (
+                item.label
+              )}
             </Text>
           </View>
         ))}

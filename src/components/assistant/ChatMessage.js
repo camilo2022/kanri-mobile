@@ -59,7 +59,7 @@ const ChatMessage = ({ message, onRetry, loadTable, onAnswer, onDiscard, busy, s
               <ChatTable key={table.index} messageId={message.messageId} table={table} loadTable={loadTable} />
             ))}
             {error ? (
-              <PressableScale scaleTo={0.97} style={styles.retry} onPress={() => onRetry(message.id, message.retryText, message.retryFiles, message.retryContext)} accessibilityRole="button">
+              <PressableScale scaleTo={0.97} style={styles.retry} onPress={() => onRetry(message.id, message.retryText, message.retryFiles, message.retryContext, message.retryClarification)} accessibilityRole="button">
                 <Feather name="rotate-ccw" size={14} color={theme.danger} />
                 <Text style={styles.retryText}>Reintentar</Text>
               </PressableScale>

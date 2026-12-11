@@ -109,6 +109,9 @@ const loadVoices = async () => {
 }
 
 const quietStop = () => Promise.resolve(Speech?.stop()).catch(() => {})
+const isSpeaking = () => Promise.resolve(Speech?.isSpeakingAsync()).catch(() => false)
+const SETTLE_MS = 250 // tras cortar una voz, el motor necesita un momento antes de aceptar la siguiente (si no, la descarta)
+const guardFor = (text) => 4000 + text.length * 150 // tope por frase: si el motor nunca avisa, la lectura no se queda "hablando" para siempre
 
 const useAutoRead = () => {
   const toast = useToast()
@@ -117,6 +120,7 @@ const useAutoRead = () => {
   const enabledRef = useRef(false)
   const session = useRef(0) // cada lectura nueva o cada corte cambia la sesión; los onDone viejos se ignoran
   const voice = useRef(null) // promesa con la voz elegida (se busca una sola vez)
+  const talking = useRef(false) // hay una lectura en curso: solo entonces hace falta cortarla antes de la siguiente
 
   const findVoice = useCallback(() => {
     if (!voice.current) voice.current = loadVoices()
@@ -139,7 +143,8 @@ const useAutoRead = () => {
   const stop = useCallback(() => {
     session.current += 1
     setSpeakingId(null)
-    quietStop()
+    if (talking.current) quietStop()
+    talking.current = false
   }, [])
 
   // Lee `text` como la respuesta `id`. Reemplaza lo que estuviera sonando (no encola).
@@ -150,7 +155,13 @@ const useAutoRead = () => {
       if (!chunks.length) return
       session.current += 1
       const mine = session.current
-      await quietStop() // Speech.speak encola: primero se corta lo anterior
+      // Speech.speak encola: si algo está sonando se corta primero. Si no, no se llama a stop(): la frase que se encola justo
+      // después de un stop() en vacío la descarta el motor (iOS) y por eso solo se leía la primera respuesta.
+      if (talking.current || (await isSpeaking())) {
+        talking.current = false
+        await quietStop()
+        await wait(SETTLE_MS)
+      }
       const found = await findVoice()
       if (mine !== session.current || !enabledRef.current) return
       if (found === MISSING) {
@@ -158,18 +169,29 @@ const useAutoRead = () => {
         return
       }
       setSpeakingId(id)
+      talking.current = true
       const options = { language: found?.language ?? SPEECH_LANG, voice: found?.identifier, rate: 1.0 }
+      let guard = null
       const finish = () => {
-        if (mine === session.current) setSpeakingId(null)
+        clearTimeout(guard)
+        if (mine !== session.current) return
+        talking.current = false
+        setSpeakingId(null)
       }
-      // Frase por frase: en Android stop() puede disparar onDone, por eso cada paso revisa la sesión
+      // Frase por frase: en Android stop() puede disparar onDone, por eso cada paso revisa la sesión. onStopped cubre los
+      // cortes externos (llamada entrante) y el guardián el speak que el motor rechazó sin avisar.
       const next = (index) => {
+        clearTimeout(guard)
         if (mine !== session.current) return
         if (index >= chunks.length) {
           finish()
           return
         }
-        Speech.speak(chunks[index], { ...options, onDone: () => next(index + 1), onError: finish })
+        guard = setTimeout(() => {
+          quietStop()
+          finish()
+        }, guardFor(chunks[index]))
+        Speech.speak(chunks[index], { ...options, onDone: () => next(index + 1), onStopped: finish, onError: finish })
       }
       next(0)
     },
@@ -218,7 +240,8 @@ const useAutoRead = () => {
     return () => {
       subscription.remove()
       session.current += 1
-      quietStop()
+      if (talking.current) quietStop()
+      talking.current = false
     }
   }, [stop])
 

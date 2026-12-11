@@ -1,5 +1,5 @@
-import { useCallback, useRef, useState } from 'react'
-import { Image, ScrollView, Text, TextInput, View } from 'react-native'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Animated, Easing, Image, ScrollView, Text, TextInput, View } from 'react-native'
 import * as DocumentPicker from 'expo-document-picker'
 import * as ImagePicker from 'expo-image-picker'
 import Feather from '@expo/vector-icons/Feather'
@@ -36,15 +36,54 @@ const makeStyles = (t) => ({
   remove: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   box: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
   field: { flex: 1, flexDirection: 'row', alignItems: 'flex-end', minHeight: 48, maxHeight: 130, paddingLeft: 4, paddingRight: 16, borderRadius: 24, backgroundColor: t.surface, borderWidth: 1, borderColor: t.border },
-  fieldListening: { borderColor: t.danger },
   clip: { width: 40, height: 46, alignItems: 'center', justifyContent: 'center' },
   clipOff: { opacity: 0.4 },
   input: { flex: 1, alignSelf: 'center', fontFamily: font.inter, fontSize: 15, color: t.text, paddingVertical: 10 },
   round: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: t.blue },
   mic: { backgroundColor: t.surface, borderWidth: 1, borderColor: t.border },
-  micOn: { backgroundColor: t.danger, borderColor: t.danger },
+  micHalo: { position: 'absolute', width: 48, height: 48, borderRadius: 24, borderWidth: 2, borderColor: t.blue },
+  bars: { flexDirection: 'row', alignItems: 'center', gap: 3, height: 22 },
+  bar: { width: 3.5, height: 18, borderRadius: 2, backgroundColor: t.blue },
   sendOff: { backgroundColor: t.gray300 },
 })
+
+// Mientras escucha, el micrófono no cambia de color: late un aro azul a su alrededor y el ícono pasa a barras que se mueven con la voz
+const BAR_PHASES = [0, 160, 80, 240]
+const ListeningBars = () => {
+  const styles = useStyles(makeStyles)
+  const [bars] = useState(() => BAR_PHASES.map(() => new Animated.Value(0.3)))
+  useEffect(() => {
+    const loops = bars.map((value, index) =>
+      Animated.loop(
+        Animated.sequence([
+          Animated.delay(BAR_PHASES[index]),
+          Animated.timing(value, { toValue: 1, duration: 320, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+          Animated.timing(value, { toValue: 0.3, duration: 320, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+        ]),
+      ),
+    )
+    loops.forEach((loop) => loop.start())
+    return () => loops.forEach((loop) => loop.stop())
+  }, [bars])
+  return (
+    <View style={styles.bars}>
+      {bars.map((value, index) => (
+        <Animated.View key={BAR_PHASES[index] + index} style={[styles.bar, { transform: [{ scaleY: value }] }]} />
+      ))}
+    </View>
+  )
+}
+
+const MicHalo = () => {
+  const styles = useStyles(makeStyles)
+  const [pulse] = useState(() => new Animated.Value(0))
+  useEffect(() => {
+    const loop = Animated.loop(Animated.timing(pulse, { toValue: 1, duration: 1300, easing: Easing.out(Easing.quad), useNativeDriver: true }))
+    loop.start()
+    return () => loop.stop()
+  }, [pulse])
+  return <Animated.View pointerEvents="none" style={[styles.micHalo, { opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.55, 0] }), transform: [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.3] }) }] }]} />
+}
 
 const AttachmentStrip = ({ attachments, onRemove }) => {
   const styles = useStyles(makeStyles)
@@ -89,7 +128,11 @@ const Composer = ({ onSend, disabled, canAttach = true, placeholder = 'Escríbel
   const [sheet, setSheet] = useState(false)
   const base = useRef('') // lo escrito antes de empezar a dictar; lo dictado se agrega detrás
 
-  const onResult = useCallback((heard) => setText(`${base.current}${base.current ? ' ' : ''}${heard}`.slice(0, 2000)), [])
+  const sent = useRef(false) // se envió mientras se dictaba: lo que el reconocedor aún entregue ya no se escribe en la caja
+  const onResult = useCallback((heard) => {
+    if (sent.current) return
+    setText(`${base.current}${base.current ? ' ' : ''}${heard}`.slice(0, 2000))
+  }, [])
   const onError = useCallback((message) => toast.error(message), [toast])
   const voice = useVoiceInput({ onResult, onError })
 
@@ -99,7 +142,8 @@ const Composer = ({ onSend, disabled, canAttach = true, placeholder = 'Escríbel
 
   const submit = () => {
     if (!ready) return
-    if (voice.listening) voice.stop()
+    sent.current = true
+    if (voice.listening) voice.abort()
     onSend(text, attachments)
     setText('')
     setAttachments([])
@@ -111,6 +155,7 @@ const Composer = ({ onSend, disabled, canAttach = true, placeholder = 'Escríbel
       return
     }
     base.current = text.trim()
+    sent.current = false
     voice.start()
   }
 
@@ -210,7 +255,7 @@ const Composer = ({ onSend, disabled, canAttach = true, placeholder = 'Escríbel
       ))}
       {attachments.length > 0 ? <AttachmentStrip attachments={attachments} onRemove={remove} /> : null}
       <View style={styles.box}>
-        <View style={[styles.field, voice.listening && styles.fieldListening]}>
+        <View style={styles.field}>
           <PressableScale scaleTo={0.9} style={[styles.clip, !canAttach && styles.clipOff]} disabled={disabled} onPress={onClip} accessibilityRole="button" accessibilityLabel={canAttach ? 'Adjuntar imagen o archivo' : 'Adjuntar (elige Sonnet)'}>
             <Feather name="paperclip" size={19} color={theme.gray500} />
           </PressableScale>
@@ -226,9 +271,12 @@ const Composer = ({ onSend, disabled, canAttach = true, placeholder = 'Escríbel
           />
         </View>
         {voice.supported ? (
-          <PressableScale scaleTo={0.92} style={[styles.round, styles.mic, voice.listening && styles.micOn]} disabled={disabled} onPress={toggleMic} accessibilityRole="button" accessibilityLabel={voice.listening ? 'Dejar de escuchar' : 'Hablarle a Blessi'}>
-            <Feather name={voice.listening ? 'square' : 'mic'} size={20} color={voice.listening ? theme.onBrand : theme.blue} />
-          </PressableScale>
+          <View>
+            {voice.listening ? <MicHalo /> : null}
+            <PressableScale scaleTo={0.92} style={[styles.round, styles.mic]} disabled={disabled} onPress={toggleMic} accessibilityRole="button" accessibilityLabel={voice.listening ? 'Dejar de escuchar' : 'Hablarle a Blessi'}>
+              {voice.listening ? <ListeningBars /> : <Feather name="mic" size={20} color={theme.blue} />}
+            </PressableScale>
+          </View>
         ) : null}
         <PressableScale scaleTo={0.92} style={[styles.round, !ready && styles.sendOff]} disabled={!ready} onPress={submit} accessibilityRole="button" accessibilityLabel="Enviar">
           <Feather name="send" size={20} color={theme.onBrand} />

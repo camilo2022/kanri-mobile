@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import * as Haptics from 'expo-haptics'
 import AssistantChatService from '../services/assistantChat.service'
-import { DEFAULT_MODEL, MODEL_KEY, MODEL_OPTIONS, SUGGESTION_CARDS } from '../components/assistant/assistant.config'
+import { DEFAULT_MODEL, SUGGESTION_CARDS } from '../components/assistant/assistant.config'
 import { toFile } from '../components/assistant/attachments'
-import { getItem, setItem } from '../utils/storage'
 
 /**
  * Estado del chat con Blessi (el AssistantContext de la web, sin sessionStorage: la pestaña Chat IA sigue montada mientras
@@ -64,22 +63,16 @@ const useAssistantChat = ({ onReply, quiet = false } = {}) => {
       if (loaded?.length) setSuggestions(loaded)
     })
     AssistantChatService.getUsage().then(setUsage)
-    getItem(MODEL_KEY)
-      .then((saved) => {
-        if (MODEL_OPTIONS.some((option) => option.id === saved)) setModelState(saved)
-      })
-      .catch(() => {})
   }, [])
 
-  const setModel = useCallback((value) => {
-    setModelState(value)
-    setItem(MODEL_KEY, value).catch(() => {})
-  }, [])
+  // El modelo elegido vale mientras el chat esté abierto: al volver a entrar empieza otra vez con Haiku
+  const setModel = useCallback((value) => setModelState(value), [])
 
-  // `files`: [{ file: { uri, name, type }, kind }] como los pide el servicio; `context`: datos ocultos de la tarjeta de preguntas
-  const deliver = async (id, text, files = [], context = null) => {
+  // `files`: [{ file: { uri, name, type }, kind }] como los pide el servicio; `context`: datos ocultos de la tarjeta de preguntas;
+  // `clarificationReply`: es la respuesta a una aclaración de Blessi (no cuenta en el límite diario). Siempre viaja el modelo elegido.
+  const deliver = async (id, text, files = [], context = null, clarificationReply = false) => {
     setStatus('thinking')
-    const response = await AssistantChatService.sendMessage(id, text, model, files, context)
+    const response = await AssistantChatService.sendMessage(id, text, model, files, context, clarificationReply)
     setMessages((current) => [...current, response.message])
     if (response.conversationId) setConversationId(response.conversationId)
     if (response.usage) setUsage((current) => ({ ...current, ...response.usage }))
@@ -111,12 +104,12 @@ const useAssistantChat = ({ onReply, quiet = false } = {}) => {
     )
   }
 
-  // Reenvía el mismo texto, adjuntos y contexto; se quita la burbuja de error, la del usuario se queda
-  const retry = async (messageId, text, files = [], context = null) => {
+  // Reenvía el mismo texto, adjuntos, contexto y marca de aclaración; se quita la burbuja de error, la del usuario se queda
+  const retry = async (messageId, text, files = [], context = null, clarificationReply = false) => {
     if (busy.current) return
     busy.current = true
     setMessages((current) => current.filter((message) => message.id !== messageId))
-    await deliver(conversationId, text, files ?? [], context ?? null)
+    await deliver(conversationId, text, files ?? [], context ?? null, !!clarificationReply)
   }
 
   /** Muestra la tarjeta de preguntas de una sugerencia del inicio (la conversación se crea al pulsar «Preguntar»). */
@@ -127,13 +120,17 @@ const useAssistantChat = ({ onReply, quiet = false } = {}) => {
     replyRef.current?.(message)
   }
 
-  /** La tarjeta se respondió: queda el resumen y la pregunta armada se envía como un mensaje normal. */
+  /**
+   * La tarjeta se respondió: queda el resumen y la pregunta armada se envía como un mensaje normal. Si la tarjeta era una
+   * aclaración de Blessi, se envía con `clarification_reply`.
+   */
   const answerFlow = async (messageId, { question, context, summary }) => {
     if (busy.current) return
     busy.current = true
     vibrate(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light))
+    const clarification = !!messages.find((message) => message.id === messageId)?.clarification
     setMessages((current) => [...current.map((message) => (message.id === messageId ? { ...message, state: 'answered', summary } : message)), userMessage(question)])
-    await deliver(conversationId, question, [], context)
+    await deliver(conversationId, question, [], context, clarification)
   }
 
   const discardFlow = (messageId) =>
@@ -160,6 +157,8 @@ const useAssistantChat = ({ onReply, quiet = false } = {}) => {
     if (busy.current) return false
     setConversationId(null)
     setMessages([])
+    // Cada chat nuevo vuelve a Haiku (guía sección 21)
+    setModelState(DEFAULT_MODEL)
     setStatus('idle')
     refreshSuggestions()
     return true

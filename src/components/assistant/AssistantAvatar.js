@@ -338,6 +338,8 @@ const Snow = ({ t, dark }) => {
   )
 }
 
+const HAT_HEADROOM = 80
+
 // Gorro de Papá Noel sobre el rizo de arriba de la B, ladeado a la izquierda con el pompón colgando
 const SantaHat = () => (
   <G transform="translate(590 76) scale(-1.3 1.3) rotate(-24)">
@@ -429,7 +431,7 @@ const useIdleWave = (state, enabled) => {
   return waving
 }
 
-const AssistantAvatar = ({ state = 'idle', size = 64, idleWave = true, round = false, animated = true, decorations, title = 'Blessi', decorative = false }) => {
+const AssistantAvatar = ({ state = 'idle', size = 64, idleWave = true, round = false, animated = true, decorations, snow, title = 'Blessi', decorative = false }) => {
   const id = `bl${useId().replace(/[^a-zA-Z0-9]/g, '')}`
   const waving = useIdleWave(state, idleWave && animated)
   const mode = waving ? 'wave' : state
@@ -442,14 +444,16 @@ const AssistantAvatar = ({ state = 'idle', size = 64, idleWave = true, round = f
   const showDecor = !round && (decorations ?? size >= DECORATIONS_FROM)
   // Temporada: gorro en el avatar sin recorte; nieve solo con decoraciones y con el reloj andando (no con «reducir movimiento»)
   const season = !round && isChristmas()
-  const height = round ? size : Math.round((size * VIEW_HEIGHT) / VIEW_WIDTH)
+  // El gorro sobresale por arriba de la B (y más cuando flota o saluda): en temporada el lienzo gana espacio arriba para que no se corte
+  const headroom = season ? HAT_HEADROOM : 0
+  const height = round ? size : Math.round((size * (VIEW_HEIGHT + headroom)) / VIEW_WIDTH)
   const body = bodyTransform(mode, t)
 
   return (
     <Svg
       width={size}
       height={height}
-      viewBox={round ? ROUND_VIEW : `90 -100 ${VIEW_WIDTH} ${VIEW_HEIGHT}`}
+      viewBox={round ? ROUND_VIEW : `90 ${-100 - headroom} ${VIEW_WIDTH} ${VIEW_HEIGHT + headroom}`}
       accessibilityRole={decorative ? undefined : 'image'}
       accessibilityLabel={decorative ? undefined : title}
       importantForAccessibility={decorative ? 'no-hide-descendants' : 'auto'}
@@ -472,7 +476,7 @@ const AssistantAvatar = ({ state = 'idle', size = 64, idleWave = true, round = f
         </>
       ) : (
         <>
-          <Decorations sparks={showDecor} snow={showDecor && season && moving} dark={dark} t={t} />
+          <Decorations sparks={showDecor} snow={(snow ?? showDecor) && season && moving} dark={dark} t={t} />
           <G transform={body}>
             <Letter id={id} mode={mode} t={t} dark={dark} />
             {season ? <SantaHat /> : null}

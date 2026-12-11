@@ -60,7 +60,17 @@
         {
           "color": "#1D4ED8",
           "defaultChannel": "kanri-notifications",
-          "sounds": ["./assets/sounds/pling.wav"]
+          "sounds": [
+            "./assets/sounds/pling.wav"
+          ]
+        }
+      ],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "KANRI usa el micrófono para que le hables a Blessi.",
+          "speechRecognitionPermission": "KANRI usa el reconocimiento de voz para convertir lo que dices en texto para Blessi.",
+          "androidSpeechServicePackages": ["com.google.android.googlequicksearchbox"]
         }
       ]
     ],

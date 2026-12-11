@@ -1,0 +1,252 @@
+import { useCallback, useRef, useState } from 'react'
+import { Image, ScrollView, Text, TextInput, View } from 'react-native'
+import * as DocumentPicker from 'expo-document-picker'
+import * as ImagePicker from 'expo-image-picker'
+import Feather from '@expo/vector-icons/Feather'
+import { useToast } from '../../context/ToastContext'
+import useVoiceInput from '../../hooks/useVoiceInput'
+import { useStyles, useTheme } from '../../theme/ThemeContext'
+import { font } from '../../theme/fonts'
+import { radius } from '../../theme/layout'
+import ActionSheet from '../ActionSheet'
+import PressableScale from '../PressableScale'
+import { DOCUMENT_TYPES, MAX_ATTACHMENTS, checkAsset, fallbackName, formatSize, kindOf } from './attachments'
+
+/**
+ * Caja para escribirle a Blessi: máximo 2.000 caracteres (el tope del backend). Con el micrófono (solo en la app
+ * instalada, no en Expo Go) lo que se dice aparece en la caja mientras se habla, para revisarlo y enviarlo.
+ * El clip de la izquierda adjunta hasta 3 imágenes (galería o cámara), PDF o Excel/CSV, solo con Sonnet; se validan
+ * aquí (tipo, peso y cupo) y el error sale en una línea roja sobre la caja. `onSend(texto, adjuntos)`.
+ */
+const HAIKU_ATTACH = 'Con Haiku no puedes adjuntar imágenes ni archivos. Elige Sonnet para que Blessi pueda analizarlos.'
+const LIMIT_ERROR = `Máximo ${MAX_ATTACHMENTS} adjuntos por mensaje.`
+
+const makeStyles = (t) => ({
+  wrap: { paddingHorizontal: 12, paddingTop: 8, gap: 8, backgroundColor: t.bg },
+  error: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, paddingHorizontal: 4 },
+  errorText: { flex: 1, fontFamily: font.inter, fontSize: 12.5, lineHeight: 17, color: t.danger },
+  strip: { gap: 8 },
+  attach: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 6, paddingRight: 4, borderRadius: radius.input, borderWidth: 1, borderColor: t.border, backgroundColor: t.surface },
+  thumb: { width: 44, height: 44, borderRadius: 8, backgroundColor: t.surfaceAlt },
+  doc: { width: 44, height: 44, borderRadius: 8, alignItems: 'center', justifyContent: 'center', gap: 1 },
+  docText: { fontFamily: font.interBold, fontSize: 10 },
+  attachText: { maxWidth: 120 },
+  attachName: { fontFamily: font.interSemi, fontSize: 12.5, color: t.text },
+  attachSize: { fontFamily: font.inter, fontSize: 11, color: t.textMuted },
+  remove: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  box: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
+  field: { flex: 1, flexDirection: 'row', alignItems: 'flex-end', minHeight: 48, maxHeight: 130, paddingLeft: 4, paddingRight: 16, borderRadius: 24, backgroundColor: t.surface, borderWidth: 1, borderColor: t.border },
+  fieldListening: { borderColor: t.danger },
+  clip: { width: 40, height: 46, alignItems: 'center', justifyContent: 'center' },
+  clipOff: { opacity: 0.4 },
+  input: { flex: 1, alignSelf: 'center', fontFamily: font.inter, fontSize: 15, color: t.text, paddingVertical: 10 },
+  round: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: t.blue },
+  mic: { backgroundColor: t.surface, borderWidth: 1, borderColor: t.border },
+  micOn: { backgroundColor: t.danger, borderColor: t.danger },
+  sendOff: { backgroundColor: t.gray300 },
+})
+
+const AttachmentStrip = ({ attachments, onRemove }) => {
+  const styles = useStyles(makeStyles)
+  const { theme } = useTheme()
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.strip}>
+      {attachments.map((item) => {
+        const tint = theme.tints[item.kind === 'excel' ? 'green' : 'red']
+        return (
+          <View key={item.id} style={styles.attach}>
+            {item.kind === 'image' ? (
+              <Image source={{ uri: item.uri }} style={styles.thumb} resizeMode="cover" />
+            ) : (
+              <View style={[styles.doc, { backgroundColor: tint.bg }]}>
+                <Feather name={item.kind === 'excel' ? 'grid' : 'file-text'} size={16} color={tint.fg} />
+                <Text style={[styles.docText, { color: tint.fg }]}>{item.kind === 'excel' ? 'XLS' : 'PDF'}</Text>
+              </View>
+            )}
+            <View style={styles.attachText}>
+              <Text style={styles.attachName} numberOfLines={1}>
+                {item.name}
+              </Text>
+              {item.size ? <Text style={styles.attachSize}>{formatSize(item.size)}</Text> : null}
+            </View>
+            <PressableScale scaleTo={0.9} style={styles.remove} onPress={() => onRemove(item.id)} accessibilityRole="button" accessibilityLabel={`Quitar ${item.name}`}>
+              <Feather name="x" size={16} color={theme.gray500} />
+            </PressableScale>
+          </View>
+        )
+      })}
+    </ScrollView>
+  )
+}
+
+const Composer = ({ onSend, disabled, canAttach = true, placeholder = 'Escríbele a Blessi…' }) => {
+  const styles = useStyles(makeStyles)
+  const { theme } = useTheme()
+  const toast = useToast()
+  const [text, setText] = useState('')
+  const [attachments, setAttachments] = useState([])
+  const [error, setError] = useState('')
+  const [sheet, setSheet] = useState(false)
+  const base = useRef('') // lo escrito antes de empezar a dictar; lo dictado se agrega detrás
+
+  const onResult = useCallback((heard) => setText(`${base.current}${base.current ? ' ' : ''}${heard}`.slice(0, 2000)), [])
+  const onError = useCallback((message) => toast.error(message), [toast])
+  const voice = useVoiceInput({ onResult, onError })
+
+  const blocked = attachments.length > 0 && !canAttach
+  const room = MAX_ATTACHMENTS - attachments.length
+  const ready = (text.trim().length > 0 || attachments.length > 0) && !disabled && !blocked
+
+  const submit = () => {
+    if (!ready) return
+    if (voice.listening) voice.stop()
+    onSend(text, attachments)
+    setText('')
+    setAttachments([])
+    setError('')
+  }
+  const toggleMic = () => {
+    if (voice.listening) {
+      voice.stop()
+      return
+    }
+    base.current = text.trim()
+    voice.start()
+  }
+
+  // Valida lo elegido (tipo, peso, tamaño y cupo); los errores repetidos se muestran una sola vez
+  const addAssets = (assets) => {
+    if (!assets.length) return
+    const errors = []
+    const accepted = []
+    let left = room
+    assets.forEach((asset) => {
+      const problem = checkAsset(asset)
+      if (problem) errors.push(problem)
+      else if (left <= 0) errors.push(LIMIT_ERROR)
+      else {
+        accepted.push({ ...asset, id: `${Date.now()}-${Math.random().toString(36).slice(2)}`, kind: kindOf(asset) })
+        left -= 1
+      }
+    })
+    setError([...new Set(errors)].join(' '))
+    if (accepted.length) setAttachments((current) => [...current, ...accepted].slice(0, MAX_ATTACHMENTS))
+  }
+
+  const fromImages = (result) => {
+    if (result.canceled || !result.assets?.length) return
+    addAssets(
+      result.assets.map((asset, index) => {
+        const type = asset.mimeType ?? 'image/jpeg'
+        return { uri: asset.uri, name: asset.fileName || fallbackName(type, index), size: asset.fileSize ?? 0, type, width: asset.width, height: asset.height }
+      }),
+    )
+  }
+
+  const pickImages = async () => {
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync()
+    if (!permission.granted) {
+      toast.error('Permite el acceso a tus fotos para elegir una imagen')
+      return
+    }
+    try {
+      fromImages(await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: room > 1, selectionLimit: room, quality: 0.7 }))
+    } catch {
+      toast.error('No se pudo abrir la galería')
+    }
+  }
+
+  const takePhoto = async () => {
+    const permission = await ImagePicker.requestCameraPermissionsAsync()
+    if (!permission.granted) {
+      toast.error('Permite el acceso a la cámara para tomar la foto')
+      return
+    }
+    try {
+      fromImages(await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.7 }))
+    } catch {
+      toast.error('No se pudo abrir la cámara')
+    }
+  }
+
+  const pickFiles = async () => {
+    let result
+    try {
+      result = await DocumentPicker.getDocumentAsync({ type: DOCUMENT_TYPES, copyToCacheDirectory: true, multiple: room > 1 })
+    } catch {
+      toast.error('No se pudo abrir el selector de archivos')
+      return
+    }
+    if (result.canceled || !result.assets?.length) return
+    addAssets(result.assets.map((asset) => ({ uri: asset.uri, name: asset.name, size: asset.size ?? 0, type: asset.mimeType ?? '' })))
+  }
+
+  const onClip = () => {
+    if (!canAttach) {
+      toast.warning(HAIKU_ATTACH)
+      return
+    }
+    if (room <= 0) {
+      setError(LIMIT_ERROR)
+      return
+    }
+    setSheet(true)
+  }
+
+  const remove = (id) => {
+    setAttachments((current) => current.filter((item) => item.id !== id))
+    setError('')
+  }
+
+  const errors = [blocked ? 'Con Haiku no puedes enviar adjuntos. Elige Sonnet o quítalos.' : '', error].filter(Boolean)
+
+  return (
+    <View style={styles.wrap}>
+      {errors.map((message) => (
+        <View key={message} style={styles.error}>
+          <Feather name="alert-circle" size={13} color={theme.danger} style={{ marginTop: 2 }} />
+          <Text style={styles.errorText}>{message}</Text>
+        </View>
+      ))}
+      {attachments.length > 0 ? <AttachmentStrip attachments={attachments} onRemove={remove} /> : null}
+      <View style={styles.box}>
+        <View style={[styles.field, voice.listening && styles.fieldListening]}>
+          <PressableScale scaleTo={0.9} style={[styles.clip, !canAttach && styles.clipOff]} disabled={disabled} onPress={onClip} accessibilityRole="button" accessibilityLabel={canAttach ? 'Adjuntar imagen o archivo' : 'Adjuntar (elige Sonnet)'}>
+            <Feather name="paperclip" size={19} color={theme.gray500} />
+          </PressableScale>
+          <TextInput
+            value={text}
+            onChangeText={setText}
+            placeholder={voice.listening ? 'Escuchando… habla ahora' : placeholder}
+            placeholderTextColor={theme.gray400}
+            style={styles.input}
+            multiline
+            maxLength={2000}
+            editable={!disabled}
+          />
+        </View>
+        {voice.supported ? (
+          <PressableScale scaleTo={0.92} style={[styles.round, styles.mic, voice.listening && styles.micOn]} disabled={disabled} onPress={toggleMic} accessibilityRole="button" accessibilityLabel={voice.listening ? 'Dejar de escuchar' : 'Hablarle a Blessi'}>
+            <Feather name={voice.listening ? 'square' : 'mic'} size={20} color={voice.listening ? theme.onBrand : theme.blue} />
+          </PressableScale>
+        ) : null}
+        <PressableScale scaleTo={0.92} style={[styles.round, !ready && styles.sendOff]} disabled={!ready} onPress={submit} accessibilityRole="button" accessibilityLabel="Enviar">
+          <Feather name="send" size={20} color={theme.onBrand} />
+        </PressableScale>
+      </View>
+      <ActionSheet
+        visible={sheet}
+        onClose={() => setSheet(false)}
+        title="Adjuntar"
+        subtitle={`Hasta ${MAX_ATTACHMENTS} por mensaje · imágenes, PDF o Excel`}
+        actions={[
+          { icon: 'image', label: 'Cargar imagen', onPress: pickImages },
+          { icon: 'camera', label: 'Tomar foto', onPress: takePhoto },
+          { icon: 'file-text', label: 'Cargar archivo', onPress: pickFiles },
+        ]}
+      />
+    </View>
+  )
+}
+
+export default Composer

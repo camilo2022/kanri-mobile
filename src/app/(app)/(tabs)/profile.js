@@ -223,8 +223,8 @@ const Profile = () => {
 
         <Reveal index={4}>
           <PageCard title="Datos de contratación">
-            <InfoLine first icon="briefcase" label="Cargo" value={position?.name} />
-            <InfoLine icon="layers" label="Área" value={area?.name} />
+            <InfoLine first icon="layers" label="Área" value={area?.name} />
+            <InfoLine icon="briefcase" label="Cargo" value={position?.name} />
             <InfoLine icon="log-in" label="Fecha de inicio" value={date(employee?.start_date)} />
             <InfoLine icon="log-out" label="Fecha de fin" value={date(employee?.end_date)} />
           </PageCard>

@@ -1,0 +1,191 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import * as Haptics from 'expo-haptics'
+import AssistantChatService from '../services/assistantChat.service'
+import { DEFAULT_MODEL, MODEL_KEY, MODEL_OPTIONS, SUGGESTION_CARDS } from '../components/assistant/assistant.config'
+import { toFile } from '../components/assistant/attachments'
+import { getItem, setItem } from '../utils/storage'
+
+/**
+ * Estado del chat con Blessi (el AssistantContext de la web, sin sessionStorage: la pestaña Chat IA sigue montada mientras
+ * se navega por la app). `status`: 'idle' | 'thinking' | 'error'. Una respuesta a la vez, como en la web.
+ *
+ * `onReply(message)` se llama solo con lo nuevo que dice Blessi (la respuesta que llega, incluidos errores y el tope
+ * diario, y la tarjeta de preguntas al abrirse); nunca con lo que se carga del historial. Sirve para leerlo en voz alta.
+ * `quiet`: sin vibración al llegar la respuesta (la lectura en voz alta ya avisa).
+ * En vez de sonidos con archivos se usa una vibración corta al enviar y otra al llegar la respuesta (no en errores).
+ */
+const vibrate = (run) => {
+  try {
+    run()?.catch?.(() => {})
+  } catch {
+    // El dispositivo puede no tener vibración
+  }
+}
+
+// Las tarjetas de preguntas activas se cierran cuando la persona escribe otra cosa o abre otra tarjeta
+const closeFlows = (list, state = 'discarded') => list.map((message) => (message.type === 'questions' && message.state === 'active' ? { ...message, state } : message))
+
+const useAssistantChat = ({ onReply, quiet = false } = {}) => {
+  const [conversationId, setConversationId] = useState(null)
+  const [messages, setMessages] = useState([])
+  const [status, setStatus] = useState('idle')
+  const [conversations, setConversations] = useState([])
+  const [loadingConversations, setLoadingConversations] = useState(true)
+  const [usage, setUsage] = useState({ used: 0, limit: 0 })
+  const [model, setModelState] = useState(DEFAULT_MODEL)
+  const [suggestions, setSuggestions] = useState(SUGGESTION_CARDS)
+  const [opening, setOpening] = useState(false)
+  const busy = useRef(false)
+  const replyRef = useRef(onReply)
+  const quietRef = useRef(quiet)
+
+  useEffect(() => {
+    replyRef.current = onReply
+    quietRef.current = quiet
+  }, [onReply, quiet])
+
+  const refreshConversations = useCallback(async () => {
+    setConversations(await AssistantChatService.listConversations())
+    setLoadingConversations(false)
+  }, [])
+
+  const refreshSuggestions = useCallback(async () => {
+    const loaded = await AssistantChatService.getSuggestions()
+    if (loaded?.length) setSuggestions(loaded)
+  }, [])
+
+  // Carga inicial: cada petición pone su estado al responder (nunca de forma síncrona dentro del efecto)
+  useEffect(() => {
+    AssistantChatService.listConversations().then((list) => {
+      setConversations(list)
+      setLoadingConversations(false)
+    })
+    AssistantChatService.getSuggestions().then((loaded) => {
+      if (loaded?.length) setSuggestions(loaded)
+    })
+    AssistantChatService.getUsage().then(setUsage)
+    getItem(MODEL_KEY)
+      .then((saved) => {
+        if (MODEL_OPTIONS.some((option) => option.id === saved)) setModelState(saved)
+      })
+      .catch(() => {})
+  }, [])
+
+  const setModel = useCallback((value) => {
+    setModelState(value)
+    setItem(MODEL_KEY, value).catch(() => {})
+  }, [])
+
+  // `files`: [{ file: { uri, name, type }, kind }] como los pide el servicio; `context`: datos ocultos de la tarjeta de preguntas
+  const deliver = async (id, text, files = [], context = null) => {
+    setStatus('thinking')
+    const response = await AssistantChatService.sendMessage(id, text, model, files, context)
+    setMessages((current) => [...current, response.message])
+    if (response.conversationId) setConversationId(response.conversationId)
+    if (response.usage) setUsage((current) => ({ ...current, ...response.usage }))
+    setStatus(response.message.type === 'error' ? 'error' : 'idle')
+    busy.current = false
+    refreshConversations()
+    if (response.message.type !== 'error' && !quietRef.current) vibrate(() => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success))
+    replyRef.current?.(response.message)
+  }
+
+  const userMessage = (text, attachments = []) => ({ id: `u-${Date.now()}`, role: 'user', type: 'text', text, attachments })
+
+  /**
+   * Envía lo escrito con sus adjuntos locales ({ uri, name, size, type, kind }). `fresh`: empieza una conversación nueva
+   * aunque el estado aún tenga el id de la anterior (pregunta sugerida). `context`: datos ocultos para Blessi.
+   */
+  const send = async (text, { files = [], context = null, fresh = false } = {}) => {
+    const clean = (text ?? '').trim()
+    if ((!clean && !files.length) || busy.current) return
+    busy.current = true
+    vibrate(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light))
+    const attachments = files.map(({ uri, name, size, kind }) => ({ uri, name, size, kind, available: true }))
+    setMessages((current) => [...closeFlows(current), userMessage(clean, attachments)])
+    await deliver(
+      fresh ? null : conversationId,
+      clean,
+      files.map((item) => ({ file: toFile(item), kind: item.kind })),
+      context,
+    )
+  }
+
+  // Reenvía el mismo texto, adjuntos y contexto; se quita la burbuja de error, la del usuario se queda
+  const retry = async (messageId, text, files = [], context = null) => {
+    if (busy.current) return
+    busy.current = true
+    setMessages((current) => current.filter((message) => message.id !== messageId))
+    await deliver(conversationId, text, files ?? [], context ?? null)
+  }
+
+  /** Muestra la tarjeta de preguntas de una sugerencia del inicio (la conversación se crea al pulsar «Preguntar»). */
+  const openFlow = (card) => {
+    if (busy.current) return
+    const message = { id: `q-${Date.now()}`, role: 'assistant', type: 'questions', text: card.flow.intro ?? '', title: card.title, flow: card.flow, state: 'active' }
+    setMessages((current) => [...closeFlows(current), message])
+    replyRef.current?.(message)
+  }
+
+  /** La tarjeta se respondió: queda el resumen y la pregunta armada se envía como un mensaje normal. */
+  const answerFlow = async (messageId, { question, context, summary }) => {
+    if (busy.current) return
+    busy.current = true
+    vibrate(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light))
+    setMessages((current) => [...current.map((message) => (message.id === messageId ? { ...message, state: 'answered', summary } : message)), userMessage(question)])
+    await deliver(conversationId, question, [], context)
+  }
+
+  const discardFlow = (messageId) =>
+    setMessages((current) => current.map((message) => (message.id === messageId && message.state === 'active' ? { ...message, state: 'discarded' } : message)))
+
+  /** Abre una conversación anterior para seguirla. Devuelve false si no se pudo abrir. */
+  const selectConversation = async (id) => {
+    if (busy.current) return false
+    setOpening(true)
+    try {
+      setMessages(await AssistantChatService.getConversation(id))
+      setConversationId(id)
+      setStatus('idle')
+      return true
+    } catch {
+      refreshConversations()
+      return false
+    } finally {
+      setOpening(false)
+    }
+  }
+
+  const newConversation = () => {
+    if (busy.current) return false
+    setConversationId(null)
+    setMessages([])
+    setStatus('idle')
+    refreshSuggestions()
+    return true
+  }
+
+  return {
+    conversationId,
+    messages,
+    status,
+    conversations,
+    loadingConversations,
+    usage,
+    model,
+    setModel,
+    suggestions,
+    opening,
+    send,
+    retry,
+    openFlow,
+    answerFlow,
+    discardFlow,
+    selectConversation,
+    newConversation,
+    refreshConversations,
+    loadTable: AssistantChatService.getTable,
+  }
+}
+
+export default useAssistantChat

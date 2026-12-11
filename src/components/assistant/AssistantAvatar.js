@@ -255,7 +255,7 @@ const Face = ({ id, mode, t }) => {
 const LETTER_LIGHT = { deep: '#12124a', edge: '#1a1a5e' }
 const LETTER_DARK = { deep: '#8b90c8', edge: '#b7bbe6', main: '#f4f5ff' }
 
-const Letter = ({ id, mode, t, round, dark }) => {
+const Letter = ({ id, mode, t, round, dark, withFace = true }) => {
   const colors = dark && !round ? LETTER_DARK : LETTER_LIGHT
   return (
     <>
@@ -265,7 +265,7 @@ const Letter = ({ id, mode, t, round, dark }) => {
       <Use href={`#${id}-b`} transform="translate(4 5.5)" fill={colors.edge} />
       <Use href={`#${id}-b`} fill={colors.main ?? `url(#${id}-grad)`} />
       <Use href={`#${id}-b`} fill={`url(#${id}-sheen)`} />
-      <Face id={id} mode={mode} t={t} />
+      {withFace ? <Face id={id} mode={mode} t={t} /> : null}
     </>
   )
 }
@@ -340,9 +340,9 @@ const Snow = ({ t, dark }) => {
 
 const HAT_HEADROOM = 80
 
-// Gorro de Papá Noel sobre el rizo de arriba de la B, ladeado a la izquierda con el pompón colgando
+// Gorro de Papá Noel sobre la cabeza: el ala blanca sobre la cara, apoyada encima de las cejas, inclinado 9° con la punta y el pompón cayendo hacia atrás. Va por encima de la letra y por debajo de la cara y los brazos
 const SantaHat = () => (
-  <G transform="translate(590 76) scale(-1.3 1.3) rotate(-24)">
+  <G transform="translate(736 -8) scale(-1.1 1.1) rotate(9)">
     <Path
       d="M-78 -8 C-76 -78 -26 -132 38 -126 C82 -122 112 -98 110 -66 C98 -80 74 -80 62 -62 C52 -46 54 -26 58 -8 Z"
       fill="#a81c2e"
@@ -478,8 +478,9 @@ const AssistantAvatar = ({ state = 'idle', size = 64, idleWave = true, round = f
         <>
           <Decorations sparks={showDecor} snow={(snow ?? showDecor) && season && moving} dark={dark} t={t} />
           <G transform={body}>
-            <Letter id={id} mode={mode} t={t} dark={dark} />
+            <Letter id={id} mode={mode} t={t} dark={dark} withFace={!season} />
             {season ? <SantaHat /> : null}
+            {season ? <Face id={id} mode={mode} t={t} /> : null}
             <Arms id={id} mode={mode} t={t} since={since} />
             <Reactions mode={mode} t={t} />
           </G>

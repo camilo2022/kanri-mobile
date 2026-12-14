@@ -300,6 +300,8 @@ const strokesPayload = (trazos) => {
  *
  * Al crear, la curva Stara se guarda con el producto de la ficha (model_id = productId), como hace la web. Al editar,
  * cada curva se guarda con su producto (como Edit.js).
+ *
+ * El formulario lo usa solo al crear: al editar se manda solo lo que cambió (productionOrderChanges.js).
  */
 export const buildPayload = ({
   technicalSheetId,

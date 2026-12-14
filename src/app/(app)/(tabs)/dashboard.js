@@ -50,6 +50,7 @@ const makeStyles = (t) => ({
 
 const Conversation = ({ chat, autoRead, onBack, onToggleRead }) => {
   const styles = useStyles(makeStyles)
+  const { can } = useAuth()
   const { theme } = useTheme()
   const insets = useSafeAreaInsets()
   const keyboard = useKeyboard()
@@ -104,7 +105,7 @@ const Conversation = ({ chat, autoRead, onBack, onToggleRead }) => {
           </View>
         ) : null}
         {chat.messages.map((message) => (
-          <ChatMessage key={message.id} message={message} onRetry={retry} loadTable={chat.loadTable} onAnswer={answer} onDiscard={chat.discardFlow} busy={thinking} speakingId={autoRead.speakingId} />
+          <ChatMessage key={message.id} message={message} onRetry={retry} loadTable={chat.loadTable} onAnswer={answer} onDiscard={chat.discardFlow} onResolveAction={chat.resolveAction} canWrite={can('assistant.chat.write')} busy={thinking} speakingId={autoRead.speakingId} />
         ))}
         {thinking ? (
           <View style={styles.thinking}>

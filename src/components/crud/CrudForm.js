@@ -9,6 +9,8 @@ import { usePageAction } from '../../context/ChromeContext'
 import { createCrudService } from '../../services/crud.service'
 import useOptions from '../../hooks/useOptions'
 import { useDirty } from '../../hooks/useDiscardGuard'
+import useChangedFields from '../../hooks/useChangedFields'
+import { isEmpty, isNoChanges, NO_CHANGES_MESSAGE, noChangesMessage } from '../../utils/changedFields'
 import { getPath, setPath } from '../../modules/catalogs'
 import { faIconNames } from '../../utils/icons'
 import { requiredErrors } from '../../utils/required'
@@ -29,7 +31,7 @@ import Spinner from '../Spinner'
  *
  * @param {Object} config - Entrada de CATALOGS (o su `children`)
  * @param {string|number} [id] - Si viene, es edición
- * @param {string|number} [parentId] - Sub-catálogos: id del padre (se envía como config.parentKey)
+ * @param {string|number} [parentId] - Sub-catálogos: id del padre (se envía como config.parentKey solo al crear)
  * @param {string} [parentLabel] - Sub-catálogos: "Categoría: JEAN" (se muestra arriba del formulario)
  */
 const makeStyles = (t) => ({
@@ -79,6 +81,7 @@ const CrudFormContent = ({ config, id, parentId, parentLabel }) => {
   useGateTask(loading)
   const [saving, setSaving] = useState(false)
   const dirty = useDirty(values, !loading)
+  const changes = useChangedFields(values, !loading)
   const descriptionRef = useRef(null)
 
   usePageAction(`${editing ? 'Editar' : 'Crear'} ${config.singular}`)
@@ -128,6 +131,13 @@ const CrudFormContent = ({ config, id, parentId, parentLabel }) => {
       toast.error('Completa los campos obligatorios.')
       return
     }
+    // Al editar solo se manda lo que cambió; si no cambió nada, se avisa y no se llama
+    const payload = editing ? changes(values) : structuredClone(values)
+    if (editing && isEmpty(payload)) {
+      toast.info(NO_CHANGES_MESSAGE)
+      return
+    }
+    if (!editing && config.parentKey) payload[config.parentKey] = Number(parentId)
     const ok = await confirm({
       icon: 'question',
       title: `${editing ? 'Editar' : 'Crear'} ${config.singular}`,
@@ -142,14 +152,17 @@ const CrudFormContent = ({ config, id, parentId, parentLabel }) => {
     }
     setSaving(true)
     try {
-      const payload = structuredClone(values)
-      if (config.parentKey) payload[config.parentKey] = Number(parentId)
       const response = await (editing ? service.update(id, payload) : service.store(payload))
       toast.success(response.message ?? 'Guardado')
       router.back()
     } catch (error) {
       // Se libera el botón antes de mostrar los errores (el estado "ocupado" no queda pegado tras un 422)
       setSaving(false)
+      // «Sin cambios» / «sin campos» (llave fields) es un aviso, no un error
+      if (isNoChanges(error)) {
+        toast.info(noChangesMessage(error))
+        return
+      }
       if (error.errors) {
         setErrors(error.errors)
         toast.error(error.message ?? 'Error de validación.')

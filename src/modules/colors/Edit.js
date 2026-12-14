@@ -7,6 +7,8 @@ import { useToast } from '../../context/ToastContext'
 import { usePageAction } from '../../context/ChromeContext'
 import ColorsService from '../../services/colors.service'
 import { useDirty } from '../../hooks/useDiscardGuard'
+import useChangedFields from '../../hooks/useChangedFields'
+import { isEmpty, isNoChanges, NO_CHANGES_MESSAGE, noChangesMessage } from '../../utils/changedFields'
 import { getPath, setPath } from '../../modules/catalogs'
 import { requiredErrors } from '../../utils/required'
 import { useStyles } from '../../theme/ThemeContext'
@@ -51,6 +53,7 @@ const ColorsEditContent = ({ id }) => {
   useGateTask(loading)
   const [saving, setSaving] = useState(false)
   const dirty = useDirty(values, !loading)
+  const changes = useChangedFields(values, !loading)
   const descriptionRef = useRef(null)
 
   usePageAction('Editar Color')
@@ -92,6 +95,12 @@ const ColorsEditContent = ({ id }) => {
       toast.error('Completa los campos obligatorios.')
       return
     }
+    // Solo se manda lo que cambió; si no cambió nada, se avisa y no se llama
+    const payload = changes(values)
+    if (isEmpty(payload)) {
+      toast.info(NO_CHANGES_MESSAGE)
+      return
+    }
     const ok = await confirm({
       icon: 'question',
       title: 'Editar Color',
@@ -106,13 +115,17 @@ const ColorsEditContent = ({ id }) => {
     }
     setSaving(true)
     try {
-      const payload = structuredClone(values)
       const response = await ColorsService.update(id, payload)
       toast.success(response.message ?? 'Guardado')
       router.back()
     } catch (error) {
       // Se libera el botón antes de mostrar los errores (el estado "ocupado" no queda pegado tras un 422)
       setSaving(false)
+      // «Sin cambios» / «sin campos» (llave fields) es un aviso, no un error
+      if (isNoChanges(error)) {
+        toast.info(noChangesMessage(error))
+        return
+      }
       if (error.errors) {
         setErrors(error.errors)
         toast.error(error.message ?? 'Error de validación.')

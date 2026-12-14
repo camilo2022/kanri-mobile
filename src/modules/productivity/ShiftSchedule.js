@@ -40,6 +40,7 @@ import {
   formatDay,
   formatHours,
   fromRow,
+  changedPayloadOf,
   payloadOf,
   referenceLabel,
   signature,
@@ -49,6 +50,7 @@ import {
   workstationOf,
 } from './scheduleModel'
 import FormScreen, { FormFooter, FormScroll } from '../../components/FormScreen'
+import { isNoChanges } from '../../utils/changedFields'
 
 const makeStyles = (t) => ({
   scroll: { paddingHorizontal: 12, paddingBottom: 130 + NAV_SPACE, gap: 0 },
@@ -400,12 +402,18 @@ const ShiftSchedule = ({ id, shift: initialShift, processName, readOnly = false 
     const failed = {}
     setBusy(true)
     for (const item of pending) {
-      const payload = payloadOf(item, id, { typed: typedOf(options, item.workstation), byLot: !!options?.by_lot, pending: pendingEmployees })
+      const settings = { typed: typedOf(options, item.workstation), byLot: !!options?.by_lot, pending: pendingEmployees }
+      // Fila guardada: solo lo que cambió (si no cambió nada, no se llama); fila nueva: el cuerpo completo
+      const changes = item.id && !item.removed ? changedPayloadOf(item, settings) : null
+      if (changes && Object.keys(changes).length === 1) continue
+      const payload = changes ?? payloadOf(item, id, settings)
       try {
         if (item.removed) await ProductivityService.scheduleRemove(item.id)
         else if (item.id) await ProductivityService.scheduleUpdate(item.id, payload)
         else await ProductivityService.scheduleStore(payload)
       } catch (error) {
+        // «Sin cambios» (llave fields) no es un fallo: la fila ya estaba así
+        if (isNoChanges(error)) continue
         failed[item.key] = error?.errors ?? { id: [errorMessage(error, 'No se pudo guardar')] }
       }
     }

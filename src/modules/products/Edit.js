@@ -14,6 +14,8 @@ import PageCard from '../../components/PageCard'
 import { NAV_SPACE } from '../../theme/layout'
 import FormScreen, { FormFooter, FormScroll } from '../../components/FormScreen'
 import { useDirty } from '../../hooks/useDiscardGuard'
+import useChangedFields from '../../hooks/useChangedFields'
+import { isEmpty, isNoChanges, NO_CHANGES_MESSAGE, noChangesMessage } from '../../utils/changedFields'
 
 /**
  * Editar un producto (Products > Edit.js de la web). Se envían `code`, `trademark_id` y `subcategory_id`. Como en
@@ -48,6 +50,8 @@ const ProductEdit = ({ id }) => {
   const [saving, setSaving] = useState(false)
   // Salir con datos sin guardar pide confirmación (flecha, Atrás de Android y menú inferior)
   const dirty = useDirty(values, !loading)
+  // Copia de lo cargado: al guardar solo se manda lo que cambió
+  const changes = useChangedFields(values, !loading)
 
   usePageAction('Editar Producto')
 
@@ -112,6 +116,15 @@ const ProductEdit = ({ id }) => {
   }
 
   const save = async () => {
+    const payload = changes({
+      code: values.code,
+      trademark_id: values.trademark_id,
+      subcategory_id: values.subcategory_id,
+    })
+    if (isEmpty(payload)) {
+      toast.info(NO_CHANGES_MESSAGE)
+      return
+    }
     const ok = await confirm({
       icon: 'question',
       title: 'Editar Producto',
@@ -125,16 +138,17 @@ const ProductEdit = ({ id }) => {
       return
     }
     setSaving(true)
-    const payload = {
-      code: values.code,
-      trademark_id: values.trademark_id,
-      subcategory_id: values.subcategory_id,
-    }
     try {
       const response = await ProductsService.update(id, payload)
       toast.success(response.message ?? 'Guardado')
       router.back()
     } catch (error) {
+      // «Sin cambios» / «sin campos» (llave fields) es un aviso, no un error
+      if (isNoChanges(error)) {
+        setSaving(false)
+        toast.info(noChangesMessage(error))
+        return
+      }
       if (error.errors) {
         setErrors(error.errors)
         toast.error(error.message ?? 'Error de validación.')

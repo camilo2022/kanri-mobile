@@ -17,6 +17,7 @@ import BuildersService from '../../../../services/builders.service'
 import ProductsService from '../../../../services/products.service'
 import TrademarksService from '../../../../services/trademarks.service'
 import FormScreen, { FormScroll } from '../../../../components/FormScreen'
+import { changedFields, isEmpty, isNoChanges, NO_CHANGES_MESSAGE, noChangesMessage } from '../../../../utils/changedFields'
 
 /**
  * Gestión de Constructor (/management/production/builders), la "G. del Constructor" de la web
@@ -70,6 +71,29 @@ const DUPLICATES = {
   1: ['trademark_ids', 'Ya existe un constructor para una de las marcas seleccionadas.'],
   2: ['category_ids', 'Ya existe un constructor para una de las combinaciones de marca y categoría seleccionadas.'],
   3: ['subcategory_ids', 'Ya existe un constructor para una de las combinaciones seleccionadas.'],
+}
+
+// Porcentajes comparables sin importar el orden ni si vienen como texto o número
+const percentageEntries = (percentages) =>
+  JSON.stringify(
+    Object.entries(percentages ?? {})
+      .map(([size, percentage]) => [String(size), Number(percentage)])
+      .sort(([a], [b]) => a.localeCompare(b)),
+  )
+
+// Al editar solo se manda lo que cambió respecto al constructor guardado (como la web)
+const builderChanges = (payload, builder) => {
+  const changes = changedFields(
+    { trademark_id: payload.trademark_id, category_id: payload.category_id, subcategory_id: payload.subcategory_id },
+    {
+      trademark_id: (builder?.trademarks ?? []).map((item) => item.id),
+      category_id: (builder?.categories ?? []).map((item) => item.id),
+      subcategory_id: (builder?.subcategories ?? []).map((item) => item.id),
+    },
+  )
+  const stored = Object.fromEntries((builder?.percentages ?? []).map((item) => [item.size?.id ?? item.size_id, item.percentage]))
+  if (percentageEntries(payload.percentages) !== percentageEntries(stored)) changes.percentages = payload.percentages
+  return changes
 }
 
 const EMPTY_FORM = { editingId: null, trademarks: [], categories: [], subcategories: [], percentages: {} }
@@ -247,10 +271,15 @@ const BuildersScreen = () => {
       subcategory_id: form.subcategories,
       percentages: Object.fromEntries(availableSizes.map((size) => [size.key, Number(form.percentages[size.key]) || 0])),
     }
+    const changes = form.editingId ? builderChanges(payload, builders.find((builder) => builder.id === form.editingId)) : null
+    if (form.editingId && isEmpty(changes)) {
+      toast.info(NO_CHANGES_MESSAGE)
+      return
+    }
     setSaving(true)
     try {
       if (form.editingId) {
-        await BuildersService.update(form.editingId, payload)
+        await BuildersService.update(form.editingId, changes)
         toast.success('Constructor editado correctamente')
       } else {
         await BuildersService.store(payload)
@@ -259,6 +288,11 @@ const BuildersScreen = () => {
       reset()
       reload()
     } catch (failure) {
+      // «Sin cambios» / «sin campos» (llave fields) es un aviso, no un error
+      if (isNoChanges(failure)) {
+        toast.info(noChangesMessage(failure))
+        return
+      }
       setErrors(failure?.errors ?? {})
       toast.error(errorMessage(failure, 'No se pudo guardar el constructor'))
     } finally {

@@ -32,6 +32,7 @@ import {
 import { NAV_SPACE } from '../../theme/layout'
 import FormScreen, { FormFooter, FormScroll } from '../../components/FormScreen'
 import { useDirty } from '../../hooks/useDiscardGuard'
+import { isEmpty, isNoChanges, NO_CHANGES_MESSAGE, noChangesMessage } from '../../utils/changedFields'
 
 /**
  * Editar una regla (Rules > Edit.js de la web). La regla se arma con tres bloques: dónde aplica (escopo: proceso,
@@ -249,7 +250,39 @@ const RuleEdit = ({ id }) => {
   const [ready, setReady] = useState(false)
   if (loaded && !ready) setReady(true)
 
+  // Firma de las capacidades para saber si cambiaron (sin importar el orden)
+  const capacitiesKey = (list) =>
+    JSON.stringify(
+      list
+        .map((capacity) => ({ people: Number(capacity.people), time: Number(capacity.time), time_unit: capacity.time_unit }))
+        .sort((a, b) => a.people - b.people),
+    )
+
   const save = async () => {
+    // Solo viaja lo que cambió (como la web). `relations` es un mapa por tipo: llave ausente = no se toca; una relación
+    // que se dejó vacía viaja como null para vaciarla (antes omitirla la borraba; ahora ya no)
+    const current = { ...Object.fromEntries(scopeFields.map((f) => [f.key, scope[f.key]])), ...product }
+    const relationsPayload = Object.fromEntries(
+      Object.entries(current)
+        .filter(([key, value]) => String(value ?? '') !== idOfRule(rule, key))
+        .map(([key, value]) => [key, value === '' || value == null ? null : value]),
+    )
+    const settings = {
+      capacities: capacities.map((capacity) => ({
+        people: byLots ? Number(capacity.people) : 1,
+        time: Number(capacity.time),
+        time_unit: capacity.time_unit,
+      })),
+    }
+    const payload = {}
+    if (name !== (rule?.name ?? '')) payload.name = name
+    if (!isEmpty(relationsPayload)) payload.relations = relationsPayload
+    if (capacitiesKey(settings.capacities) !== capacitiesKey(capacitiesFromSettings(rule?.settings))) payload.settings = settings
+    if (isEmpty(payload)) {
+      toast.info(NO_CHANGES_MESSAGE)
+      return
+    }
+
     const ok = await confirm({
       icon: 'question',
       title: 'Editar Regla',
@@ -263,30 +296,18 @@ const RuleEdit = ({ id }) => {
       return
     }
 
-    // Solo viajan los campos con valor: el backend crea la firma con ellos para evitar reglas repetidas
-    const relationsPayload = Object.fromEntries(
-      Object.entries({ ...Object.fromEntries(scopeFields.map((f) => [f.key, scope[f.key]])), ...product }).filter(
-        ([, value]) => value !== '' && value != null,
-      ),
-    )
-    const payload = {
-      name,
-      relations: relationsPayload,
-      settings: {
-        capacities: capacities.map((capacity) => ({
-          people: byLots ? Number(capacity.people) : 1,
-          time: Number(capacity.time),
-          time_unit: capacity.time_unit,
-        })),
-      },
-    }
-
     setSaving(true)
     try {
       const response = await RulesService.update(id, payload)
       toast.success(response.message ?? 'Guardado')
       router.back()
     } catch (error) {
+      // «Sin cambios» / «sin campos» (llave fields) es un aviso, no un error
+      if (isNoChanges(error)) {
+        setSaving(false)
+        toast.info(noChangesMessage(error))
+        return
+      }
       const fieldErrors = error?.errors ?? {}
       const keys = Object.keys(fieldErrors)
       setErrors(fieldErrors)

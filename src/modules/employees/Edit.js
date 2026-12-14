@@ -20,6 +20,8 @@ import { fileUrl } from '../trademarks/fileUrl'
 import Spinner from '../../components/Spinner'
 import FormScreen, { FormFooter, FormScroll } from '../../components/FormScreen'
 import { useDirty } from '../../hooks/useDiscardGuard'
+import useChangedFields from '../../hooks/useChangedFields'
+import { isEmpty, isNoChanges, NO_CHANGES_MESSAGE, noChangesMessage } from '../../utils/changedFields'
 
 /**
  * Editar empleado (employees/Edit.js de la web). El área solo sirve para cargar los cargos de esa área (no se
@@ -104,6 +106,8 @@ const EmployeeEditContent = ({ id }) => {
   const [saving, setSaving] = useState(false)
   // Salir con datos sin guardar pide confirmación (flecha, Atrás de Android y menú inferior)
   const dirty = useDirty(values, !loading)
+  // Copia de lo cargado: al guardar solo se manda lo que cambió
+  const changes = useChangedFields(values, !loading)
 
   usePageAction('Editar Empleado')
 
@@ -182,6 +186,17 @@ const EmployeeEditContent = ({ id }) => {
   }
 
   const save = async () => {
+    // area_id es solo de la interfaz; la fecha de fin es opcional (null si están vacíos). Solo va lo que cambió
+    const { area_id: _area, ...rest } = values
+    const payload = changes({
+      ...rest,
+      end_date: rest.end_date || null,
+      workstation_id: rest.workstation_id ? Number(rest.workstation_id) : null,
+    })
+    if (isEmpty(payload)) {
+      toast.info(NO_CHANGES_MESSAGE)
+      return
+    }
     const ok = await confirm({
       icon: 'question',
       title: 'Editar Empleado',
@@ -196,17 +211,16 @@ const EmployeeEditContent = ({ id }) => {
     }
     setSaving(true)
     try {
-      // area_id es solo de la interfaz; la fecha de fin es opcional (null si están vacíos)
-      const { area_id: _area, ...rest } = values
-      const payload = {
-        ...rest,
-        end_date: rest.end_date || null,
-        workstation_id: rest.workstation_id ? Number(rest.workstation_id) : null,
-      }
       const response = await EmployeesService.update(id, payload)
       toast.success(response.message ?? 'Guardado')
       router.back()
     } catch (error) {
+      // «Sin cambios» / «sin campos» (llave fields) es un aviso, no un error
+      if (isNoChanges(error)) {
+        setSaving(false)
+        toast.info(noChangesMessage(error))
+        return
+      }
       if (error.errors) {
         setErrors(error.errors)
         toast.error(error.message ?? 'Error de validación.')

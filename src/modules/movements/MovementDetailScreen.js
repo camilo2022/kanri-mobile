@@ -477,16 +477,29 @@ const MovementDetailScreen = () => {
     setBulkLoading(kind)
     let successful = 0
     const failed = []
+    // Los que ya no estaban pendientes (resueltos en otro lado): 422 bajo movement_detail_id (backend nuevo) o status
+    // (viejo); se avisan aparte, no como error
+    const notPending = []
     for (const item of items) {
       try {
         await MovementsService[kind](decisionPayload({ kind, detail: item, movement }))
         successful += 1
-      } catch {
-        failed.push(item.id)
+      } catch (error) {
+        const message = error?.errors?.movement_detail_id?.[0] ?? error?.errors?.status?.[0]
+        if (message) notPending.push(message)
+        else failed.push(item.id)
       }
     }
     setBulkLoading(null)
-    if (successful > 0 && failed.length === 0) {
+    if (notPending.length > 0) {
+      const done = successful > 0 ? `${successful} ${texts.done}. ` : ''
+      const errors = failed.length > 0 ? ` ${failed.length} con error.` : ''
+      toast.warning(
+        notPending.length === items.length
+          ? notPending[0]
+          : `${done}${notPending.length} ${notPending.length === 1 ? 'ya no estaba pendiente' : 'ya no estaban pendientes'}.${errors}`,
+      )
+    } else if (successful > 0 && failed.length === 0) {
       toast.success(`${successful} ${successful === 1 ? texts.one : texts.many} correctamente`)
     } else if (successful > 0) {
       toast.warning(`${successful} ${texts.done} y ${failed.length} con error`)

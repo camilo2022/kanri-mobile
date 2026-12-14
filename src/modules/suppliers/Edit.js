@@ -22,6 +22,7 @@ import { NAV_SPACE } from '../../theme/layout'
 import { COUNTRIES, EMPTY_LOCATION, LocationFields, PhoneFields, locationChange, locationFromPerson, locationPayload } from '../people/LocationFields'
 import FormScreen, { FormFooter, FormScroll, useErrorReveal } from '../../components/FormScreen'
 import { useDirty } from '../../hooks/useDiscardGuard'
+import { changedFields, isEmpty, isNoChanges, NO_CHANGES_MESSAGE, noChangesMessage } from '../../utils/changedFields'
 import { requiredErrors } from '../../utils/required'
 
 /**
@@ -248,6 +249,9 @@ const SupplierEdit = ({ typeId, id }) => {
   if (!loading && type && catalogsReady && !ready) setReady(true)
   // Salir con datos sin guardar pide confirmación (flecha, Atrás de Android y menú inferior)
   const dirty = useDirty({ values, person, bank, certificate: certificate?.uri ?? null }, ready)
+  // Copia de lo cargado: al guardar solo se manda lo que cambió (se fija al quedar listo, como useDirty)
+  const [saved, setSaved] = useState(null)
+  if (ready && saved === null) setSaved(JSON.parse(JSON.stringify({ values, person, bank })))
 
   usePageAction('Editar Proveedor')
 
@@ -351,6 +355,42 @@ const SupplierEdit = ({ typeId, id }) => {
     }
   }
 
+  // Datos de la persona como los recibe el backend (person_type_id solo filtra los tipos de documento; el id no viaja)
+  const personBody = (data) => {
+    const { person_type_id: _personType, id: _id, ...rest } = locationPayload({ ...data, email: String(data.email ?? '').trim().toLowerCase() })
+    return rest
+  }
+
+  // Cuerpo parcial (como la web): nombre, descripción y código si cambiaron; `person` y `account_bank` solo con las
+  // llaves que cambiaron (la ubicación en pareja y el teléfono junto con su indicativo). supplier_type_id ya no se usa
+  const partialPayload = () => {
+    const before = saved ?? { values, person, bank }
+    const payload = changedFields(
+      { name: values.name, description: values.description, settings: { code: values.code } },
+      { name: before.values.name, description: before.values.description, settings: { code: before.values.code } },
+    )
+    if (hasPerson) {
+      const body = personBody(person)
+      const changed = changedFields(body, personBody(before.person))
+      if ('location_type' in changed || 'location_id' in changed) Object.assign(changed, { location_type: body.location_type, location_id: body.location_id })
+      if ('phone_country_id' in changed) changed.phone = body.phone
+      if (!isEmpty(changed)) payload.person = changed
+    }
+    if (hasBank) {
+      const account = changedFields(
+        { bank_id: bank.bank_id, account_type_id: bank.account_type_id, account_number: bank.account_number },
+        before.bank,
+      )
+      if (certificate) {
+        // El backend lee new_bank_certificate con el subtipo de archivo.
+        const { size, ...file } = certificate
+        account.new_bank_certificate = { file, file_subtype_id: BANK_CERTIFICATE_SUBTYPE }
+      }
+      if (!isEmpty(account)) payload.account_bank = account
+    }
+    return payload
+  }
+
   const save = async () => {
     if (saving) return
     // Validación local ANTES de confirmar: todos los obligatorios a la vez (no solo el certificado), cada uno bajo su
@@ -383,6 +423,11 @@ const SupplierEdit = ({ typeId, id }) => {
       return
     }
 
+    const payload = partialPayload()
+    if (isEmpty(payload)) {
+      toast.info(NO_CHANGES_MESSAGE)
+      return
+    }
     const ok = await confirm({
       icon: 'question',
       title: 'Editar Proveedor',
@@ -397,30 +442,16 @@ const SupplierEdit = ({ typeId, id }) => {
     }
     setSaving(true)
     try {
-      const payload = {
-        supplier_type_id: Number(typeId),
-        name: values.name,
-        description: values.description,
-        settings: { code: values.code },
-      }
-      if (hasPerson) {
-        // person_type_id solo sirve para filtrar los tipos de documento; el backend no lo recibe
-        payload.person = locationPayload({ ...person, email: person.email.trim().toLowerCase() })
-        delete payload.person.person_type_id
-      }
-      if (hasBank) {
-        payload.account_bank = { ...bank }
-        if (certificate) {
-          // El backend lee new_bank_certificate con el subtipo de archivo.
-          const { size, ...file } = certificate
-          payload.account_bank.new_bank_certificate = { file, file_subtype_id: BANK_CERTIFICATE_SUBTYPE }
-        }
-      }
       const response = await SuppliersService.update(id, payload)
       toast.success(response.message ?? 'Guardado')
       router.back()
     } catch (error) {
       setSaving(false)
+      // «Sin cambios» / «sin campos» (llave fields) es un aviso, no un error
+      if (isNoChanges(error)) {
+        toast.info(noChangesMessage(error))
+        return
+      }
       if (error.errors) {
         setErrors(error.errors)
         toast.error(error.message ?? 'Error de validación.')

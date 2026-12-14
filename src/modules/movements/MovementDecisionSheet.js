@@ -15,7 +15,7 @@ import { navInsetOf } from '../../theme/layout'
 /**
  * Confirmación de aprobar, rechazar o cancelar un detalle: es el paso de confirmación, como las ventanas de la web
  * (Swal). Aprobar deja bajar las cantidades, nunca subirlas (máximo lo registrado, como en la web). Rechazar y cancelar
- * llevan una observación opcional en mayúsculas, máximo 500 caracteres.
+ * llevan una observación opcional en mayúsculas, máximo 255 caracteres.
  *
  * Se monta solo cuando hay una acción elegida (la pantalla le pone una `key`), así el formulario empieza limpio.
  */
@@ -165,6 +165,14 @@ const MovementDecisionSheet = ({ kind, detail, movement, sizes, onDone, onFailed
       toast.success(response?.message || config.done)
       onDone()
     } catch (error) {
+      // «Ya no está pendiente» (lo resolvieron en otro lado): llega bajo movement_detail_id (backend nuevo) o status
+      // (viejo); se muestra como aviso, no como error, y abajo se recarga el movimiento
+      const notPending = error?.errors?.movement_detail_id?.[0] ?? error?.errors?.status?.[0]
+      if (notPending) {
+        toast.warning(notPending)
+        onFailed?.()
+        return
+      }
       // Con 422 el backend manda el primer error de un campo; si no, su mensaje general
       const fieldError = error?.errors ? Object.values(error.errors).flat()[0] : null
       toast.error(fieldError ?? error?.error?.message ?? error?.message ?? 'No fue posible completar la acción')
@@ -239,14 +247,14 @@ const MovementDecisionSheet = ({ kind, detail, movement, sizes, onDone, onFailed
                 <TextInput
                   style={styles.textarea}
                   value={observation}
-                  onChangeText={(text) => setObservation(text.slice(0, 500))}
+                  onChangeText={(text) => setObservation(text.slice(0, 255))}
                   placeholder="Escribe una observación..."
                   placeholderTextColor={theme.gray400}
                   multiline
                   autoCapitalize="characters"
                   accessibilityLabel="Observación"
                 />
-                <Text style={styles.counter}>{observation.length}/500 caracteres</Text>
+                <Text style={styles.counter}>{observation.length}/255 caracteres</Text>
               </>
             )}
 

@@ -20,6 +20,7 @@ import { fileUrl } from '../../trademarks/fileUrl'
 import { dataGet } from '../helpers'
 import FormScreen, { FormFooter, FormScroll } from '../../../components/FormScreen'
 import { useDirty } from '../../../hooks/useDiscardGuard'
+import { changedFields, isEmpty, isNoChanges, NO_CHANGES_MESSAGE, noChangesMessage } from '../../../utils/changedFields'
 import SupplyPhotoGrid from '../SupplyPhotoGrid'
 
 /**
@@ -33,6 +34,8 @@ import SupplyPhotoGrid from '../SupplyPhotoGrid'
  *    propios valores de un catálogo (`values.<campo>` como [{ origin_id, ids }]) o su propia foto
  *    (`photos.<campo>.<origin_id>`)
  * Se envía como multipart porque puede llevar fotos; las fotos que se quitan viajan en `deleted_files`.
+ * Edición parcial: solo viajan el nombre/descripción que cambiaron, las llaves de `values` y `class` que cambiaron, las
+ * fotos nuevas y `deleted_files` si hay (el backend conserva lo que no llega).
  *
  * @param {string|number} props.supplyTypeId
  * @param {string|number} props.supplyId - Insumo a editar
@@ -160,6 +163,8 @@ const SupplyEditContent = ({ supplyTypeId, supplyId }) => {
   const [saving, setSaving] = useState(false)
   // Salir con datos sin guardar pide confirmación (flecha, Atrás de Android y menú inferior)
   const dirty = useDirty({ base, values }, !loading)
+  // Copia de lo cargado ({ base, values, classes }): al guardar solo se manda lo que cambió
+  const [saved, setSaved] = useState(null)
 
   usePageAction('Editar Insumo')
 
@@ -195,6 +200,7 @@ const SupplyEditContent = ({ supplyTypeId, supplyId }) => {
         setBase(nextBase)
         setValues(nextValues)
         setClasses(nextClasses)
+        setSaved({ base: nextBase, values: nextValues, classes: nextClasses })
       } catch (error) {
         if (!active) return
         toast.error(error?.error?.message ?? error?.message ?? 'No se pudo cargar el insumo')
@@ -234,8 +240,26 @@ const SupplyEditContent = ({ supplyTypeId, supplyId }) => {
 
   const reportOptions = (field, options) => setOptionsByField((current) => ({ ...current, [field]: options }))
 
-  // Elementos elegidos en el campo de origen de un asociado (ids si es de catálogo, lo escrito si no)
-  const originValuesOf = (origin) => [origin?.model ? classes[origin.field] : values[origin?.field]].flat().filter((value) => value !== null && value !== undefined && value !== '')
+  // Elementos elegidos en el campo de origen de un asociado (ids si es de catálogo, lo escrito si no). Por defecto con
+  // lo que hay en el formulario; `state` permite calcularlo con la copia de lo cargado
+  const originValuesOf = (origin, state = { values, classes }) =>
+    [origin?.model ? state.classes[origin.field] : state.values[origin?.field]].flat().filter((value) => value !== null && value !== undefined && value !== '')
+
+  // values con las listas asociadas como [{ origin_id, ids }] (una fila por elemento elegido en el origen), ordenadas
+  // para comparar sin depender del orden
+  const sentValuesOf = (state) => ({
+    ...state.values,
+    ...Object.fromEntries(
+      form
+        .filter((field) => field.type === 'associated' && field.model)
+        .map((field) => [
+          field.field,
+          originValuesOf(form.find((other) => other.field === field.associated_to), state)
+            .map((originId) => ({ origin_id: originId, ids: [...(state.values[field.field]?.[originId] ?? [])].sort() }))
+            .sort((a, b) => String(a.origin_id).localeCompare(String(b.origin_id))),
+        ]),
+    ),
+  })
 
   const photosOf = (field, originId) => (originId === null ? (photos[field.field] ?? []) : (photos[field.field]?.[originId] ?? []))
 
@@ -260,7 +284,38 @@ const SupplyEditContent = ({ supplyTypeId, supplyId }) => {
           .filter((file) => file.settings?.field === field.field && (file.settings?.origin_id ?? null) === originId && !deletedFiles.includes(file.id))
           .map((file) => ({ id: file.id, uri: fileUrl(file.path), name: file.name }))
 
+  // Cuerpo parcial: lo que cambió respecto a lo cargado, fotos solo con archivos nuevos y deleted_files solo si hay
+  const partialPayload = () => {
+    const current = { base, values, classes }
+    const before = saved ?? current
+    const changedValues = changedFields(sentValuesOf(current), sentValuesOf(before))
+    const changedClass = changedFields(classes, before.classes)
+    // Solo las fotos nuevas de los campos (y de los elementos que siguen elegidos en el origen)
+    const photoPayload = {}
+    form.filter(isPhotoField).forEach((field) => {
+      if (field.type === 'photo') {
+        if (photos[field.field]?.length) photoPayload[field.field] = photos[field.field]
+      } else {
+        const origin = form.find((other) => other.field === field.associated_to)
+        const byOrigin = Object.fromEntries(originValuesOf(origin).filter((originId) => photos[field.field]?.[originId]?.length).map((originId) => [originId, photos[field.field][originId]]))
+        if (!isEmpty(byOrigin)) photoPayload[field.field] = byOrigin
+      }
+    })
+    return {
+      ...changedFields(base, before.base),
+      ...(isEmpty(changedValues) ? {} : { values: changedValues }),
+      ...(isEmpty(changedClass) ? {} : { class: changedClass }),
+      ...(isEmpty(photoPayload) ? {} : { photos: photoPayload }),
+      ...(deletedFiles.length ? { deleted_files: deletedFiles } : {}),
+    }
+  }
+
   const save = async () => {
+    const payload = partialPayload()
+    if (isEmpty(payload)) {
+      toast.info(NO_CHANGES_MESSAGE)
+      return
+    }
     const ok = await confirm({
       icon: 'question',
       title: 'Editar Insumo',
@@ -275,37 +330,16 @@ const SupplyEditContent = ({ supplyTypeId, supplyId }) => {
     }
     setSaving(true)
     try {
-      // Las listas asociadas viajan como [{ origin_id, ids }], una fila por elemento elegido en el origen
-      const associatedRows = Object.fromEntries(
-        form
-          .filter((field) => field.type === 'associated' && field.model)
-          .map((field) => [
-            field.field,
-            originValuesOf(form.find((other) => other.field === field.associated_to)).map((originId) => ({ origin_id: originId, ids: values[field.field]?.[originId] ?? [] })),
-          ]),
-      )
-      // Solo las fotos de los elementos que siguen elegidos en el origen
-      const photoPayload = {}
-      form.filter(isPhotoField).forEach((field) => {
-        if (field.type === 'photo') {
-          photoPayload[field.field] = photos[field.field] ?? []
-        } else {
-          const origin = form.find((other) => other.field === field.associated_to)
-          photoPayload[field.field] = Object.fromEntries(originValuesOf(origin).map((originId) => [originId, photos[field.field]?.[originId] ?? []]))
-        }
-      })
-      const payload = {
-        ...base,
-        supply_type_id: Number(supplyTypeId),
-        values: { ...values, ...associatedRows },
-        class: classes,
-        photos: photoPayload,
-        deleted_files: deletedFiles,
-      }
       const response = await suppliesService.update(supplyId, payload)
       toast.success(response.message ?? 'Guardado')
       router.back()
     } catch (error) {
+      // «Sin cambios» / «sin campos» (llave fields) es un aviso, no un error
+      if (isNoChanges(error)) {
+        setSaving(false)
+        toast.info(noChangesMessage(error))
+        return
+      }
       if (error.errors) {
         setErrors(error.errors)
         toast.error(error.message ?? 'Error de validación.')

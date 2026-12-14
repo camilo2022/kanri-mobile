@@ -16,6 +16,8 @@ import Spinner from '../../components/Spinner'
 import { CATALOGS } from '../catalogs'
 import FormScreen, { FormFooter, FormScroll } from '../../components/FormScreen'
 import { useDirty } from '../../hooks/useDiscardGuard'
+import useChangedFields from '../../hooks/useChangedFields'
+import { isEmpty, isNoChanges, NO_CHANGES_MESSAGE, noChangesMessage } from '../../utils/changedFields'
 
 /**
  * Editar una tipología (Edit.js de la web). Es el mismo formulario que CrudForm, con una diferencia: pide los
@@ -54,6 +56,8 @@ const TypologyEdit = ({ typologyId }) => {
   const [saving, setSaving] = useState(false)
   // Salir con datos sin guardar pide confirmación (flecha, Atrás de Android y menú inferior)
   const dirty = useDirty(values, !loading)
+  // Copia de lo cargado: al guardar solo se manda lo que cambió
+  const changes = useChangedFields(values, !loading)
 
   usePageAction(`Editar ${config.singular}`)
 
@@ -97,6 +101,16 @@ const TypologyEdit = ({ typologyId }) => {
   }
 
   const save = async () => {
+    const payload = changes(values, (form) => ({
+      name: form.name,
+      description: form.description,
+      settings: { code: form.code },
+      processes: form.processes,
+    }))
+    if (isEmpty(payload)) {
+      toast.info(NO_CHANGES_MESSAGE)
+      return
+    }
     const ok = await confirm({
       icon: 'question',
       title: `Editar ${config.singular}`,
@@ -110,17 +124,17 @@ const TypologyEdit = ({ typologyId }) => {
       return
     }
     setSaving(true)
-    const payload = {
-      name: values.name,
-      description: values.description,
-      settings: { code: values.code },
-      processes: values.processes,
-    }
     try {
       const response = await service.update(typologyId, payload)
       toast.success(response.message ?? 'Guardado')
       router.back()
     } catch (error) {
+      // «Sin cambios» / «sin campos» (llave fields) es un aviso, no un error
+      if (isNoChanges(error)) {
+        setSaving(false)
+        toast.info(noChangesMessage(error))
+        return
+      }
       if (error.errors) {
         setErrors(error.errors)
         toast.error(error.message ?? 'Error de validación.')

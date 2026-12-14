@@ -67,6 +67,33 @@ const toFlow = (clarification) => ({
 // El mensaje de Blessi con aclaración se muestra como tarjeta de preguntas debajo de su burbuja (activa al llegar)
 const toQuestions = (clarification, base) => ({ ...base, type: 'questions', clarification: true, title: 'Aclaración', flow: toFlow(clarification), state: 'active' })
 
+/**
+ * Tarjeta de acción de Blessi (guía sección 6.2: aprobar o rechazar un traslado). Blessi solo la propone; la persona la
+ * confirma o cancela. Aquí se concentra el paso de los nombres de la API a los de la app. `messageId`: el mensaje de
+ * Blessi que la trae (se usa en las rutas de confirmar y cancelar). Los ids internos no se muestran.
+ */
+const toAction = (action, messageId) =>
+  action
+    ? {
+        ticket: action.ticket,
+        action: action.action,
+        kind: action.kind,
+        title: action.title,
+        confirmLabel: action.confirm_label,
+        status: action.status,
+        expiresAt: action.expires_at ?? null,
+        reference: action.reference ?? null,
+        from: action.from ?? null,
+        to: action.to ?? null,
+        sizes: (action.sizes ?? []).map((size) => ({ sizeId: size.size_id, name: size.name, sent: Number(size.sent ?? 0), accepted: size.accepted == null ? null : Number(size.accepted) })),
+        observation: action.observation ?? null,
+        observationRequired: !!action.observation_required,
+        editable: action.editable ?? [],
+        result: action.result ?? null,
+        messageId,
+      }
+    : null
+
 const resetLabel = (value) => new Date(value).toLocaleString('es-CO', { weekday: 'long', hour: 'numeric', minute: '2-digit' })
 
 const waitForRun = (runId, channelName) =>
@@ -152,6 +179,7 @@ const sendMessage = async (conversationId, text, model, files = [], context = nu
       messageId: run.reply.message_id,
       tables: run.reply.tables ?? [],
       links: toLinks(run.reply.links),
+      action: toAction(run.reply.action, run.reply.message_id),
     }
 
     return {
@@ -203,6 +231,7 @@ const getConversation = async (id) => {
           })),
           tables: message.tables ?? [],
           links: toLinks(message.links),
+          action: toAction(message.action, message.id),
         }
         return message.clarification ? toQuestions(message.clarification, base) : base
       })
@@ -254,6 +283,23 @@ const getUsage = async () => {
   }
 }
 
+/**
+ * Confirma o cancela la tarjeta de acción (`decision`: 'confirm' | 'cancel'). Cancelar solo manda el ticket; confirmar
+ * manda además las cantidades (al aprobar) y la observación. 200 devuelve la tarjeta ya en su estado final; con 422 el
+ * ticket no se gasta y se lanza `{ message, errors }` (errors.observation, errors.quantities, errors.ticket) para
+ * mostrarlos junto a su campo. Confirmar o cancelar no cuenta en el límite diario.
+ */
+const resolveAction = async (messageId, decision, { ticket, quantities, observation } = {}) => {
+  const body = decision === 'confirm' ? { ticket, ...(quantities ? { quantities } : {}), ...(observation ? { observation } : {}) } : { ticket }
+  try {
+    const response = await api.post(`/assistant/chat/messages/${messageId}/action/${decision}`, body)
+    return toAction(response.data.data, messageId)
+  } catch (error) {
+    const data = toApiError(error)
+    throw { message: data?.message ?? data?.error?.message ?? failureMessage(error), errors: error.response?.status === 422 ? (data?.errors ?? {}) : null }
+  }
+}
+
 const EXTENSION = { image: 'webp', pdf: 'pdf', excel: 'xlsx' }
 
 /**
@@ -277,6 +323,6 @@ const getAttachment = async (attachment) => {
   }
 }
 
-const AssistantChatService = { listConversations, getConversation, getAttachment, getUsage, getSuggestions, getTable, sendMessage }
+const AssistantChatService = { listConversations, getConversation, getAttachment, getUsage, getSuggestions, getTable, sendMessage, resolveAction }
 
 export default AssistantChatService

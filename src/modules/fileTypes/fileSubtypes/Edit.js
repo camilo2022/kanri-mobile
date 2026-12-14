@@ -8,6 +8,8 @@ import { useToast } from '../../../context/ToastContext'
 import { usePageAction } from '../../../context/ChromeContext'
 import FileSubtypesService from '../../../services/file_subtypes.service'
 import { useDirty } from '../../../hooks/useDiscardGuard'
+import useChangedFields from '../../../hooks/useChangedFields'
+import { isEmpty, isNoChanges, NO_CHANGES_MESSAGE, noChangesMessage } from '../../../utils/changedFields'
 import { requiredErrors } from '../../../utils/required'
 import { useStyles, useTheme } from '../../../theme/ThemeContext'
 import { font } from '../../../theme/fonts'
@@ -23,7 +25,7 @@ import Spinner from '../../../components/Spinner'
  * cada error debajo de su campo. Salir con datos escritos pide confirmación (FormScreen `dirty`).
  *
  * @param {string|number} props.id - Subtipo de Archivo a editar
- * @param {string|number} props.parentId - Id del padre (se envía como file_type_id)
+ * @param {string|number} props.parentId - Id del padre (al editar ya no se envía file_type_id: el registro conserva su padre)
  * @param {string} [props.parentLabel] - "Tipo de Archivo: NOMBRE" (se muestra arriba del formulario)
  */
 const makeStyles = (t) => ({
@@ -43,7 +45,7 @@ const REQUIRED_KEYS = ['name', 'description']
 
 const EMPTY_VALUES = { name: '', description: '' }
 
-const FileSubtypesEditContent = ({ id, parentId, parentLabel }) => {
+const FileSubtypesEditContent = ({ id, parentLabel }) => {
   const router = useRouter()
   const toast = useToast()
   const confirm = useConfirm()
@@ -55,6 +57,7 @@ const FileSubtypesEditContent = ({ id, parentId, parentLabel }) => {
   useGateTask(loading)
   const [saving, setSaving] = useState(false)
   const dirty = useDirty(values, !loading)
+  const changes = useChangedFields(values, !loading)
   const descriptionRef = useRef(null)
 
   usePageAction('Editar Subtipo de Archivo')
@@ -94,6 +97,12 @@ const FileSubtypesEditContent = ({ id, parentId, parentLabel }) => {
       toast.error('Completa los campos obligatorios.')
       return
     }
+    // Solo se manda lo que cambió; si no cambió nada, se avisa y no se llama
+    const payload = changes(values)
+    if (isEmpty(payload)) {
+      toast.info(NO_CHANGES_MESSAGE)
+      return
+    }
     const ok = await confirm({
       icon: 'question',
       title: 'Editar Subtipo de Archivo',
@@ -108,14 +117,17 @@ const FileSubtypesEditContent = ({ id, parentId, parentLabel }) => {
     }
     setSaving(true)
     try {
-      const payload = structuredClone(values)
-      payload.file_type_id = Number(parentId)
       const response = await FileSubtypesService.update(id, payload)
       toast.success(response.message ?? 'Guardado')
       router.back()
     } catch (error) {
       // Se libera el botón antes de mostrar los errores (el estado "ocupado" no queda pegado tras un 422)
       setSaving(false)
+      // «Sin cambios» / «sin campos» (llave fields) es un aviso, no un error
+      if (isNoChanges(error)) {
+        toast.info(noChangesMessage(error))
+        return
+      }
       if (error.errors) {
         setErrors(error.errors)
         toast.error(error.message ?? 'Error de validación.')

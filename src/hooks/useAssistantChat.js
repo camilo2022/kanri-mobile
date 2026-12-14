@@ -136,6 +136,17 @@ const useAssistantChat = ({ onReply, quiet = false } = {}) => {
   const discardFlow = (messageId) =>
     setMessages((current) => current.map((message) => (message.id === messageId && message.state === 'active' ? { ...message, state: 'discarded' } : message)))
 
+  /**
+   * Confirma o cancela la tarjeta de acción de un mensaje de Blessi y pone en su lugar la tarjeta que devuelve la API (no
+   * se vuelve a pedir la conversación). Los errores (422 con `errors` por campo) se relanzan para que la tarjeta los
+   * muestre. No usa `busy`: se puede resolver aunque Blessi esté respondiendo otra cosa.
+   */
+  const resolveAction = async (messageId, decision, payload) => {
+    const action = await AssistantChatService.resolveAction(messageId, decision, payload)
+    setMessages((current) => current.map((message) => (message.action?.messageId === messageId ? { ...message, action } : message)))
+    return action
+  }
+
   /** Abre una conversación anterior para seguirla. Devuelve false si no se pudo abrir. */
   const selectConversation = async (id) => {
     if (busy.current) return false
@@ -180,6 +191,7 @@ const useAssistantChat = ({ onReply, quiet = false } = {}) => {
     openFlow,
     answerFlow,
     discardFlow,
+    resolveAction,
     selectConversation,
     newConversation,
     refreshConversations,

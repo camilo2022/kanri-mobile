@@ -4,6 +4,7 @@ import { useStyles, useTheme } from '../../theme/ThemeContext'
 import { font } from '../../theme/fonts'
 import { radius } from '../../theme/layout'
 import PressableScale from '../PressableScale'
+import ActionCard from './ActionCard'
 import AttachmentChips from './AttachmentChips'
 import BlessiMark from './BlessiMark'
 import ChatLinks from './ChatLinks'
@@ -16,7 +17,8 @@ import QuestionCard from './QuestionCard'
  * derecha en azul de marca. La burbuja lleva solo el texto y las tablas (sin texto ni tablas no se dibuja); debajo, en
  * la misma columna, van la tarjeta de preguntas (con la pastilla «Blessi te pregunta» mientras está activa), los
  * adjuntos enviados y los botones de PDF y fotos. Errores con «Reintentar» y el aviso del tope diario con la hora en que
- * se reinicia. Mientras se lee en voz alta (`speakingId`), Blessi pasa a «hablando».
+ * se reinicia. Mientras se lee en voz alta (`speakingId`), Blessi pasa a «hablando». Si Blessi propone una acción
+ * (`message.action`), debajo de la burbuja va su tarjeta para confirmarla o cancelarla (ActionCard).
  */
 const makeStyles = (t) => ({
   row: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, marginBottom: 12, paddingHorizontal: 12 },
@@ -38,7 +40,7 @@ const makeStyles = (t) => ({
   cardGap: { marginTop: 8 },
 })
 
-const ChatMessage = ({ message, onRetry, loadTable, onAnswer, onDiscard, busy, speakingId }) => {
+const ChatMessage = ({ message, onRetry, loadTable, onAnswer, onDiscard, onResolveAction, canWrite, busy, speakingId }) => {
   const styles = useStyles(makeStyles)
   const { theme } = useTheme()
   const mine = message.role === 'user'
@@ -46,12 +48,13 @@ const ChatMessage = ({ message, onRetry, loadTable, onAnswer, onDiscard, busy, s
   const questions = message.type === 'questions'
   const speaking = !mine && speakingId === message.id
   const color = mine ? theme.onBrand : error ? theme.dangerDark : theme.text
+  const action = !mine ? message.action : null
   const hasBubble = !!message.text || message.tables?.length > 0 || error || message.type === 'limit'
 
   return (
     <View style={[styles.row, mine && styles.rowMine, questions && styles.rowTop]}>
       {mine ? null : <BlessiMark size={46} state={speaking ? 'talk' : 'idle'} animated={speaking} />}
-      <View style={[styles.column, mine && styles.columnMine, questions && styles.columnWide]}>
+      <View style={[styles.column, mine && styles.columnMine, (questions || action) && styles.columnWide]}>
         {hasBubble ? (
           <View style={[styles.bubble, mine && styles.bubbleMine, error && styles.bubbleError]}>
             {message.text ? <ChatText text={message.text} color={color} /> : null}
@@ -87,6 +90,7 @@ const ChatMessage = ({ message, onRetry, loadTable, onAnswer, onDiscard, busy, s
             <QuestionCard message={message} disabled={busy} onSubmit={(answer) => onAnswer(message.id, answer)} onDiscard={() => onDiscard(message.id)} />
           </>
         ) : null}
+        {action ? <ActionCard key={`${action.ticket}-${action.status}`} action={action} canWrite={canWrite} onResolve={onResolveAction} /> : null}
         {message.attachments?.length > 0 ? <AttachmentChips attachments={message.attachments} mine={mine} /> : null}
         {message.links?.length > 0 ? <ChatLinks links={message.links} /> : null}
       </View>

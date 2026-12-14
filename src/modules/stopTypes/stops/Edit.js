@@ -14,6 +14,8 @@ import Spinner from '../../../components/Spinner'
 import { CATALOGS } from '../../catalogs'
 import FormScreen, { FormFooter, FormScroll } from '../../../components/FormScreen'
 import { useDirty } from '../../../hooks/useDiscardGuard'
+import useChangedFields from '../../../hooks/useChangedFields'
+import { isEmpty, isNoChanges, NO_CHANGES_MESSAGE, noChangesMessage } from '../../../utils/changedFields'
 
 /**
  * Editar una parada de un tipo (stopTypes/stops/Edit.js de la web). El rango de tiempo solo se pide si el tipo de
@@ -50,6 +52,8 @@ const StopEdit = ({ stopTypeId, stopId }) => {
   const [saving, setSaving] = useState(false)
   // Salir con datos sin guardar pide confirmación (flecha, Atrás de Android y menú inferior)
   const dirty = useDirty(values, !loading)
+  // Copia de lo cargado: al guardar solo se manda lo que cambió
+  const changes = useChangedFields(values, !loading)
 
   usePageAction(`Editar ${config.singular}`)
 
@@ -90,6 +94,16 @@ const StopEdit = ({ stopTypeId, stopId }) => {
   }
 
   const save = async () => {
+    // Solo lo que cambió (como la web); el tipo ya no se manda al editar: la parada conserva su tipo
+    const payload = changes(values, (form) => ({
+      name: form.name,
+      description: form.description,
+      settings: hasRange ? { range_time: form.range_time } : {},
+    }))
+    if (isEmpty(payload)) {
+      toast.info(NO_CHANGES_MESSAGE)
+      return
+    }
     const ok = await confirm({
       icon: 'question',
       title: `Editar ${config.singular}`,
@@ -103,18 +117,17 @@ const StopEdit = ({ stopTypeId, stopId }) => {
       return
     }
     setSaving(true)
-    // Como la web, también al editar se envía el tipo: StopUpdateRequest lo usa para exigir range_time si el tipo lo define
-    const payload = {
-      stop_type_id: Number(stopTypeId),
-      name: values.name,
-      description: values.description,
-      settings: hasRange ? { range_time: values.range_time } : {},
-    }
     try {
       const response = await stops.update(stopId, payload)
       toast.success(response.message ?? 'Guardado')
       router.back()
     } catch (error) {
+      // «Sin cambios» / «sin campos» (llave fields) es un aviso, no un error
+      if (isNoChanges(error)) {
+        setSaving(false)
+        toast.info(noChangesMessage(error))
+        return
+      }
       if (error.errors) {
         setErrors(error.errors)
         toast.error(error.message ?? 'Error de validación.')

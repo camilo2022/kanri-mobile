@@ -18,6 +18,8 @@ import { TimeField } from './TimeField'
 import { IN_PROGRESS, shiftStatus } from './shiftModel'
 import FormScreen, { FormFooter, FormScroll } from '../../components/FormScreen'
 import { useDirty } from '../../hooks/useDiscardGuard'
+import useChangedFields from '../../hooks/useChangedFields'
+import { isEmpty, isNoChanges, NO_CHANGES_MESSAGE, noChangesMessage } from '../../utils/changedFields'
 
 // Igual que el modelo de la web: el turno cuelga del proceso (App\Models\Process)
 const MODEL_TYPE = 'App\\Models\\Process'
@@ -74,6 +76,8 @@ const ShiftForm = ({ id, processId }) => {
   const [saving, setSaving] = useState(false)
   // Salir con datos sin guardar pide confirmación (flecha, Atrás de Android y menú inferior)
   const dirty = useDirty(form, !loading)
+  // Copia de lo cargado: al editar solo se manda lo que cambió (un turno en curso solo acepta la hora de fin)
+  const changes = useChangedFields(form, !loading)
 
   usePageAction(editing ? 'Editar Turno' : 'Programar Turno')
 
@@ -133,7 +137,28 @@ const ShiftForm = ({ id, processId }) => {
   const incomplete = Object.entries(form).some(([key, value]) => !value && !optional.includes(key) && (key !== 'goal_hour' || isLots))
   const hasBreak = !!(form.break_start || form.break_end)
 
+  // settings va como bloque completo: se compara entero (texto) para notar también que se quitó el descanso
+  const shiftSettings = (values) => ({
+    goal_hour: values.goal_hour ? Number(values.goal_hour) : null,
+    ...(values.break_start || values.break_end ? { break: { start: values.break_start, end: values.break_end } } : {}),
+  })
+  const editChanges = () => {
+    const result = changes(form, (values) => ({
+      date: values.date,
+      start_time: values.start_time,
+      end_time: values.end_time,
+      settings: JSON.stringify(shiftSettings(values)),
+    }))
+    if (result.settings !== undefined) result.settings = shiftSettings(form)
+    return result
+  }
+
   const save = async () => {
+    const partial = editing ? editChanges() : null
+    if (editing && isEmpty(partial)) {
+      toast.info(NO_CHANGES_MESSAGE)
+      return
+    }
     const ok = await confirm({
       icon: 'question',
       title: editing ? 'Actualizar Turno' : 'Guardar Turno',
@@ -160,22 +185,27 @@ const ShiftForm = ({ id, processId }) => {
       }
     }
     setSaving(true)
-    const payload = {
-      date: form.date,
-      start_time: form.start_time,
-      end_time: form.end_time,
-      settings: {
-        goal_hour: form.goal_hour ? Number(form.goal_hour) : null,
-        ...(hasBreak ? { break: { start: form.break_start, end: form.break_end } } : {}),
-      },
-      model_type: MODEL_TYPE,
-      model_id: Number(modelId),
-    }
+    const payload = editing
+      ? partial
+      : {
+          date: form.date,
+          start_time: form.start_time,
+          end_time: form.end_time,
+          settings: shiftSettings(form),
+          model_type: MODEL_TYPE,
+          model_id: Number(modelId),
+        }
     try {
       const response = editing ? await ProductivityService.update(id, payload) : await ProductivityService.store(payload)
       toast.success(response.message ?? 'Turno guardado')
       router.back()
     } catch (error) {
+      // «Sin cambios» / «sin campos» (llave fields) es un aviso, no un error
+      if (isNoChanges(error)) {
+        setSaving(false)
+        toast.info(noChangesMessage(error))
+        return
+      }
       setErrors(error?.errors ?? {})
       toast.error(error?.errors ? (error.message ?? 'Error de validación.') : (error?.error?.message ?? 'No se pudo guardar el turno'))
       setSaving(false)

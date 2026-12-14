@@ -20,6 +20,8 @@ import { birthDateLimits, MAX_AGE, MIN_AGE } from '../../utils/birthDate'
 import { COUNTRIES, EMPTY_LOCATION, LocationFields, PhoneFields, locationChange, locationFromPerson, locationPayload } from './LocationFields'
 import FormScreen, { FormFooter, FormScroll } from '../../components/FormScreen'
 import { useDirty } from '../../hooks/useDiscardGuard'
+import useChangedFields from '../../hooks/useChangedFields'
+import { isEmpty, isNoChanges, NO_CHANGES_MESSAGE, noChangesMessage } from '../../utils/changedFields'
 import { requiredErrors } from '../../utils/required'
 
 const PHOTO_TYPE_ID = 1
@@ -84,6 +86,8 @@ const PersonEditContent = ({ id }) => {
   const [saving, setSaving] = useState(false)
   // Salir con datos sin guardar pide confirmación (flecha, Atrás de Android y menú inferior)
   const dirty = useDirty(values, !loading)
+  // Copia de lo cargado: al guardar solo se manda lo que cambió
+  const changes = useChangedFields(values, !loading)
 
   usePageAction('Editar Persona')
 
@@ -157,6 +161,30 @@ const PersonEditContent = ({ id }) => {
     setErrors((current) => ({ ...current, person_type_id: undefined, document_type_id: undefined }))
   }
 
+  // Cuerpo completo armado con un formulario (person_type_id es solo de la interfaz: el backend no lo usa)
+  const bodyOf = (form) => {
+    const { person_type_id: _personType, ...rest } = form
+    const body = locationPayload(rest)
+    body.names = body.names.trim()
+    body.email = body.email.trim().toLowerCase()
+    body.last_names = body.last_names.trim()
+    body.address = body.address.trim()
+    return body
+  }
+
+  // Solo lo que cambió. La ubicación viaja en pareja (location_type + location_id) y si cambia el indicativo también va
+  // el teléfono (el backend lo valida contra el país)
+  const partialPayload = () => {
+    const body = bodyOf(values)
+    const payload = changes(values, bodyOf)
+    if ('location_type' in payload || 'location_id' in payload) Object.assign(payload, { location_type: body.location_type, location_id: body.location_id })
+    if ('phone_country_id' in payload) payload.phone = body.phone
+    // Como la web: el backend guarda la foto con su tipo y subtipo de archivo (1 = archivos personales, 16 = foto);
+    // sin ellos llegan en 0 y el archivo no se puede registrar
+    if (photo) Object.assign(payload, { photo, photo_type_id: PHOTO_TYPE_ID, photo_subtype_id: PHOTO_SUBTYPE_ID })
+    return payload
+  }
+
   const save = async () => {
     if (saving) return
     // Obligatorios ANTES de confirmar: se marcan bajo cada campo y la vista va al primero (el resto lo valida el backend)
@@ -164,6 +192,11 @@ const PersonEditContent = ({ id }) => {
     if (Object.keys(missing).length) {
       setErrors((current) => ({ ...current, ...missing }))
       toast.error('Completa los campos obligatorios.')
+      return
+    }
+    const payload = partialPayload()
+    if (isEmpty(payload)) {
+      toast.info(NO_CHANGES_MESSAGE)
       return
     }
     const ok = await confirm({
@@ -180,21 +213,16 @@ const PersonEditContent = ({ id }) => {
     }
     setSaving(true)
     try {
-      // person_type_id es solo de la interfaz: el backend no lo usa
-      const { person_type_id: _personType, ...rest } = values
-      const payload = locationPayload(rest)
-      payload.names = payload.names.trim()
-      payload.email = payload.email.trim().toLowerCase()
-      payload.last_names = payload.last_names.trim()
-      payload.address = payload.address.trim()
-      // Como la web: el backend guarda la foto con su tipo y subtipo de archivo (1 = archivos personales, 16 = foto);
-      // sin ellos llegan en 0 y el archivo no se puede registrar
-      if (photo) Object.assign(payload, { photo, photo_type_id: PHOTO_TYPE_ID, photo_subtype_id: PHOTO_SUBTYPE_ID })
       const response = await PeopleService.update(id, payload)
       toast.success(response.message ?? 'Guardado')
       router.back()
     } catch (error) {
       setSaving(false)
+      // «Sin cambios» / «sin campos» (llave fields) es un aviso, no un error
+      if (isNoChanges(error)) {
+        toast.info(noChangesMessage(error))
+        return
+      }
       if (error.errors) {
         setErrors(error.errors)
         toast.error(error.message ?? 'Error de validación.')

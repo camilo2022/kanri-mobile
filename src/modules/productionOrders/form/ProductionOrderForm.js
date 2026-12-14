@@ -26,6 +26,8 @@ import ProductionOrderReassignSheet from './ProductionOrderReassignSheet'
 import ProductionOrderStaraProductSheet from './ProductionOrderStaraProductSheet'
 import { CurveCards, CurveTotals, GroupingCards, KpiTiles, LengthCards } from './ProductionOrderCurvesSection'
 import { curvesFromTotals, reassignedOriginsPayload } from './productionOrderReassignModel'
+import { productionOrderChanges, sentPositionsOf } from './productionOrderChanges'
+import { isNoChanges, NO_CHANGES_MESSAGE, noChangesMessage } from '../../../utils/changedFields'
 import {
   MODEL_PRODUCT,
   MODEL_SUPPLY,
@@ -297,8 +299,19 @@ const ProductionOrderForm = ({ productId, orderId = null }) => {
   const kpis = useMemo(() => kpisOf(lengths, general.width, editing), [lengths, general.width, editing])
   // Una orden que ya recibió una reasignación no vuelve a reasignarse (la web oculta el botón: is_reasigned)
   const alreadyReassigned = (order?.reassignments?.length ?? 0) > 0
+  // Al editar solo viajan los elementos cambiados: posición de cada pieza y rollo en lo último que se envió
+  const [sentPositions, setSentPositions] = useState(null)
   // Posición de cada pieza y rollo en production_order_details (para mostrar sus errores en la fila)
-  const positions = useMemo(() => detailPositions({ curves, pieces, rolls }), [curves, pieces, rolls])
+  const positions = useMemo(
+    () =>
+      editing
+        ? {
+            pieces: pieces.map((item) => sentPositions?.pieces[item.piece] ?? -1),
+            rolls: rolls.map((item) => sentPositions?.rolls[item.id] ?? -1),
+          }
+        : detailPositions({ curves, pieces, rolls }),
+    [editing, sentPositions, curves, pieces, rolls],
+  )
 
   // Opciones de referencia: NACIONAL y MEDELLÍN usan el producto de la ficha; STARA usa el producto Stara
   const productOptions = product
@@ -477,6 +490,23 @@ const ProductionOrderForm = ({ productId, orderId = null }) => {
   }
 
   const save = async () => {
+    // Al editar solo se manda lo que cambió (lo quitado va en removed_details); si no cambió nada, se avisa y no se llama
+    const edit = editing
+      ? productionOrderChanges({
+          general: { ...general, cut },
+          order,
+          curves,
+          rows,
+          lengths,
+          pieces,
+          rolls,
+          reassignedOrigins: reassignment ? reassignedOriginsPayload(reassignment.origins) : null,
+        })
+      : null
+    if (edit?.isEmpty) {
+      toast.info(NO_CHANGES_MESSAGE)
+      return
+    }
     const ok = await confirm(
       editing
         ? {
@@ -502,18 +532,21 @@ const ProductionOrderForm = ({ productId, orderId = null }) => {
     }
     setSaving(true)
     setErrors({})
-    const payload = buildPayload({
-      technicalSheetId: sheet.id,
-      productId: product.id,
-      general: { ...general, cut },
-      curves,
-      rows,
-      lengths,
-      pieces,
-      rolls,
-      editing,
-      reassignment: reassignment ? { origins: reassignedOriginsPayload(reassignment.origins) } : null,
-    })
+    const payload = editing
+      ? edit.payload
+      : buildPayload({
+          technicalSheetId: sheet.id,
+          productId: product.id,
+          general: { ...general, cut },
+          curves,
+          rows,
+          lengths,
+          pieces,
+          rolls,
+          editing,
+          reassignment: reassignment ? { origins: reassignedOriginsPayload(reassignment.origins) } : null,
+        })
+    if (editing) setSentPositions(sentPositionsOf(payload.production_order_details ?? []))
     try {
       const response = editing
         ? await ProductionOrdersWriteService.update(orderId, payload)
@@ -521,6 +554,12 @@ const ProductionOrderForm = ({ productId, orderId = null }) => {
       toast.success(response.message ?? (editing ? 'Orden actualizada' : 'Orden creada'))
       router.back()
     } catch (error) {
+      // «Sin cambios» / «sin campos» (llave fields) es un aviso, no un error
+      if (isNoChanges(error)) {
+        setSaving(false)
+        toast.info(noChangesMessage(error))
+        return
+      }
       if (error?.errors) {
         setErrors(error.errors)
         // Mismo aviso que la web para los 422

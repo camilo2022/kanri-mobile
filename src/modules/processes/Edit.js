@@ -18,6 +18,8 @@ import ColorField from './ColorField'
 import { FLOWS, LEVELS, MEASUREMENTS, SCHEDULE_UNITS, TIME_MULTIPLIERS, UNITS_ENTRIES, inheritedMeasurement, itemIdOf, parentIdOf, settingLabel } from './levels'
 import FormScreen, { FormFooter, FormScroll } from '../../components/FormScreen'
 import { useDirty } from '../../hooks/useDiscardGuard'
+import useChangedFields from '../../hooks/useChangedFields'
+import { isEmpty, isNoChanges, NO_CHANGES_MESSAGE, noChangesMessage } from '../../utils/changedFields'
 
 /**
  * Editar un proceso, subproceso u operación (Edit.js de cada nivel en la web) con el patrón móvil: secciones en
@@ -117,6 +119,8 @@ const WorkflowEdit = ({ level, ids }) => {
   const [saving, setSaving] = useState(false)
   // Salir con datos sin guardar pide confirmación (flecha, Atrás de Android y menú inferior)
   const dirty = useDirty(values, !loading)
+  // Copia de lo cargado: al guardar solo se manda lo que cambió (los siguientes solo si cambian)
+  const changes = useChangedFields(values, !loading)
   // Candidatos a "siguientes": otros procesos, o los hermanos del mismo padre
   const [options, setOptions] = useState([])
   // Padre del subproceso (proceso) o de la operación (subproceso): su flujo decide si se eligen siguientes
@@ -242,38 +246,36 @@ const WorkflowEdit = ({ level, ids }) => {
   const grandParent = Array.isArray(parent?.process) ? parent.process[0] : parent?.process
   const processInSequence = !!config.exitKey && grandParent?.settings?.subprocess_flow === 'sequence'
 
-  const buildPayload = () => {
+  // Cuerpo completo armado con un formulario (el actual o la copia de lo cargado, para comparar)
+  const buildPayload = (form) => {
     const settings = { ...(config.fixedSettings ?? {}) }
     config.toggles.forEach((toggle) => {
-      settings[toggle.key] = !!values[toggle.key]
+      settings[toggle.key] = !!form[toggle.key]
     })
     // subprocess_flow / operation_flow solo viajan si el nivel tiene hijos (required_if_accepted)
-    if (config.flowKey && values[config.flag]) settings[config.flowKey] = values.flow
-    settings.color = values.color || null
+    if (config.flowKey && form[config.flag]) settings[config.flowKey] = form.flow
+    settings.color = form.color || null
     if (uuid) settings.uuid = uuid
-    const payload = { name: values.name, description: values.description, settings }
-    if (isProcess) {
-      if (values.in_production_order) {
-        settings.paragraph = values.paragraph
-        settings.productivity_measurement = values.productivity_measurement
-      }
-    } else {
-      payload[config.parentKey] = Number(parentId)
+    const payload = { name: form.name, description: form.description, settings }
+    // Al editar ya no se manda process_id / subprocess_id: el registro conserva su padre
+    if (isProcess && form.in_production_order) {
+      settings.paragraph = form.paragraph
+      settings.productivity_measurement = form.productivity_measurement
     }
     if (config.productivity) {
       // Sin elegir, se envía la heredada (igual que la web); el backend acepta null
-      settings.productivity_measurement = values.productivity_measurement || inherited || null
-      settings.time_multiplier = values.time_multiplier || null
-      settings.units_entry = values.units_entry || null
-      settings.schedule_units = values.schedule_units || null
-      if (values.time_multiplier === 'manual') settings.time_multiplier_label = values.time_multiplier_label
+      settings.productivity_measurement = form.productivity_measurement || inherited || null
+      settings.time_multiplier = form.time_multiplier || null
+      settings.units_entry = form.units_entry || null
+      settings.schedule_units = form.schedule_units || null
+      if (form.time_multiplier === 'manual') settings.time_multiplier_label = form.time_multiplier_label
     }
     if (config.parentKey === 'process_id' && inSequence) {
-      settings.only_after_previous = !!values.only_after_previous
+      settings.only_after_previous = !!form.only_after_previous
       // Solo los siguientes con tonos o con "regresa" llevan condición (como la web)
       settings.next_conditions = Object.fromEntries(
-        values.after
-          .map((id) => [id, values.conds[id] ?? { tones: [], except: false, returns: false }])
+        form.after
+          .map((id) => [id, form.conds[id] ?? { tones: [], except: false, returns: false }])
           .filter(([, cond]) => cond.tones.length || cond.returns)
           .map(([id, cond]) => [
             id,
@@ -284,13 +286,18 @@ const WorkflowEdit = ({ level, ids }) => {
           ]),
       )
     }
-    payload[config.afterKey] = inSequence ? values.after : []
+    payload[config.afterKey] = inSequence ? form.after : []
     // Solo si el proceso trabaja sus subprocesos en secuencia (como la web)
-    if (config.exitKey) payload[config.exitKey] = processInSequence ? values.exits : []
+    if (config.exitKey) payload[config.exitKey] = processInSequence ? form.exits : []
     return payload
   }
 
   const save = async () => {
+    const payload = changes(values, buildPayload)
+    if (isEmpty(payload)) {
+      toast.info(NO_CHANGES_MESSAGE)
+      return
+    }
     const lower = config.singular.toLowerCase()
     const ok = await confirm({
       icon: 'question',
@@ -306,11 +313,16 @@ const WorkflowEdit = ({ level, ids }) => {
     }
     setSaving(true)
     try {
-      const payload = buildPayload()
       const response = await config.service.update(recordId, payload)
       toast.success(response.message ?? 'Guardado')
       router.back()
     } catch (error) {
+      // «Sin cambios» / «sin campos» (llave fields) es un aviso, no un error
+      if (isNoChanges(error)) {
+        setSaving(false)
+        toast.info(noChangesMessage(error))
+        return
+      }
       if (error.errors) {
         setErrors(error.errors)
         toast.error(error.message ?? 'Error de validación.')

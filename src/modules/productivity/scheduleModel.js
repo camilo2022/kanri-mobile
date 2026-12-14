@@ -74,7 +74,17 @@ export const fromRow = (row) => {
     row,
     locked: !!row.scanned_at,
   }
-  return { ...item, defaultStart: item.start, original: signature(item) }
+  // `saved`: copia por campo de lo guardado, para editar mandando solo lo que cambió
+  const saved = {
+    workstation: item.workstation,
+    production_order_id: item.production_order_id,
+    start: item.start,
+    employees: [...item.employees].sort((a, b) => a - b),
+    multiplier: item.multiplier,
+    units: item.units,
+    end: item.end,
+  }
+  return { ...item, defaultStart: item.start, original: signature(item), saved }
 }
 
 /** Estimado de una referencia en un puesto (options.estimates). */
@@ -369,6 +379,33 @@ export const fieldError = (errors, ...fields) =>
   Object.entries(errors ?? {})
     .filter(([field]) => fields.some((name) => field === name || field.startsWith(`${name}.`)))
     .flatMap(([, messages]) => messages)
+
+const sameValue = (a, b) => String(a ?? '') === String(b ?? '')
+
+/**
+ * Cuerpo parcial para editar una fila guardada (como changedPayload de Schedule.js de la web): solo lo que cambió, más
+ * `pending_employees` siempre (contexto de los cruces; no es un campo). El puesto va en pareja (model_type + model_id) y,
+ * si cambia, se vuelven a mandar `multiplier`, `units` y `end` (no se heredan del puesto anterior). Sin productivity_id.
+ * Si solo queda `pending_employees`, la fila no cambió.
+ */
+export const changedPayloadOf = (item, { typed = false, byLot = false, pending = {} } = {}) => {
+  const saved = item.saved ?? {}
+  const [modelType, modelId] = (item.workstation ?? '').split(':')
+  const workstationChanged = item.workstation !== saved.workstation
+  const employees = [...item.employees].sort((a, b) => a - b)
+  return {
+    pending_employees: pending,
+    ...(workstationChanged ? { model_type: modelType || null, model_id: modelId ? Number(modelId) : null } : {}),
+    ...(item.production_order_id !== saved.production_order_id ? { production_order_id: item.production_order_id } : {}),
+    ...(!sameValue(item.start, saved.start) ? { start: item.start || null } : {}),
+    ...(JSON.stringify(employees) !== JSON.stringify(saved.employees) ? { employees } : {}),
+    ...(workstationChanged || !sameValue(item.multiplier, saved.multiplier) ? { multiplier: item.multiplier === '' ? null : item.multiplier } : {}),
+    ...(workstationChanged || !sameValue(item.units, saved.units)
+      ? { units: typed && item.units !== '' && item.units !== null && item.units !== undefined ? Number(item.units) : null }
+      : {}),
+    ...(byLot && (workstationChanged || !sameValue(item.end, saved.end)) ? { end: item.end || null } : {}),
+  }
+}
 
 /**
  * Cuerpo de store / update de una fila (el mismo de la web). `typed`: el puesto es por tandas (se manda `units`);

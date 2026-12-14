@@ -18,12 +18,14 @@ import { fileUrl } from './fileUrl'
 import { NAV_SPACE } from '../../theme/layout'
 import FormScreen, { FormFooter, FormScroll } from '../../components/FormScreen'
 import { useDirty } from '../../hooks/useDiscardGuard'
+import useChangedFields from '../../hooks/useChangedFields'
+import { isEmpty, isNoChanges, NO_CHANGES_MESSAGE, noChangesMessage } from '../../utils/changedFields'
 
 /**
- * Editar una marca (Trademarks > Edit.js de la web). Se envía como multipart: `logo[file]` es opcional al editar y
- * `cover[file]` siempre es opcional (JPG, PNG o WEBP, 2 MB). `settings.code` es obligatorio (máximo 5 caracteres,
- * único entre marcas). El backend reemplaza todo `settings`, así que se reenvían las validaciones que ya tenía la
- * marca para no perderlas (la web hace lo mismo).
+ * Editar una marca (Trademarks > Edit.js de la web). Se envía como multipart y solo con lo que cambió: el logo y la
+ * portada solo si se eligió un archivo nuevo (JPG, PNG o WEBP, 2 MB; no se pueden quitar). `settings.code` es
+ * obligatorio (máximo 5 caracteres, único entre marcas); si cambia, `settings` va completo con las validaciones que ya
+ * tenía la marca.
  *
  * @param {string|number} id - Marca a editar
  */
@@ -58,6 +60,8 @@ const TrademarkEditContent = ({ id }) => {
   const [saving, setSaving] = useState(false)
   // Salir con datos sin guardar pide confirmación (flecha, Atrás de Android y menú inferior)
   const dirty = useDirty(values, !loading)
+  // Copia de lo cargado: al guardar solo se manda lo que cambió
+  const changes = useChangedFields(values, !loading)
 
   usePageAction('Editar Marca')
 
@@ -97,7 +101,25 @@ const TrademarkEditContent = ({ id }) => {
     setErrors((current) => ({ ...current, [`${key}.file`]: undefined, [key]: undefined }))
   }
 
+  const partialPayload = () => {
+    const payload = changes(values, (form) => ({
+      group_id: form.group_id,
+      name: form.name,
+      description: form.description,
+      // El código (prefijo de las referencias) es obligatorio
+      settings: { ...settings, code: form.code },
+    }))
+    if (images.logo?.file) payload.logo = { file: images.logo.file, photo_type_id: PHOTO_TYPE, photo_subtype_id: LOGO_SUBTYPE }
+    if (images.cover?.file) payload.cover = { file: images.cover.file, photo_type_id: PHOTO_TYPE, photo_subtype_id: COVER_SUBTYPE }
+    return payload
+  }
+
   const save = async () => {
+    const payload = partialPayload()
+    if (isEmpty(payload)) {
+      toast.info(NO_CHANGES_MESSAGE)
+      return
+    }
     const ok = await confirm({
       icon: 'question',
       title: 'Editar Marca',
@@ -112,20 +134,16 @@ const TrademarkEditContent = ({ id }) => {
     }
     setSaving(true)
     try {
-      const payload = {
-        group_id: values.group_id,
-        name: values.name,
-        description: values.description,
-        // `logo` debe ser una lista aunque no haya archivo nuevo (la validación lo exige al editar)
-        logo: { file: images.logo?.file, photo_type_id: PHOTO_TYPE, photo_subtype_id: LOGO_SUBTYPE },
-        // El código (prefijo de las referencias) es obligatorio
-        settings: { ...settings, code: values.code },
-      }
-      if (images.cover) payload.cover = { file: images.cover.file, photo_type_id: PHOTO_TYPE, photo_subtype_id: COVER_SUBTYPE }
       const response = await TrademarksService.update(id, payload)
       toast.success(response.message ?? 'Guardado')
       router.back()
     } catch (error) {
+      // «Sin cambios» / «sin campos» (llave fields) es un aviso, no un error
+      if (isNoChanges(error)) {
+        setSaving(false)
+        toast.info(noChangesMessage(error))
+        return
+      }
       if (error.errors) {
         setErrors(error.errors)
         toast.error(error.message ?? 'Error de validación.')

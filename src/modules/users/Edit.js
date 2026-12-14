@@ -17,6 +17,8 @@ import PasswordField from './PasswordField'
 import Spinner from '../../components/Spinner'
 import FormScreen, { FormFooter, FormScroll } from '../../components/FormScreen'
 import { useDirty } from '../../hooks/useDiscardGuard'
+import useChangedFields from '../../hooks/useChangedFields'
+import { isEmpty, isNoChanges, NO_CHANGES_MESSAGE, noChangesMessage } from '../../utils/changedFields'
 
 /**
  * Editar usuario (user/Edit.js de la web). El empleado solo se muestra. La contraseña es opcional; el backend valida
@@ -58,6 +60,8 @@ const UserEditContent = ({ id }) => {
   const [saving, setSaving] = useState(false)
   // Salir con datos sin guardar pide confirmación (flecha, Atrás de Android y menú inferior)
   const dirty = useDirty(values, !loading)
+  // Copia de lo cargado: al guardar solo se manda lo que cambió
+  const changes = useChangedFields(values, !loading)
 
   usePageAction('Editar Usuario')
 
@@ -86,7 +90,23 @@ const UserEditContent = ({ id }) => {
     setErrors((current) => ({ ...current, [key]: undefined }))
   }
 
+  // Solo lo que cambió: el empleado (nunca vacío, no se puede quitar) y el correo; la contraseña solo si se escribió
+  const partialPayload = () => {
+    const payload = changes({ employee_id: values.employee_id, email: values.email.trim() })
+    if (payload.employee_id === null || payload.employee_id === '') delete payload.employee_id
+    if (values.password || values.password_confirmation) {
+      payload.password = values.password
+      payload.password_confirmation = values.password_confirmation
+    }
+    return payload
+  }
+
   const save = async () => {
+    const payload = partialPayload()
+    if (isEmpty(payload)) {
+      toast.info(NO_CHANGES_MESSAGE)
+      return
+    }
     const ok = await confirm({
       icon: 'question',
       title: 'Editar Usuario',
@@ -101,12 +121,16 @@ const UserEditContent = ({ id }) => {
     }
     setSaving(true)
     try {
-      // Igual que la web: al editar, las contraseñas viajan vacías si no se quieren cambiar
-      const payload = { ...values, email: values.email.trim() }
       const response = await UsersService.update(id, payload)
       toast.success(response.message ?? 'Guardado')
       router.back()
     } catch (error) {
+      // «Sin cambios» / «sin campos» (llave fields) es un aviso, no un error
+      if (isNoChanges(error)) {
+        setSaving(false)
+        toast.info(noChangesMessage(error))
+        return
+      }
       if (error.errors) {
         setErrors(error.errors)
         toast.error(error.message ?? 'Error de validación.')

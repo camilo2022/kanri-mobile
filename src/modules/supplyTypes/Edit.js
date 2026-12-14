@@ -14,6 +14,8 @@ import Button from '../../components/Button'
 import { InputField, SelectField, SwitchField } from '../../components/forms'
 import FormScreen, { FormFooter, FormScroll } from '../../components/FormScreen'
 import { useDirty } from '../../hooks/useDiscardGuard'
+import useChangedFields from '../../hooks/useChangedFields'
+import { isEmpty, isNoChanges, NO_CHANGES_MESSAGE, noChangesMessage } from '../../utils/changedFields'
 
 /**
  * Editar un tipo de insumo (supplyTypes/Edit.js de la web) con el patrón móvil: secciones en tarjetas y un único
@@ -61,13 +63,15 @@ const SupplyTypeEdit = ({ id }) => {
     in_production_order: false,
     paragraph: '',
   })
-  // Settings guardados: se reenvían porque el backend reemplaza todo `settings` al actualizar
+  // Settings guardados: si `settings` cambia se manda completo (el backend lo reemplaza como bloque)
   const [saved, setSaved] = useState({})
   const [errors, setErrors] = useState({})
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   // Salir con datos sin guardar pide confirmación (flecha, Atrás de Android y menú inferior)
   const dirty = useDirty(values, !loading)
+  // Copia de lo cargado: al guardar solo se manda lo que cambió
+  const changes = useChangedFields(values, !loading)
 
   usePageAction('Editar Tipo de Insumo')
 
@@ -105,7 +109,25 @@ const SupplyTypeEdit = ({ id }) => {
     setErrors((current) => ({ ...current, [key]: undefined, [`settings.${key}`]: undefined }))
   }
 
+  const toPayload = (form) => {
+    const settings = {
+      ...saved,
+      has_supplies: form.has_supplies,
+      in_technical_sheet: form.in_technical_sheet,
+      in_production_order: form.in_production_order,
+    }
+    // El apartado solo aplica si pertenece a la orden de producción
+    if (form.in_production_order) settings.paragraph = form.paragraph
+    else delete settings.paragraph
+    return { name: form.name, description: form.description, settings }
+  }
+
   const save = async () => {
+    const payload = changes(values, toPayload)
+    if (isEmpty(payload)) {
+      toast.info(NO_CHANGES_MESSAGE)
+      return
+    }
     const ok = await confirm({
       icon: 'question',
       title: 'Editar Tipo de Insumo',
@@ -120,20 +142,16 @@ const SupplyTypeEdit = ({ id }) => {
     }
     setSaving(true)
     try {
-      const settings = {
-        ...saved,
-        has_supplies: values.has_supplies,
-        in_technical_sheet: values.in_technical_sheet,
-        in_production_order: values.in_production_order,
-      }
-      // El apartado solo aplica si pertenece a la orden de producción
-      if (values.in_production_order) settings.paragraph = values.paragraph
-      else delete settings.paragraph
-      const payload = { name: values.name, description: values.description, settings }
       const response = await supplyTypesService.update(id, payload)
       toast.success(response.message ?? 'Guardado')
       router.back()
     } catch (error) {
+      // «Sin cambios» / «sin campos» (llave fields) es un aviso, no un error
+      if (isNoChanges(error)) {
+        setSaving(false)
+        toast.info(noChangesMessage(error))
+        return
+      }
       if (error.errors) {
         setErrors(error.errors)
         toast.error(error.message ?? 'Error de validación.')

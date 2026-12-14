@@ -16,6 +16,7 @@ import MultiSelectField from '../../components/MultiSelectField'
 import NavIcon from '../../components/NavIcon'
 import Spinner from '../../components/Spinner'
 import { useDirty } from '../../hooks/useDiscardGuard'
+import { isNoChanges, noChangesMessage } from '../../utils/changedFields'
 import ColorField from '../processes/ColorField'
 import IconSheet from './IconSheet'
 import {
@@ -333,6 +334,12 @@ const AlertForm = ({ eventKey, alertId }) => {
       toast.success(response?.message ?? (isCreate ? 'Alerta creada' : 'Configuración guardada'))
       router.back()
     } catch (failure) {
+      // «Sin cambios» / «sin campos» (llave fields) es un aviso, no un error
+      if (isNoChanges(failure)) {
+        setSaving(false)
+        toast.info(noChangesMessage(failure))
+        return
+      }
       if (failure?.errors) {
         setErrors(failure.errors)
         toast.error(failure.message ?? 'Error de validación.')

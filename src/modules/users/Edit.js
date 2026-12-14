@@ -90,9 +90,9 @@ const UserEditContent = ({ id }) => {
     setErrors((current) => ({ ...current, [key]: undefined }))
   }
 
-  // Solo lo que cambió: el empleado (nunca vacío, no se puede quitar) y el correo; la contraseña solo si se escribió
+  // Solo lo que cambió: el empleado (nunca vacío, no se puede quitar); la contraseña solo si se escribió
   const partialPayload = () => {
-    const payload = changes({ employee_id: values.employee_id, email: values.email.trim() })
+    const payload = changes({ employee_id: values.employee_id })
     if (payload.employee_id === null || payload.employee_id === '') delete payload.employee_id
     if (values.password || values.password_confirmation) {
       payload.password = values.password
@@ -182,9 +182,8 @@ const UserEditContent = ({ id }) => {
               <InputField
                 icon="mail"
                 label="Correo Electrónico"
-                required
                 value={values.email}
-                onChangeText={(text) => set('email', text)}
+                editable={false}
                 errors={errors.email}
                 keyboardType="email-address"
                 autoCorrect={false}

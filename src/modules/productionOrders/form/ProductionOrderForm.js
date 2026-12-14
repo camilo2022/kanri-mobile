@@ -503,6 +503,11 @@ const ProductionOrderForm = ({ productId, orderId = null }) => {
           reassignedOrigins: reassignment ? reassignedOriginsPayload(reassignment.origins) : null,
         })
       : null
+    // Una fila sin pieza o con cantidad vacía no se puede tomar por «quitada»: se pide corregirla antes de enviar
+    if (editing && (pieces.some((item) => !item.piece || !(Number(item.quantity) > 0)) || rolls.some((item) => !(Number(item.utilized) > 0)))) {
+      toast.error('Cada pieza necesita su nombre y una cantidad mayor que cero, y cada rollo una cantidad mayor que cero. Para quitarlos usa el botón de eliminar.')
+      return
+    }
     if (edit?.isEmpty) {
       toast.info(NO_CHANGES_MESSAGE)
       return

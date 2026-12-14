@@ -396,7 +396,7 @@ export const changedPayloadOf = (item, { typed = false, byLot = false, pending =
   return {
     pending_employees: pending,
     ...(workstationChanged ? { model_type: modelType || null, model_id: modelId ? Number(modelId) : null } : {}),
-    ...(item.production_order_id !== saved.production_order_id ? { production_order_id: item.production_order_id } : {}),
+    ...(!sameValue(item.production_order_id, saved.production_order_id) ? { production_order_id: item.production_order_id } : {}),
     ...(!sameValue(item.start, saved.start) ? { start: item.start || null } : {}),
     ...(JSON.stringify(employees) !== JSON.stringify(saved.employees) ? { employees } : {}),
     ...(workstationChanged || !sameValue(item.multiplier, saved.multiplier) ? { multiplier: item.multiplier === '' ? null : item.multiplier } : {}),

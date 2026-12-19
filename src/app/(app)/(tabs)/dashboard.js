@@ -117,7 +117,7 @@ const Conversation = ({ chat, autoRead, onBack, onToggleRead }) => {
         ) : null}
       </ScrollView>
       <View style={{ paddingBottom: bottom }}>
-        <Composer onSend={send} disabled={thinking} canAttach={chat.model === SONNET} />
+        <Composer onSend={send} onStop={chat.stop} draft={chat.draft} disabled={thinking} canAttach={chat.model === SONNET} />
       </View>
     </>
   )

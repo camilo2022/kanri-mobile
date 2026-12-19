@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import * as Haptics from 'expo-haptics'
 import AssistantChatService from '../services/assistantChat.service'
 import { DEFAULT_MODEL, SUGGESTION_CARDS } from '../components/assistant/assistant.config'
+import { replaceAction } from '../components/assistant/assistantAction'
 import { toFile } from '../components/assistant/attachments'
 
 /**
@@ -34,7 +35,10 @@ const useAssistantChat = ({ onReply, quiet = false } = {}) => {
   const [model, setModelState] = useState(DEFAULT_MODEL)
   const [suggestions, setSuggestions] = useState(SUGGESTION_CARDS)
   const [opening, setOpening] = useState(false)
+  const [draft, setDraft] = useState(null)
   const busy = useRef(false)
+  const activeRun = useRef(null)
+  const stopRequested = useRef(false)
   const replyRef = useRef(onReply)
   const quietRef = useRef(quiet)
 
@@ -69,10 +73,29 @@ const useAssistantChat = ({ onReply, quiet = false } = {}) => {
   const setModel = useCallback((value) => setModelState(value), [])
 
   // `files`: [{ file: { uri, name, type }, kind }] como los pide el servicio; `context`: datos ocultos de la tarjeta de preguntas;
-  // `clarificationReply`: es la respuesta a una aclaración de Blessi (no cuenta en el límite diario). Siempre viaja el modelo elegido.
-  const deliver = async (id, text, files = [], context = null, clarificationReply = false) => {
+  // `clarificationReply`: es la respuesta a una aclaración de Blessi (no cuenta en el límite diario); `clarificationAnswers`: lo
+  // elegido en ella. Siempre viaja el modelo elegido. `userMessageId`: la burbuja de la persona, que se quita si se detiene la respuesta.
+  const deliver = async (id, text, files = [], context = null, clarificationReply = false, clarificationAnswers = null, userMessageId = null) => {
+    const attempt = { runId: null, userMessageId, text, files, clarificationReply }
+    activeRun.current = attempt
+    stopRequested.current = false
     setStatus('thinking')
-    const response = await AssistantChatService.sendMessage(id, text, model, files, context, clarificationReply)
+    const response = await AssistantChatService.sendMessage(id, text, model, files, context, clarificationReply, clarificationAnswers, ({ runId }) => {
+      attempt.runId = runId
+      // Se pidió detener antes de que el servidor devolviera el run: se detiene en cuanto se conoce
+      if (stopRequested.current) AssistantChatService.cancelRun(runId)
+    })
+    activeRun.current = null
+    if (response.cancelled) {
+      // Nada de ese turno queda: se quita lo que la persona envió y su texto vuelve a la caja (una aclaración no lo necesita)
+      setMessages((current) => current.filter((message) => message.id !== userMessageId))
+      if (response.conversationId) setConversationId(response.conversationId)
+      if (!clarificationReply && text) setDraft({ text, nonce: Date.now() })
+      setStatus('idle')
+      busy.current = false
+      refreshConversations()
+      return
+    }
     setMessages((current) => [...current, response.message])
     if (response.conversationId) setConversationId(response.conversationId)
     if (response.usage) setUsage((current) => ({ ...current, ...response.usage }))
@@ -83,7 +106,16 @@ const useAssistantChat = ({ onReply, quiet = false } = {}) => {
     replyRef.current?.(response.message)
   }
 
-  const userMessage = (text, attachments = []) => ({ id: `u-${Date.now()}`, role: 'user', type: 'text', text, attachments })
+  const userMessage = (text, attachments = [], extra = {}) => ({ id: `u-${Date.now()}`, role: 'user', type: 'text', text, attachments, ...extra })
+
+  /** Detiene la respuesta en curso (POST /runs/{run_id}/cancel). Sin run_id aún, queda pedido y se detiene al conocerlo. */
+  const stop = async () => {
+    if (status !== 'thinking') return
+    stopRequested.current = true
+    const run = activeRun.current
+    if (!run?.runId) return
+    if ((await AssistantChatService.cancelRun(run.runId)) === null) stopRequested.current = false
+  }
 
   /**
    * Envía lo escrito con sus adjuntos locales ({ uri, name, size, type, kind }). `fresh`: empieza una conversación nueva
@@ -95,21 +127,25 @@ const useAssistantChat = ({ onReply, quiet = false } = {}) => {
     busy.current = true
     vibrate(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light))
     const attachments = files.map(({ uri, name, size, kind }) => ({ uri, name, size, kind, available: true }))
-    setMessages((current) => [...closeFlows(current), userMessage(clean, attachments)])
+    const mine = userMessage(clean, attachments)
+    setMessages((current) => [...closeFlows(current), mine])
     await deliver(
       fresh ? null : conversationId,
       clean,
       files.map((item) => ({ file: toFile(item), kind: item.kind })),
       context,
+      false,
+      null,
+      mine.id,
     )
   }
 
   // Reenvía el mismo texto, adjuntos, contexto y marca de aclaración; se quita la burbuja de error, la del usuario se queda
-  const retry = async (messageId, text, files = [], context = null, clarificationReply = false) => {
+  const retry = async (messageId, text, files = [], context = null, clarificationReply = false, clarificationAnswers = null) => {
     if (busy.current) return
     busy.current = true
     setMessages((current) => current.filter((message) => message.id !== messageId))
-    await deliver(conversationId, text, files ?? [], context ?? null, !!clarificationReply)
+    await deliver(conversationId, text, files ?? [], context ?? null, !!clarificationReply, clarificationReply ? (clarificationAnswers ?? null) : null)
   }
 
   /** Muestra la tarjeta de preguntas de una sugerencia del inicio (la conversación se crea al pulsar «Preguntar»). */
@@ -124,13 +160,15 @@ const useAssistantChat = ({ onReply, quiet = false } = {}) => {
    * La tarjeta se respondió: queda el resumen y la pregunta armada se envía como un mensaje normal. Si la tarjeta era una
    * aclaración de Blessi, se envía con `clarification_reply`.
    */
-  const answerFlow = async (messageId, { question, context, summary }) => {
+  const answerFlow = async (messageId, { question, context, summary, answers }) => {
     if (busy.current) return
     busy.current = true
     vibrate(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light))
     const clarification = !!messages.find((message) => message.id === messageId)?.clarification
-    setMessages((current) => [...current.map((message) => (message.id === messageId ? { ...message, state: 'answered', summary } : message)), userMessage(question)])
-    await deliver(conversationId, question, [], context, clarification)
+    // La respuesta a una aclaración no se dibuja como burbuja: va oculta y lo elegido queda en la tarjeta
+    const mine = userMessage(question, [], answers ? { clarificationAnswers: answers, hidden: true } : {})
+    setMessages((current) => [...current.map((message) => (message.id === messageId ? { ...message, state: 'answered', summary } : message)), mine])
+    await deliver(conversationId, question, [], context, clarification, clarification ? answers : null, mine.id)
   }
 
   const discardFlow = (messageId) =>
@@ -143,7 +181,14 @@ const useAssistantChat = ({ onReply, quiet = false } = {}) => {
    */
   const resolveAction = async (messageId, decision, payload) => {
     const action = await AssistantChatService.resolveAction(messageId, decision, payload)
-    setMessages((current) => current.map((message) => (message.action?.messageId === messageId ? { ...message, action } : message)))
+    // Un mensaje puede traer varias tarjetas (lotes): se cambia solo la del ticket que se resolvió
+    setMessages((current) =>
+      current.map((message) => {
+        if (message.messageId !== messageId || !message.actions?.some((item) => item.ticket === action.ticket)) return message
+        const actions = replaceAction(message.actions, action)
+        return { ...message, actions, action: actions[0] ?? null }
+      }),
+    )
     return action
   }
 
@@ -187,6 +232,8 @@ const useAssistantChat = ({ onReply, quiet = false } = {}) => {
     suggestions,
     opening,
     send,
+    stop,
+    draft,
     retry,
     openFlow,
     answerFlow,

@@ -66,18 +66,23 @@ const Modules = () => {
   const groups = useMemo(
     () =>
       navegation
-        .map((module, index) => ({
-          ...module,
-          index, // posición original: el tinte coincide con el del acceso rápido del Inicio
-          single: (module.submodules ?? []).length === 1, // un solo submódulo: enlace directo, como el menú de la web
-          submodules: (module.submodules ?? []).filter(
-            (item) => !text || norm(item.name).includes(text) || norm(module.name).includes(text),
-          ),
-        }))
+        .map((module, index) => {
+          // Página directa (sin submódulos): el módulo mismo es el enlace, con su propia URL
+          const direct = module.has_submodules === false
+          const items = direct ? [{ id: module.id, name: module.name, icon: module.icon, url: module.url }] : (module.submodules ?? [])
+          return {
+            ...module,
+            index, // posición original: el tinte coincide con el del acceso rápido del Inicio
+            single: direct,
+            submodules: items.filter(
+              (item) => !text || norm(item.name).includes(text) || norm(module.name).includes(text),
+            ),
+          }
+        })
         .filter((module) => module.submodules.length > 0),
     [navegation, text],
   )
-  const totalOptions = navegation.reduce((sum, module) => sum + (module.submodules ?? []).length, 0)
+  const totalOptions = navegation.reduce((sum, module) => sum + (module.has_submodules === false ? 1 : (module.submodules ?? []).length), 0)
 
   const isOpen = (id) => !!text || (opened[id] ?? String(id) === openParam)
 

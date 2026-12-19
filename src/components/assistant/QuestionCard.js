@@ -12,7 +12,7 @@ import PressableScale from '../PressableScale'
  * Tarjeta de preguntas con opciones (AssistantQuestionCard de la web, guía del chat sección 15): una pregunta a la vez,
  * opciones como filas con la letra A, B, C… (o casilla si se pueden marcar varias), «Otra respuesta» para escribir y
  * «Elegir fecha» con el calendario de la app. Al terminar arma la pregunta con la plantilla del flujo y entrega
- * `onSubmit({ question, context, summary })`; los datos ocultos (`context`) nunca se muestran. En el teléfono, además,
+ * `onSubmit({ question, context, summary, answers })`; los datos ocultos (`context`) nunca se muestran. En el teléfono, además,
  * deslizar el dedo a izquierda o derecha cambia de pregunta. La X de arriba cancela (descarta) la tarjeta.
  */
 const PAGE_SIZE = 9
@@ -242,7 +242,14 @@ const QuestionCard = ({ message, disabled, onSubmit, onDiscard }) => {
       else if (picked.length === 1 && picked[0].from && picked[0].from === picked[0].to) value = `${picked[0].label} (${shortDate(picked[0].from)})`
       return { label: item.chip, value }
     })
-    onSubmit({ question, context: context || null, summary: rows })
+    // Aclaración de Blessi: además del texto va lo elegido por posición ({ question, options, text }) para que el servidor lo guarde
+    const answers = message.clarification
+      ? visible.map((item) => {
+          const free = (others[item.key] ?? '').trim()
+          return { question: Number(item.key.slice(1)), options: free ? [] : chosen(item).map((option) => Number(option.value)), ...(free ? { text: free.slice(0, 120) } : {}) }
+        })
+      : null
+    onSubmit({ question, context: context || null, summary: rows, answers })
   }
 
   const choose = (option) => {

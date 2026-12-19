@@ -157,7 +157,7 @@ const ModulesList = () => {
       icon: 'layers',
       label: 'Gestionar Submódulos',
       // La web de módulos exige además find, store, update, delete y restore de los submódulos
-      disabled: inactive || !['all', 'find', 'store', 'update', 'delete', 'restore'].every((perm) => can(`${CHILD_PERM}${perm}`)),
+      disabled: inactive || row.has_submodules === false || !['all', 'find', 'store', 'update', 'delete', 'restore'].every((perm) => can(`${CHILD_PERM}${perm}`)),
       onPress: () => open(router, `${BASE_PATH}/children`, { id: row.id, name: row.name }),
     })
     actions.push(

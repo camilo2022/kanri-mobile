@@ -14,7 +14,8 @@ import { font } from '../../theme/fonts'
 import Button from '../../components/Button'
 import NavIcon from '../../components/NavIcon'
 import FormScreen, { FormFooter, FormScroll } from '../../components/FormScreen'
-import { InputField, SelectField } from '../../components/forms'
+import { InputField, SelectField, SwitchField } from '../../components/forms'
+import useOptions from '../../hooks/useOptions'
 import { cardShadow, radius } from '../../theme/layout'
 
 /**
@@ -30,16 +31,18 @@ const makeStyles = (t) => ({
 
 // Límites del backend
 const BASE_NAME_MAX = 18
-const REQUIRED_KEYS = ['name', 'icon']
+const TEXT_MAX = 40
+const permissionIdOptions = { url: '/authorization/roles/all', listKey: 'roles', flatten: 'permissions', label: (permission) => `${permission.title ?? permission.name} (${permission.name})` }
 const iconOptions = faIconNames().map((name) => ({ label: name, value: name }))
 
-const EMPTY_VALUES = { name: '', icon: '' }
+const EMPTY_VALUES = { name: '', icon: '', has_submodules: true, url: '', permission_id: null }
 
 const ModulesCreateContent = () => {
   const router = useRouter()
   const toast = useToast()
   const confirm = useConfirm()
   const styles = useStyles(makeStyles)
+  const { options: permissionIdList } = useOptions(permissionIdOptions)
   const [values, setValues] = useState(EMPTY_VALUES)
   const [errors, setErrors] = useState({})
   const [saving, setSaving] = useState(false)
@@ -54,7 +57,7 @@ const ModulesCreateContent = () => {
 
   const save = async () => {
     if (saving) return
-    const missing = requiredErrors(values, REQUIRED_KEYS, (object, key) => object[key])
+    const missing = requiredErrors(values, values.has_submodules ? ['name', 'icon'] : ['name', 'icon', 'url', 'permission_id'], (object, key) => object[key])
     if (Object.keys(missing).length) {
       setErrors((current) => ({ ...current, ...missing }))
       toast.error('Completa los campos obligatorios.')
@@ -74,7 +77,9 @@ const ModulesCreateContent = () => {
     }
     setSaving(true)
     try {
-      const payload = structuredClone(values)
+      // Una página directa lleva su propia URL y permiso; un módulo con submódulos no los lleva
+      const { url, permission_id, ...base } = structuredClone(values)
+      const payload = values.has_submodules ? base : { ...base, url, permission_id }
       const response = await ModulesService.store(payload)
       toast.success(response.message ?? 'Guardado')
       router.back()
@@ -119,6 +124,37 @@ const ModulesCreateContent = () => {
             placeholder="Elige un ícono"
             renderIcon={(name, color) => <NavIcon name={name} size={16} color={color} />}
           />
+          <SwitchField
+            icon="layers"
+            label="¿Tiene submódulos?"
+            errors={errors['has_submodules']}
+            value={values.has_submodules}
+            onValueChange={(next) => setValues((current) => ({ ...current, has_submodules: next, ...(next ? { url: '', permission_id: null } : {}) }))}
+          />
+          {values.has_submodules ? null : (
+            <>
+              <InputField
+                icon="link"
+                label="URL"
+                errors={errors['url']}
+                required
+                prefix="/"
+                value={String(values.url ?? '').replace(/^[/]+/, '')}
+                onChangeText={(text) => set('url', text.replace(/^[/]+/, '') ? `/${text.replace(/^[/]+/, '')}` : '')}
+                maxLength={TEXT_MAX}
+                placeholder="tipos_bota"
+              />
+              <SelectField
+                icon="lock"
+                label="Permiso"
+                errors={errors['permission_id']}
+                required
+                options={permissionIdList}
+                value={values.permission_id}
+                onChange={(next) => set('permission_id', next)}
+              />
+            </>
+          )}
         </View>
       </FormScroll>
       <FormFooter>

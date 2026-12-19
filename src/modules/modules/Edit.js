@@ -16,7 +16,8 @@ import { font } from '../../theme/fonts'
 import Button from '../../components/Button'
 import NavIcon from '../../components/NavIcon'
 import FormScreen, { FormFooter, FormScroll } from '../../components/FormScreen'
-import { InputField, SelectField } from '../../components/forms'
+import { InputField, SelectField, SwitchField } from '../../components/forms'
+import useOptions from '../../hooks/useOptions'
 import { cardShadow, radius } from '../../theme/layout'
 import Spinner from '../../components/Spinner'
 
@@ -38,16 +39,18 @@ const makeStyles = (t) => ({
 // Límites del backend
 const BASE_NAME_MAX = 18
 const ITEM_KEY = 'module'
-const REQUIRED_KEYS = ['name', 'icon']
+const TEXT_MAX = 40
+const permissionIdOptions = { url: '/authorization/roles/all', listKey: 'roles', flatten: 'permissions', label: (permission) => `${permission.title ?? permission.name} (${permission.name})` }
 const iconOptions = faIconNames().map((name) => ({ label: name, value: name }))
 
-const EMPTY_VALUES = { name: '', icon: '' }
+const EMPTY_VALUES = { name: '', icon: '', has_submodules: true, url: '', permission_id: null }
 
 const ModulesEditContent = ({ id }) => {
   const router = useRouter()
   const toast = useToast()
   const confirm = useConfirm()
   const styles = useStyles(makeStyles)
+  const { options: permissionIdList } = useOptions(permissionIdOptions)
   const [values, setValues] = useState(EMPTY_VALUES)
   const [errors, setErrors] = useState({})
   const [loading, setLoading] = useState(true)
@@ -67,6 +70,9 @@ const ModulesEditContent = ({ id }) => {
         const record = response.data?.[ITEM_KEY] ?? {}
         const next = { name: record.name ?? '' }
         next.icon = String(record.icon ?? '').slice(0, 255)
+        next.has_submodules = record.has_submodules !== false
+        next.url = String(record.url ?? '')
+        next.permission_id = record.permission?.id ?? record.permission_id ?? null
         setValues(next)
       })
       .catch((error) => {
@@ -87,7 +93,7 @@ const ModulesEditContent = ({ id }) => {
 
   const save = async () => {
     if (saving) return
-    const missing = requiredErrors(values, REQUIRED_KEYS, (object, key) => object[key])
+    const missing = requiredErrors(values, values.has_submodules ? ['name', 'icon'] : ['name', 'icon', 'url', 'permission_id'], (object, key) => object[key])
     if (Object.keys(missing).length) {
       setErrors((current) => ({ ...current, ...missing }))
       toast.error('Completa los campos obligatorios.')
@@ -170,6 +176,37 @@ const ModulesEditContent = ({ id }) => {
                 placeholder="Elige un ícono"
                 renderIcon={(name, color) => <NavIcon name={name} size={16} color={color} />}
               />
+              <SwitchField
+                icon="layers"
+                label="¿Tiene submódulos?"
+                errors={errors['has_submodules']}
+                value={values.has_submodules}
+                onValueChange={(next) => setValues((current) => ({ ...current, has_submodules: next, ...(next ? { url: '', permission_id: null } : {}) }))}
+              />
+              {values.has_submodules ? null : (
+                <>
+                  <InputField
+                    icon="link"
+                    label="URL"
+                    errors={errors['url']}
+                    required
+                    prefix="/"
+                    value={String(values.url ?? '').replace(/^[/]+/, '')}
+                    onChangeText={(text) => set('url', text.replace(/^[/]+/, '') ? `/${text.replace(/^[/]+/, '')}` : '')}
+                    maxLength={TEXT_MAX}
+                    placeholder="tipos_bota"
+                  />
+                  <SelectField
+                    icon="lock"
+                    label="Permiso"
+                    errors={errors['permission_id']}
+                    required
+                    options={permissionIdList}
+                    value={values.permission_id}
+                    onChange={(next) => set('permission_id', next)}
+                  />
+                </>
+              )}
             </View>
           </>
         )}

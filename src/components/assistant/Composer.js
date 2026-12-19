@@ -118,7 +118,7 @@ const AttachmentStrip = ({ attachments, onRemove }) => {
   )
 }
 
-const Composer = ({ onSend, disabled, canAttach = true, placeholder = 'Escríbele a Blessi…' }) => {
+const Composer = ({ onSend, onStop, draft, disabled, canAttach = true, placeholder = 'Escríbele a Blessi…' }) => {
   const styles = useStyles(makeStyles)
   const { theme } = useTheme()
   const toast = useToast()
@@ -126,6 +126,12 @@ const Composer = ({ onSend, disabled, canAttach = true, placeholder = 'Escríbel
   const [attachments, setAttachments] = useState([])
   const [error, setError] = useState('')
   const [sheet, setSheet] = useState(false)
+  // Al detener una respuesta, lo que se había enviado vuelve a la caja para poder corregirlo o enviarlo otra vez
+  const [shownDraft, setShownDraft] = useState(null)
+  if (draft && draft !== shownDraft) {
+    setShownDraft(draft)
+    setText(draft.text.slice(0, 2000))
+  }
   const base = useRef('') // lo escrito antes de empezar a dictar; lo dictado se agrega detrás
 
   const sent = useRef(false) // se envió mientras se dictaba: lo que el reconocedor aún entregue ya no se escribe en la caja
@@ -278,9 +284,15 @@ const Composer = ({ onSend, disabled, canAttach = true, placeholder = 'Escríbel
             </PressableScale>
           </View>
         ) : null}
-        <PressableScale scaleTo={0.92} style={[styles.round, !ready && styles.sendOff]} disabled={!ready} onPress={submit} accessibilityRole="button" accessibilityLabel="Enviar">
-          <Feather name="send" size={20} color={theme.onBrand} />
-        </PressableScale>
+        {disabled && onStop ? (
+          <PressableScale scaleTo={0.92} style={styles.round} onPress={onStop} accessibilityRole="button" accessibilityLabel="Detener la respuesta">
+            <Feather name="square" size={18} color={theme.onBrand} />
+          </PressableScale>
+        ) : (
+          <PressableScale scaleTo={0.92} style={[styles.round, !ready && styles.sendOff]} disabled={!ready} onPress={submit} accessibilityRole="button" accessibilityLabel="Enviar">
+            <Feather name="send" size={20} color={theme.onBrand} />
+          </PressableScale>
+        )}
       </View>
       <ActionSheet
         visible={sheet}

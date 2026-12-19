@@ -88,13 +88,33 @@ const toAction = (action, messageId) =>
         sizes: (action.sizes ?? []).map((size) => ({ sizeId: size.size_id, name: size.name, sent: Number(size.sent ?? 0), accepted: size.accepted == null ? null : Number(size.accepted) })),
         observation: action.observation ?? null,
         observationRequired: !!action.observation_required,
+        summary: action.summary ?? [],
+        detail: action.detail ?? null,
+        target: action.target ?? null,
+        units: action.units ?? null,
+        showCurve: action.show_curve ?? true,
+        lot: action.lot ?? null,
         editable: action.editable ?? [],
         result: action.result ?? null,
         messageId,
       }
     : null
 
+// Las tarjetas de un mensaje: la lista (varios lotes) o, en mensajes anteriores a las listas, la tarjeta única
+const toActions = (list, single, messageId) => (list?.length ? list : single ? [single] : []).map((action) => toAction(action, messageId))
+
+// Aclaración respondida: cada pregunta con lo elegido (`options` son posiciones) o con lo que la persona escribió
+const answersSummary = (flow, answers) =>
+  flow.steps.map((step, position) => {
+    const answer = answers.find((item) => item.question === position)
+    const picked = (answer?.options ?? []).map((option) => step.options.find((item) => item.value === String(option))?.label).filter(Boolean)
+    return { label: step.question, value: answer?.text || picked.join(', ') }
+  })
+
 const resetLabel = (value) => new Date(value).toLocaleString('es-CO', { weekday: 'long', hour: 'numeric', minute: '2-digit' })
+
+// Esperas en curso por respuesta: detener una respuesta la termina como cancelada sin esperar al servidor
+const waiters = new Map()
 
 const waitForRun = (runId, channelName) =>
   new Promise((resolve) => {
@@ -106,6 +126,7 @@ const waitForRun = (runId, channelName) =>
     const finish = (run) => {
       if (done) return
       done = true
+      waiters.delete(runId)
       clearInterval(poll)
       clearTimeout(giveUp)
       channel?.stopListening(REPLY_EVENT, onEvent)
@@ -116,7 +137,7 @@ const waitForRun = (runId, channelName) =>
       try {
         const response = await api.get(`/assistant/chat/runs/${runId}`)
         const run = response.data.data
-        if (run.status === 'done' || run.status === 'failed') finish(run)
+        if (run.status === 'done' || run.status === 'failed' || run.status === 'cancelled') finish(run)
       } catch (error) {
         if (error.response?.status === 404) finish({ status: 'failed', error: { message: failureMessage(error) } })
       }
@@ -132,18 +153,20 @@ const waitForRun = (runId, channelName) =>
     } catch {
       channel = null
     }
+    waiters.set(runId, finish)
     poll = setInterval(fetchRun, POLL_MS)
     giveUp = setTimeout(() => finish({ status: 'failed', error: { message: 'Blessi tardó demasiado en responder. Intenta de nuevo.' } }), GIVE_UP_MS)
   })
 
-const errorReply = (message, text, files, context, clarificationReply) => ({
-  message: { id: `a-${Date.now()}`, role: 'assistant', type: 'error', text: message, retryText: text, retryFiles: files, retryContext: context, retryClarification: clarificationReply },
+const errorReply = (message, text, files, context, clarificationReply, clarificationAnswers = null) => ({
+  message: { id: `a-${Date.now()}`, role: 'assistant', type: 'error', text: message, retryText: text, retryFiles: files, retryContext: context, retryClarification: clarificationReply, retryAnswers: clarificationAnswers },
   usage: null,
 })
 
 // Con adjuntos va multipart (images[] y files[]); sin adjuntos, JSON. El contexto son los datos ocultos de la tarjeta de preguntas.
 // `clarification_reply`: la respuesta a una aclaración de Blessi (no cuenta en el límite diario; el servidor lo comprueba).
-const buildBody = (conversationId, text, model, files, context, clarificationReply) => {
+// `clarification_answers`: lo elegido en esa aclaración, pregunta por pregunta ({ question, options: posiciones, text }).
+const buildBody = (conversationId, text, model, files, context, clarificationReply, clarificationAnswers) => {
   if (!files.length) {
     return {
       conversation_id: conversationId == null ? null : String(conversationId),
@@ -151,6 +174,7 @@ const buildBody = (conversationId, text, model, files, context, clarificationRep
       model: model ?? null,
       ...(context ? { context } : {}),
       ...(clarificationReply ? { clarification_reply: true } : {}),
+      ...(clarificationAnswers ? { clarification_answers: clarificationAnswers } : {}),
     }
   }
   const body = new FormData()
@@ -159,17 +183,24 @@ const buildBody = (conversationId, text, model, files, context, clarificationRep
   if (model) body.append('model', model)
   if (context) body.append('context', context)
   if (clarificationReply) body.append('clarification_reply', '1')
+  if (clarificationAnswers) body.append('clarification_answers', JSON.stringify(clarificationAnswers))
   files.forEach(({ file, kind }) => body.append(kind === 'image' ? 'images[]' : 'files[]', file))
   return body
 }
 
-const sendMessage = async (conversationId, text, model, files = [], context = null, clarificationReply = false) => {
+/**
+ * `onQueued({ runId })` avisa cuando el servidor recibió el mensaje (así se puede detener la respuesta). Si la respuesta se
+ * detuvo, devuelve `{ cancelled: true, conversationId }` y no hay mensaje de Blessi.
+ */
+const sendMessage = async (conversationId, text, model, files = [], context = null, clarificationReply = false, clarificationAnswers = null, onQueued = null) => {
   try {
-    const queued = await api.post('/assistant/chat/messages', buildBody(conversationId, text, model, files, context, clarificationReply), files.length ? { ...MULTIPART, timeout: 90000 } : undefined)
+    const queued = await api.post('/assistant/chat/messages', buildBody(conversationId, text, model, files, context, clarificationReply, clarificationAnswers), files.length ? { ...MULTIPART, timeout: 90000 } : undefined)
     const { run_id: runId, channel, conversation_id: newConversationId } = queued.data.data
+    onQueued?.({ runId })
     const run = await waitForRun(runId, channel)
 
-    if (run.status === 'failed') return errorReply(run.error?.message ?? 'No pude obtener la respuesta en este momento.', text, files, context, clarificationReply)
+    if (run.status === 'cancelled') return { cancelled: true, conversationId: newConversationId }
+    if (run.status === 'failed') return errorReply(run.error?.message ?? 'No pude obtener la respuesta en este momento.', text, files, context, clarificationReply, clarificationAnswers)
 
     const reply = {
       id: `a-${Date.now()}`,
@@ -180,6 +211,8 @@ const sendMessage = async (conversationId, text, model, files = [], context = nu
       tables: run.reply.tables ?? [],
       links: toLinks(run.reply.links),
       action: toAction(run.reply.action, run.reply.message_id),
+      actions: toActions(run.reply.actions, run.reply.action, run.reply.message_id),
+      actionFailures: run.reply.action_failures ?? [],
     }
 
     return {
@@ -195,7 +228,7 @@ const sendMessage = async (conversationId, text, model, files = [], context = nu
         usage: toUsage(limit.usage),
       }
     }
-    return errorReply(failureMessage(error), text, files, context, clarificationReply)
+    return errorReply(failureMessage(error), text, files, context, clarificationReply, clarificationAnswers)
   }
 }
 
@@ -212,7 +245,7 @@ const getConversation = async (id) => {
   try {
     const response = await api.get(`/assistant/chat/conversations/${id}`, { params: { per_page: 200 } })
     const { messages } = response.data.data
-    return messages
+    const list = messages
       .map((message) => {
         const base = {
           id: message.id,
@@ -232,12 +265,25 @@ const getConversation = async (id) => {
           tables: message.tables ?? [],
           links: toLinks(message.links),
           action: toAction(message.action, message.id),
+          actions: toActions(message.actions, message.action, message.id),
+          actionFailures: message.action_failures ?? [],
+          clarificationAnswers: message.clarification_answers ?? null,
         }
         return message.clarification ? toQuestions(message.clarification, base) : base
       })
+    // La respuesta a una aclaración no se dibuja como burbuja: lo elegido queda dentro de la tarjeta de preguntas
+    return list
+      .map((message, index) => {
+        if (message.role === 'user' && message.clarificationAnswers?.length) return { ...message, hidden: true }
+        const reply = list[index + 1]
+        if (message.type === 'questions' && message.clarification && reply?.role === 'user' && reply.clarificationAnswers?.length) {
+          return { ...message, state: 'answered', summary: answersSummary(message.flow, reply.clarificationAnswers) }
+        }
+        return message
+      })
       // La aclaración solo sigue activa si es el último mensaje; si ya hay mensajes después, queda colapsada con sus preguntas
-      .map((message, index, list) =>
-        message.type === 'questions' && index !== list.length - 1 ? { ...message, state: 'answered', summary: message.flow.steps.map((step) => ({ label: step.question, value: '' })) } : message,
+      .map((message, index, all) =>
+        message.type === 'questions' && message.state !== 'answered' && index !== all.length - 1 ? { ...message, state: 'answered', summary: message.flow.steps.map((step) => ({ label: step.question, value: '' })) } : message,
       )
   } catch (error) {
     throw toApiError(error)
@@ -284,6 +330,21 @@ const getUsage = async () => {
 }
 
 /**
+ * Detiene una respuesta en curso (POST /runs/{run_id}/cancel). Devuelve el estado que dice el servidor ('cancelled' si se
+ * detuvo; otro si la respuesta ya había terminado) o null si no se pudo pedir. Nada de ese turno queda en el historial.
+ */
+const cancelRun = async (runId) => {
+  try {
+    const response = await api.post(`/assistant/chat/runs/${runId}/cancel`, {})
+    const { status } = response.data.data
+    if (status === 'cancelled') waiters.get(runId)?.({ status: 'cancelled' })
+    return status
+  } catch {
+    return null
+  }
+}
+
+/**
  * Confirma o cancela la tarjeta de acción (`decision`: 'confirm' | 'cancel'). Cancelar solo manda el ticket; confirmar
  * manda además las cantidades (al aprobar) y la observación. 200 devuelve la tarjeta ya en su estado final; con 422 el
  * ticket no se gasta y se lanza `{ message, errors }` (errors.observation, errors.quantities, errors.ticket) para
@@ -323,6 +384,6 @@ const getAttachment = async (attachment) => {
   }
 }
 
-const AssistantChatService = { listConversations, getConversation, getAttachment, getUsage, getSuggestions, getTable, sendMessage, resolveAction }
+const AssistantChatService = { listConversations, getConversation, getAttachment, getUsage, getSuggestions, getTable, sendMessage, cancelRun, resolveAction }
 
 export default AssistantChatService

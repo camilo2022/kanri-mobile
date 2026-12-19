@@ -62,7 +62,7 @@ const Home = () => {
   const firstName = (person?.names ?? user?.username ?? '').split(' ')[0]
   const position = user?.employee?.position?.name
   const area = user?.employee?.position?.area?.[0]?.name
-  const optionsCount = navegation.reduce((sum, module) => sum + (module.submodules ?? []).length, 0)
+  const optionsCount = navegation.reduce((sum, module) => sum + (module.has_submodules === false ? 1 : (module.submodules ?? []).length), 0)
   const rolesCount = (user?.roles ?? []).length
 
   const refreshPermissions = async () => {
@@ -126,7 +126,7 @@ const Home = () => {
           ) : (
             <View style={styles.grid}>
               {navegation.map((module, index) => {
-                const count = (module.submodules ?? []).length
+                const count = module.has_submodules === false ? 1 : (module.submodules ?? []).length
                 return (
                   <Reveal key={module.id} index={index + 1} from="scale" style={{ width: '48%' }}>
                     <QuickTile

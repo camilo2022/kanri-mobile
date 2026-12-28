@@ -1,4 +1,4 @@
-import { Modal, Pressable, Text, View } from 'react-native'
+import { Modal, Pressable, ScrollView, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Feather from '@expo/vector-icons/Feather'
 import { useStyles, useTheme } from '../theme/ThemeContext'
@@ -18,11 +18,13 @@ import PressableScale from './PressableScale'
  */
 const makeStyles = (t) => ({
   backdrop: { flex: 1, backgroundColor: t.overlay, justifyContent: 'flex-end' },
-  sheet: { backgroundColor: t.surface, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, paddingTop: 10, paddingHorizontal: 16 },
+  sheet: { backgroundColor: t.surface, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, paddingTop: 10, paddingHorizontal: 16, maxHeight: '90%' },
   grabber: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: t.gray300, marginBottom: 14 },
   title: { fontFamily: font.montserratBold, fontSize: 17, color: t.textEmphasis },
   subtitle: { fontFamily: font.inter, fontSize: 13, color: t.textMuted, marginTop: 2 },
-  list: { marginTop: 14, gap: 6 },
+  // Con muchas acciones la lista se desplaza dentro de la hoja
+  scroll: { flexGrow: 0, flexShrink: 1, marginTop: 14 },
+  list: { gap: 6 },
   item: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 10, paddingHorizontal: 10, borderRadius: radius.card, minHeight: 56 },
   itemPressed: { backgroundColor: t.surfaceAlt },
   label: { flex: 1, fontFamily: font.poppinsSemi, fontSize: 15, color: t.text },
@@ -44,7 +46,7 @@ const ActionSheet = ({ visible, onClose, title, subtitle, actions = [] }) => {
             {title}
           </Text>
           {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
-          <View style={styles.list}>
+          <ScrollView style={styles.scroll} contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>
             {actions.map((action) => {
               const color = action.danger ? theme.danger : action.success ? theme.success : theme.text
               return (
@@ -66,7 +68,7 @@ const ActionSheet = ({ visible, onClose, title, subtitle, actions = [] }) => {
                 </PressableScale>
               )
             })}
-          </View>
+          </ScrollView>
           <PressableScale scaleTo={0.98} style={styles.cancel} onPress={onClose} accessibilityRole="button">
             <Text style={styles.cancelText}>Cerrar</Text>
           </PressableScale>

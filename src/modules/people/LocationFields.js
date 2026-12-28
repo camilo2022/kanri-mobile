@@ -1,9 +1,10 @@
 import { useMemo } from 'react'
-import { Text } from 'react-native'
+import { Text, View } from 'react-native'
 import useOptions from '../../hooks/useOptions'
 import { InputField, SelectField } from '../../components/forms'
 import { useStyles } from '../../theme/ThemeContext'
 import { font } from '../../theme/fonts'
+import { flagEmoji } from '../../utils/countryFlag'
 
 /**
  * Ubicación y teléfono de una persona (bloque de datos personales de people/Create.js, people/Edit.js y del proveedor
@@ -73,6 +74,9 @@ export const locationChange = (key, value) => {
 
 const makeStyles = (t) => ({
   hint: { fontFamily: font.inter, fontSize: 12, lineHeight: 17, color: t.textMuted, marginTop: -8, marginBottom: 14 },
+  phone: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  phoneCode: { width: 140 },
+  phoneNumber: { flex: 1 },
 })
 
 const list = (value) => [].concat(value ?? [])
@@ -84,8 +88,9 @@ const list = (value) => [].concat(value ?? [])
  * @param {Function} onChange - (key, value) => void; el formulario aplica `locationChange(key, value)`
  * @param {Function} errorsOf - (key) => errores del backend de ese campo ('location_id', 'neighborhood'…)
  * @param {Array} countries - opciones de países (useOptions(COUNTRIES).options), compartidas con el teléfono
+ * @param {boolean} [neighborhoodRequired] - El barrio es obligatorio (sedes)
  */
-export const LocationFields = ({ values, onChange, errorsOf, countries }) => {
+export const LocationFields = ({ values, onChange, errorsOf, countries, neighborhoodRequired = false }) => {
   const styles = useStyles(makeStyles)
   const departmentSource = useMemo(
     () => (values.country_id ? { url: `/locations/departments/all/${values.country_id}`, listKey: 'departments', label: 'name' } : null),
@@ -149,33 +154,38 @@ export const LocationFields = ({ values, onChange, errorsOf, countries }) => {
       <InputField
         icon="map-pin"
         label="Barrio"
+        required={neighborhoodRequired}
         upper
         value={values.neighborhood}
         onChangeText={(text) => onChange('neighborhood', text)}
         errors={errorsOf('neighborhood')}
         maxLength={100}
-        placeholder="Barrio (opcional)"
+        placeholder={neighborhoodRequired ? 'Barrio' : 'Barrio (opcional)'}
       />
     </>
   )
 }
 
 /**
- * Teléfono con indicativo: el país del indicativo (se ve como "+57") y el número, solo dígitos.
+ * Teléfono en una sola línea: el indicativo (bandera del país y "+57") y, al lado, el número, solo dígitos.
  *
  * @param {Object} values - { phone_country_id, phone }
  * @param {Function} onChange - (key, value) => void
  * @param {Function} errorsOf - (key) => errores ('phone_country_id', 'phone')
- * @param {Array} countries - opciones de países; cada una trae `item` con phone_code y settings.validations
+ * @param {Array} countries - opciones de países; cada una trae `item` con iso2, phone_code y settings.validations
+ * @param {boolean} [required] - El teléfono es obligatorio
  */
-export const PhoneFields = ({ values, onChange, errorsOf, countries }) => {
+export const PhoneFields = ({ values, onChange, errorsOf, countries, required = true }) => {
   const styles = useStyles(makeStyles)
-  // Cada opción se ve "+57 COLOMBIA" (como la lista del indicativo de la web) y el número lleva el "+57" delante
+  // La lista muestra "🇨🇴 +57 COLOMBIA" y el campo solo "🇨🇴 +57"
   const options = useMemo(
     () =>
       countries
         .filter((option) => option.item?.phone_code)
-        .map((option) => ({ label: `+${option.item.phone_code} ${option.label}`, value: option.value, item: option.item })),
+        .map((option) => {
+          const code = [flagEmoji(option.item.iso2), `+${option.item.phone_code}`].filter(Boolean).join(' ')
+          return { label: `${code} ${option.label}`, summary: code, value: option.value, item: option.item }
+        }),
     [countries],
   )
   const selected = options.find((option) => String(option.value) === String(values.phone_country_id))
@@ -184,28 +194,33 @@ export const PhoneFields = ({ values, onChange, errorsOf, countries }) => {
 
   return (
     <>
-      <SelectField
-        icon="flag"
-        label="Indicativo"
-        required
-        options={options}
-        value={values.phone_country_id}
-        onChange={(next) => onChange('phone_country_id', next)}
-        errors={errorsOf('phone_country_id')}
-        placeholder="Seleccione el indicativo"
-      />
-      <InputField
-        icon="phone"
-        label="Teléfono"
-        required
-        prefix={selected ? `+${selected.item.phone_code}` : undefined}
-        value={values.phone}
-        onChangeText={(text) => onChange('phone', text.replace(/\D/g, ''))}
-        errors={errorsOf('phone')}
-        keyboardType="number-pad"
-        maxLength={20}
-        placeholder="Número sin el indicativo"
-      />
+      <View style={styles.phone}>
+        <View style={styles.phoneCode}>
+          <SelectField
+            icon="flag"
+            label="Indicativo"
+            required={required}
+            options={options}
+            value={values.phone_country_id}
+            onChange={(next) => onChange('phone_country_id', next)}
+            errors={errorsOf('phone_country_id')}
+            placeholder="Elegir"
+          />
+        </View>
+        <View style={styles.phoneNumber}>
+          <InputField
+            icon="phone"
+            label="Teléfono"
+            required={required}
+            value={values.phone}
+            onChangeText={(text) => onChange('phone', text.replace(/\D/g, ''))}
+            errors={errorsOf('phone')}
+            keyboardType="number-pad"
+            maxLength={20}
+            placeholder={required ? 'Número' : 'Opcional'}
+          />
+        </View>
+      </View>
       {selected ? (
         <Text style={styles.hint}>
           {rules.length

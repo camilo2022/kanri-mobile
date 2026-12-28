@@ -72,6 +72,16 @@
           "speechRecognitionPermission": "KANRI usa el reconocimiento de voz para convertir lo que dices en texto para Blessi.",
           "androidSpeechServicePackages": ["com.google.android.googlequicksearchbox"]
         }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "KANRI usa tu ubicación al iniciar y al finalizar una visita, para registrar dónde se hizo, y para mostrar dónde estás en el mapa.",
+          "locationFullAccuracyPermission": "KANRI necesita la ubicación precisa para saber en qué sucursal se hizo la visita.",
+          "locationAlwaysAndWhenInUsePermission": false,
+          "locationAlwaysPermission": false,
+          "motionUsagePermission": false
+        }
       ]
     ],
     "scheme": "kanri",

@@ -13,6 +13,8 @@ import { font } from '../../../theme/fonts'
 import { radius, NAV_SPACE, navInsetOf } from '../../../theme/layout'
 import Avatar from '../../../components/Avatar'
 import Button from '../../../components/Button'
+import DropdownMenu from '../../../components/DropdownMenu'
+import HeadquarterItems from '../../../components/HeadquarterItems'
 import HeroCard, { HeroChip, HeroText } from '../../../components/HeroCard'
 import IconBadge from '../../../components/IconBadge'
 import InfoLine from '../../../components/InfoLine'
@@ -23,12 +25,16 @@ import Spinner from '../../../components/Spinner'
 import StatusPill from '../../../components/StatusPill'
 import StatTile from '../../../components/StatTile'
 import TabHeader from '../../../components/TabHeader'
+import useHeadquarter from '../../../hooks/useHeadquarter'
 import { fileUrl } from '../../../modules/trademarks/fileUrl'
 
 /**
  * Perfil (solo lectura, como en la web): datos del usuario que entrega GET /auth/user, sus roles y, al tocar un rol,
  * los permisos de ese rol que el usuario tiene asignados (GET /authorization/roles/find/{id}). Los permisos salen en una
  * hoja desde abajo, así se ven al instante aunque el usuario tenga muchos roles y la lista quede lejos.
+ *
+ * Debajo de la cuenta va la empresa y la sede con la que trabaja; con varias sedes asignadas se cambia ahí mismo (se guarda
+ * en el celular, ver hooks/useHeadquarter.js).
  *
  * Presentación: tarjeta destacada con la foto (aro de marca), indicadores de roles y permisos, tarjetas de datos con
  * ícono por línea, "Roles y permisos" plegable (cerrada al abrir) con los roles como fichas y "Cerrar sesión" abajo
@@ -39,6 +45,7 @@ const makeStyles = (t) => ({
   hero: { alignItems: 'center', gap: 6 },
   heroChips: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginTop: 10 },
   stats: { flexDirection: 'row', gap: 10, marginTop: 14, marginBottom: 18 },
+  headquarter: { marginTop: 18, marginBottom: 0 },
   roles: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   role: {
     flexDirection: 'row',
@@ -91,6 +98,8 @@ const Profile = () => {
   const { user, signOut } = useAuth()
   const { theme } = useTheme()
   const insets = useSafeAreaInsets()
+  const { headquarters, headquarter } = useHeadquarter()
+  const [headquarterMenu, setHeadquarterMenu] = useState(false)
   const [selected, setSelected] = useState(null)
   // "Roles y permisos" arranca plegado: con varios roles la lista alargaba mucho la pantalla
   const [rolesOpen, setRolesOpen] = useState(false)
@@ -193,6 +202,20 @@ const Profile = () => {
             </View>
           </HeroCard>
         </Reveal>
+
+        <PageCard title="Empresa y sede" style={styles.headquarter}>
+          {headquarters.length ? (
+            <>
+              <InfoLine first icon="briefcase" label="Empresa" value={headquarter?.enterprise?.name} />
+              <InfoLine icon="home" label="Sede en la que trabajas" value={headquarter?.name} />
+              {headquarters.length > 1 ? (
+                <Button variant="light" size="sm" icon="repeat" title="Cambiar sede" onPress={() => setHeadquarterMenu(true)} style={{ marginTop: 10 }} />
+              ) : null}
+            </>
+          ) : (
+            <Text style={styles.muted}>No tienes sedes asignadas.</Text>
+          )}
+        </PageCard>
 
         <Reveal index={1} style={styles.stats}>
           <StatTile icon="shield" tint="blue" value={roles.length} label={roles.length === 1 ? 'Rol' : 'Roles'} />
@@ -300,6 +323,10 @@ const Profile = () => {
           />
         </Reveal>
       </ScrollView>
+
+      <DropdownMenu visible={headquarterMenu} onClose={() => setHeadquarterMenu(false)}>
+        <HeadquarterItems onPick={() => setHeadquarterMenu(false)} />
+      </DropdownMenu>
 
       <Modal visible={!!selected} transparent animationType="slide" onRequestClose={() => setSelected(null)} statusBarTranslucent>
         <Pressable style={styles.backdrop} onPress={() => setSelected(null)}>

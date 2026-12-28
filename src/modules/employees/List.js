@@ -8,18 +8,29 @@ import RecordList, {
   useToggleActive,
 } from "../../components/RecordList";
 import { open } from "../../navigation/params";
+import { canAny } from "../../utils/listPermissions";
 import { personFullName } from "../people/List";
 import { fileUrl } from "../trademarks/fileUrl";
 
 /**
  * Listado de empleados (Employees.js + employees/List.js de la web): foto, documento, nombre, área y cargo.
- * La tarjeta abre la hoja con Editar, Visualizar y Desactivar o Activar.
+ * La tarjeta abre la hoja con Editar, Visualizar, lo que se le asigna (sedes, zonas, sucursales, bodegas y marcas) y
+ * Desactivar o Activar.
  * El backend permite ordenar por id, start_date, end_date... (EmployeeAllRequest).
  */
 const SORTS = [
   { column: "id", label: "ID" },
   { column: "start_date", label: "Fecha de inicio" },
   { column: "end_date", label: "Fecha de fin" },
+];
+
+// Lo que se le asigna a un empleado: cada acción con los permisos de sus propias rutas (basta uno)
+const ASSIGNMENTS = [
+  { path: "headquarters", icon: "home", label: "Sedes", permissions: ["employees.headquarter.assign", "employees.headquarter.remove"] },
+  { path: "zoning", icon: "map", label: "Zonas y subzonas", permissions: ["employees.zoning.assign", "employees.zoning.remove"] },
+  { path: "branches", icon: "map-pin", label: "Sucursales a cargo", permissions: ["branches.employee.assign", "branches.employee.remove"] },
+  { path: "warehouses", icon: "archive", label: "Bodegas", permissions: ["employees.warehouse.assign", "employees.warehouse.remove"] },
+  { path: "trademarks", icon: "tag", label: "Marcas", permissions: ["employees.trademark.assign", "employees.trademark.remove"] },
 ];
 
 const EmployeeList = () => {
@@ -81,6 +92,12 @@ const EmployeeList = () => {
         disabled: inactive || !can("employees.find"),
         onPress: () => open(router, "/employees/view", { id: employee.id }),
       },
+      ...ASSIGNMENTS.map(({ path, icon, label, permissions }) => ({
+        icon,
+        label,
+        disabled: inactive || !can("employees.find") || !canAny(can, permissions),
+        onPress: () => open(router, `/employees/${path}`, { id: employee.id }),
+      })),
       inactive
         ? {
             icon: "rotate-ccw",

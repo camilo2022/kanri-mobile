@@ -130,7 +130,7 @@ const useReport = (reportId) => {
   }, [report])
 
   // Catálogo de un modelo (o de un padre concreto, para los filtros dependientes). Cada catálogo se pide una vez
-  const loadCatalog = async (key, dependencyValues = null) => {
+  const loadCatalog = async (key, dependencyValues = null, params = {}) => {
     const values = Array.isArray(dependencyValues) ? dependencyValues : dependencyValues !== null ? [dependencyValues] : [null]
     const [modelKey, modelConfig] = Object.entries(models).find(([, value]) => value.model === key) ?? []
     if (!modelConfig) return
@@ -140,7 +140,7 @@ const useReport = (reportId) => {
       loadedCatalogs.current.add(cacheKey)
       const url = value !== null ? modelConfig.url.replace(/\{[^}]+\}/, String(value)) : modelConfig.url
       try {
-        const body = await ReportsService.fetchUrl(url)
+        const body = await ReportsService.fetchUrl(url, params)
         const items = Array.isArray(body.data?.[modelKey]) ? body.data[modelKey] : []
         const aux = items.reduce((acc, item) => {
           acc[item.id] = { id: item.id, ...(!item.person ? { name: item.name, description: item.description } : { person: item.person }) }
@@ -169,7 +169,7 @@ const useReport = (reportId) => {
       const item = filters[key]
       const modelConfig = item && models[item.data]
       if (!modelConfig || modelConfig.param) return
-      loadCatalog(modelConfig.model)
+      loadCatalog(modelConfig.model, null, item.params)
     })
   }, [config, visibleFilterKeys]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -182,7 +182,7 @@ const useReport = (reportId) => {
       const dependency = getDependencyConfig(item)
       const values = dependency ? selectedFilters[dependency.parentKey] || [] : []
       if (!values.length) return
-      loadCatalog(modelConfig.model, values)
+      loadCatalog(modelConfig.model, values, item.params)
     })
   }, [config, visibleFilterKeys, selectedFilters]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -237,13 +237,18 @@ const useReport = (reportId) => {
 
   // Cambiar un padre limpia a sus hijos dependientes (igual que handleFilterChange de la web)
   const changeFilter = (key, values) => {
-    const parentModel = models[filters[key]?.data]?.model
     setSelectedFilters((prev) => {
       const next = { ...prev, [key]: values }
-      Object.entries(filters).forEach(([childKey, child]) => {
-        const childConfig = models[child.data]
-        if (childConfig?.param && childConfig.param === parentModel) next[childKey] = []
-      })
+      const clearChildren = (parentKey) => {
+        const parentModel = models[filters[parentKey]?.data]?.model
+        Object.entries(filters).forEach(([childKey, child]) => {
+          const childConfig = models[child.data]
+          if (!childConfig?.param || childConfig.param !== parentModel) return
+          next[childKey] = []
+          clearChildren(childKey)
+        })
+      }
+      clearChildren(key)
       return next
     })
   }

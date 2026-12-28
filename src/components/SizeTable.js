@@ -9,8 +9,8 @@ import { radius } from '../theme/layout'
  * Si no cabe en el ancho, se desliza hacia los lados.
  *
  * @param {Array<{id: string|number, name: string}>} sizes - columnas
- * @param {Array<{key: string, label: string, values?: Object, total?: number, strong?: boolean, cell?: (size) => node}>} rows
- *   `values` = cantidad por id de talla; `total` = si no se manda, se suma; `cell` = reemplaza el número de una celda
+ * @param {Array<{key: string, label: string, values?: Object, total?: number, totalText?: string, strong?: boolean, cell?: (size) => node}>} rows
+ *   `values` = cantidad por id de talla; `total` = si no se manda, se suma (`totalText` lo reemplaza por un texto, como un porcentaje); `cell` = reemplaza el número de una celda
  *   (por ejemplo, un campo para escribir la cantidad); `strong` = fila resaltada (el saldo, el total)
  * @param {number} [labelWidth] - ancho de la columna del concepto
  * @param {number} [cellWidth] - ancho de cada talla
@@ -65,7 +65,7 @@ const SizeTable = ({ sizes, rows, labelWidth = 84, cellWidth = 46 }) => {
                 )
               })}
               <View style={[styles.cell, styles.last, { width: totalWidth }]}>
-                <Text style={styles.bold}>{Number(total).toLocaleString('es-CO')}</Text>
+                <Text style={styles.bold}>{row.totalText ?? Number(total).toLocaleString('es-CO')}</Text>
               </View>
             </View>
           )

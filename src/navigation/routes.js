@@ -29,6 +29,24 @@ export const ROUTES = {
   '/management/production': '/management/production',
   '/dashboards': '/dashboards', // Tableros: tablero hora a hora de los turnos de un proceso
   '/notification_types': '/notification_types', // Eventos: alertas de notificación por evento
+  // Módulo comercial (cada uno vive en src/app/(app)/<ruta>); subzonas, razones sociales, sucursales y sedes se abren desde su padre
+  '/zones': '/zones',
+  '/customers': '/customers',
+  '/maps': '/maps', // Mapas: sucursales, visitas y recorrido
+  '/levels': '/levels',
+  '/ranges': '/ranges',
+  '/rankings/levels': '/levels',
+  '/rankings/ranges': '/ranges',
+  '/warehouses': '/warehouses',
+  '/enterprises': '/enterprises',
+  '/visits': '/visits',
+  '/orders': '/orders',
+  '/budgets': '/budgets',
+  '/inventories': '/inventories',
+  '/filter': '/filter',
+  '/dispatch_orders': '/dispatch_orders',
+  '/carriers': '/carriers', // Transportadoras
+  '/package_types': '/package_types', // Tipos de empaque
 
   ...Object.fromEntries(Object.keys(CATALOGS).map((key) => [`/${key}`, `/${key}`])),
 }

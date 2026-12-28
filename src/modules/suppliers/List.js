@@ -37,7 +37,7 @@ import MoreDots from '../../components/MoreDots'
  */
 const BASE_PATH = '/supplier_types/suppliers'
 const PERM = 'supplier_types.suppliers.'
-const SORTS = [{ column: 'id', label: 'ID' }, { column: 'name', label: 'Nombre' }, { column: 'description', label: 'Descripción' }]
+const SORTS = [{ column: 'id', label: 'ID' }, { column: 'name', label: 'Nombre' }, { column: 'description', label: 'Descripción' }, { column: 'code', label: 'Código' }]
 const EXTRAS = [
   { key: 'settings.code', label: 'Código', type: 'text' },
 ]

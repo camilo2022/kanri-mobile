@@ -40,6 +40,7 @@ const makeStyles = (t) => ({
   },
   utilizeLabel: { fontFamily: font.interBold, fontSize: 10, letterSpacing: 0.6, color: t.gray500 },
   utilizeInput: { fontFamily: font.montserratBold, fontSize: 16, color: t.textEmphasis, padding: 0, paddingVertical: 2 },
+  rollNote: { fontFamily: font.inter, fontSize: 12, color: t.gray700, marginTop: 8 },
   inlineAction: { minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' },
   errorBox: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, marginTop: 8 },
   errorText: { flex: 1, fontFamily: font.inter, fontSize: 12, color: t.danger },
@@ -154,6 +155,12 @@ const RollRow = ({ item, fabricLabel, error, onUtilized, onRemove }) => {
           selectTextOnFocus
         />
       </View>
+      {item.real !== null && item.real !== undefined ? <Text style={styles.rollNote}>Utilizado real: {item.real} m</Text> : null}
+      {(item.from ?? []).map((origin, position) => (
+        <Text key={position} style={styles.rollNote}>
+          {origin.quantity} m vienen de la referencia {origin.reference}
+        </Text>
+      ))}
       <ErrorList messages={error} />
     </View>
   )

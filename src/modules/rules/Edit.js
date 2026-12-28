@@ -23,6 +23,7 @@ import {
   locksOf,
   measurementOfScope,
   parseList,
+  optionsWithSaved,
   productFieldsOf,
   relationsOf,
   scopeFieldsOf,
@@ -102,7 +103,7 @@ const RuleEdit = ({ id }) => {
   usePageAction('Editar Regla')
 
   const scopeFields = useMemo(() => scopeFieldsOf(item, models ?? {}), [item, models])
-  const productFields = useMemo(() => productFieldsOf(item, models ?? {}), [item, models])
+  const productFields = useMemo(() => productFieldsOf(item, models ?? {}, rule), [item, models, rule])
   const relations = useMemo(() => relationsOf(catalogs, productFields, models ?? {}), [catalogs, productFields, models])
 
   // Carga el catálogo de un campo; si la url tiene {id} (campo hijo), usa el valor del padre
@@ -379,7 +380,7 @@ const RuleEdit = ({ id }) => {
 
           {productFields.length === 0 ? <Text style={styles.hint}>No hay campos configurados. Configúralos desde Reglas.</Text> : null}
           {productFields.map((f) => {
-            const waiting = !!f.param && !product[f.param]
+            const waiting = !!f.param && !product[f.param] && !product[f.key]
             const locked = !!lockedBy[f.key]
             return (
               <SelectField
@@ -388,14 +389,14 @@ const RuleEdit = ({ id }) => {
                 label={f.label}
                 aside={
                   <Text style={styles.weight}>
-                    +{f.weight || 1} {f.weight === 1 ? 'punto' : 'puntos'}
+                    +{f.weight ?? 1} {f.weight === 1 ? 'punto' : 'puntos'}
                   </Text>
                 }
                 disabled={waiting || locked}
                 errors={errors[`relations.${f.key}`]}
                 value={product[f.key] ?? ''}
                 onChange={(next) => changeProduct(f.key, next ?? '')}
-                options={(catalogs[f.key] ?? []).map((o) => ({ label: o.label, value: o.value }))}
+                options={optionsWithSaved(f, catalogs[f.key] ?? [], rule).map((o) => ({ label: o.label, value: o.value }))}
                 placeholder={waiting ? `Primero elige ${models[f.param]?.label}` : 'Seleccione una opción'}
               />
             )

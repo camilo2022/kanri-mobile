@@ -266,7 +266,7 @@ const SupplyList = ({ supplyTypeId, typeName }) => {
       />
 
       <BusyOverlay busy={excel.busy} />
-      <ImportReportModal report={excel.report} onClose={excel.closeReport} />
+      <ImportReportModal report={excel.report} onClose={excel.closeReport} onDownload={excel.downloadReport} />
 
       <DropdownMenu visible={sortMenu} onClose={() => setSortMenu(false)}>
         {SORTS.map((item) => {

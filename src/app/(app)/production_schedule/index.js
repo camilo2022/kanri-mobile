@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { RefreshControl, ScrollView, Text, View } from 'react-native'
+import { FlatList, RefreshControl, Text, View } from 'react-native'
 import Spinner from '../../../components/Spinner'
 import Feather from '@expo/vector-icons/Feather'
-import { useToast } from '../../../context/ToastContext'
 import { usePageAction } from '../../../context/ChromeContext'
 import { useStyles, useTheme } from '../../../theme/ThemeContext'
 import { font } from '../../../theme/fonts'
@@ -16,6 +15,7 @@ import {
   scheduleParams,
   validateRange,
 } from '../../../modules/productionSchedule/scheduleModel'
+import ErrorState from '../../../components/ErrorState'
 import { NAV_SPACE } from '../../../theme/layout'
 
 /**
@@ -25,6 +25,7 @@ import { NAV_SPACE } from '../../../theme/layout'
  */
 const makeStyles = (t) => ({
   scroll: { paddingHorizontal: 12, paddingBottom: 40 + NAV_SPACE, gap: 14 },
+  header: { gap: 14 },
   intro: { fontFamily: font.inter, fontSize: 13, color: t.textMuted },
   count: { fontFamily: font.inter, fontSize: 12, color: t.textMuted },
   center: { alignItems: 'center', paddingVertical: 40, gap: 10 },
@@ -35,7 +36,6 @@ const makeStyles = (t) => ({
 const ScheduleScreen = () => {
   const styles = useStyles(makeStyles)
   const { theme } = useTheme()
-  const toast = useToast()
 
   usePageAction('Cronograma de producción')
 
@@ -43,32 +43,34 @@ const ScheduleScreen = () => {
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
   const [processIds, setProcessIds] = useState([])
-  // Tipologías elegidas ("procesoId_tipologiaId") y agrupación: se aplican al instante, sin volver a consultar
+  // Tipologías elegidas ("procesoId_tipologiaId"): se aplican con Consultar, como los demás filtros. La agrupación es al instante
   const [typologyKeys, setTypologyKeys] = useState([])
   const [grouped, setGrouped] = useState(false)
   const [errors, setErrors] = useState({})
 
   const [processes, setProcesses] = useState([])
+  const [processesError, setProcessesError] = useState(null) // no se pudieron cargar los procesos: se muestra con Reintentar
+  const [queryError, setQueryError] = useState(null) // la última consulta falló (sin ser un error de las fechas)
   const [orders, setOrders] = useState(null) // null = todavía no se ha consultado (la web muestra "Elige los criterios")
   const [applied, setApplied] = useState(null) // filtros de la última consulta exitosa
   const [loading, setLoading] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
 
   // Lista de procesos para los chips (solo los que van en producción, como la web)
-  useEffect(() => {
-    let active = true
-    ProductionScheduleService.processes({ in_production_order: true, with_typologies: 1 })
-      .then((response) => {
-        if (!active) return
-        setProcesses(processCatalogOf(Array.isArray(response.data?.processes) ? response.data.processes : []))
-      })
-      .catch((error) => {
-        if (active) toast.error(error?.error?.message ?? error?.message ?? 'No se pudieron cargar los procesos')
-      })
-    return () => {
-      active = false
+  const loadProcesses = useCallback(async () => {
+    setProcessesError(null)
+    try {
+      const response = await ProductionScheduleService.processes({ in_production_order: true, with_typologies: 1 })
+      setProcesses(processCatalogOf(Array.isArray(response.data?.processes) ? response.data.processes : []))
+    } catch (error) {
+      setProcessesError(error?.error?.message ?? error?.message ?? 'No se pudieron cargar los procesos.')
     }
-  }, [toast])
+  }, [])
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    loadProcesses()
+  }, [loadProcesses])
 
   // Pide las órdenes con los filtros dados; los filtros aplicados solo se guardan si la consulta sale bien
   const consult = useCallback(
@@ -79,15 +81,19 @@ const ScheduleScreen = () => {
         setOrders(response.data?.production_orders ?? [])
         setApplied(criteria)
         setErrors({})
+        setQueryError(null)
       } catch (error) {
-        // El 422 trae los errores por campo (fechas); el resto, un mensaje para el toast
-        if (error?.errors) setErrors(error.errors)
-        toast.error(error?.error?.message ?? error?.message ?? 'No se pudo consultar la programación')
+        // Lo de una consulta anterior no se deja a la vista: el error de las fechas va en su campo y cualquier otro, en pantalla
+        setOrders(null)
+        setApplied(null)
+        setErrors(error?.errors ?? {})
+        const inDates = error?.errors?.start_date || error?.errors?.end_date
+        setQueryError(inDates ? null : (Object.values(error?.errors ?? {}).flat()[0] ?? error?.error?.message ?? error?.message ?? 'No se pudo consultar la programación.'))
       } finally {
         setLoading(false)
       }
     },
-    [toast],
+    [],
   )
 
   const onSearch = () => {
@@ -97,7 +103,7 @@ const ScheduleScreen = () => {
     const range = orderedRange({ startDate, endDate })
     setStartDate(range.startDate)
     setEndDate(range.endDate)
-    consult({ ...range, processIds })
+    consult({ ...range, processIds, typologyKeys })
   }
 
   const onRefresh = async () => {
@@ -109,11 +115,12 @@ const ScheduleScreen = () => {
 
   // Filtra por fecha y proceso detalle por detalle (el backend devuelve la orden completa) y agrupa por día
   const days = useMemo(
-    () => (applied && orders ? buildSchedule(orders, { ...applied, typologyKeys }, processes) : []),
-    [orders, applied, processes, typologyKeys],
+    () => (applied && orders ? buildSchedule(orders, applied, processes) : []),
+    [orders, applied, processes],
   )
 
-  const renderResults = () => {
+  // Lo que va debajo de los filtros cuando no hay días que listar
+  const renderEmpty = () => {
     if (loading && !refreshing) {
       return (
         <View style={styles.center}>
@@ -124,6 +131,8 @@ const ScheduleScreen = () => {
       )
     }
 
+    if (queryError) return <ErrorState error={queryError} onRetry={onSearch} />
+
     if (orders === null) {
       return (
         <View style={styles.center}>
@@ -133,61 +142,64 @@ const ScheduleScreen = () => {
       )
     }
 
-    if (days.length === 0) {
-      return (
-        <View style={styles.center}>
-          <Feather name="search" size={40} color={theme.gray400} />
-          <Text style={styles.emptyText}>No hay programaciones asociadas</Text>
-        </View>
-      )
-    }
-
     return (
-      <>
-        <Text style={styles.count}>
-          {days.length} {days.length === 1 ? 'día' : 'días'} con programación · ordenados por fecha
-        </Text>
-        {days.map((day) => (
-          <ScheduleDay key={day.date} day={day} grouped={grouped} />
-        ))}
-      </>
+      <View style={styles.center}>
+        <Feather name="search" size={40} color={theme.gray400} />
+        <Text style={styles.emptyText}>No hay programaciones asociadas</Text>
+      </View>
     )
   }
 
+  if (processesError) return <ErrorState error={processesError} onRetry={loadProcesses} />
+
+  // Lista virtual: un rango de años tiene cientos de días y solo se dibujan los cercanos a la pantalla
   return (
-    <ScrollView
+    <FlatList
+      data={loading && !refreshing ? [] : days}
+      keyExtractor={(day) => day.date}
+      renderItem={({ item }) => <ScheduleDay day={item} grouped={grouped} />}
+      initialNumToRender={2}
+      maxToRenderPerBatch={2}
+      windowSize={7}
       contentContainerStyle={styles.scroll}
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
       refreshControl={applied ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} /> : undefined}
-    >
-      <Text style={styles.intro}>Administra las programaciones disponibles por rango de fechas y proceso.</Text>
+      ListHeaderComponent={
+        <View style={styles.header}>
+          <Text style={styles.intro}>Administra las programaciones disponibles por rango de fechas y proceso.</Text>
 
-      <ScheduleFilters
-        startDate={startDate}
-        endDate={endDate}
-        onStartDate={(value) => {
-          setStartDate(value)
-          setErrors({})
-        }}
-        onEndDate={(value) => {
-          setEndDate(value)
-          setErrors({})
-        }}
-        processes={processes}
-        processIds={processIds}
-        onProcessIds={setProcessIds}
-        typologyKeys={typologyKeys}
-        onTypologyKeys={setTypologyKeys}
-        grouped={grouped}
-        onGrouped={setGrouped}
-        errors={errors}
-        loading={loading}
-        onSearch={onSearch}
-      />
-
-      {renderResults()}
-    </ScrollView>
+          <ScheduleFilters
+            startDate={startDate}
+            endDate={endDate}
+            onStartDate={(value) => {
+              setStartDate(value)
+              setErrors({})
+            }}
+            onEndDate={(value) => {
+              setEndDate(value)
+              setErrors({})
+            }}
+            processes={processes}
+            processIds={processIds}
+            onProcessIds={setProcessIds}
+            typologyKeys={typologyKeys}
+            onTypologyKeys={setTypologyKeys}
+            grouped={grouped}
+            onGrouped={setGrouped}
+            errors={errors}
+            loading={loading}
+            onSearch={onSearch}
+          />
+          {!loading && days.length > 0 ? (
+            <Text style={styles.count}>
+              {days.length} {days.length === 1 ? 'día' : 'días'} con programación · ordenados por fecha
+            </Text>
+          ) : null}
+        </View>
+      }
+      ListEmptyComponent={renderEmpty}
+    />
   )
 }
 

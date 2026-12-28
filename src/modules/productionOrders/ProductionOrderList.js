@@ -18,6 +18,7 @@ import StatusPill from '../../components/StatusPill'
 import useCrudList from '../../hooks/useCrudList'
 import ProductionOrdersService from '../../services/productionOrders.service'
 import useOpenPdf from '../../hooks/useOpenPdf'
+import { SHEET_STATUSES_WITH_LOTS } from '../technicalSheets/sheetModel'
 import { DESTINATIONS, curveDetail, referenceOf, statusTone, totalOf } from './productionOrderModel'
 import ErrorState from '../../components/ErrorState'
 
@@ -222,8 +223,8 @@ const OrderListBody = ({ sheet, productId }) => {
       />
     </ScrollView>
 
-    {/* Crear orden: solo con el permiso de guardar, como la web (technical_sheets.production_orders.store) */}
-    {can('technical_sheets.production_orders.store') ? (
+    {/* Crear orden: con el permiso de guardar y solo si la ficha está En revisión o Aprobado, como la web */}
+    {can('technical_sheets.production_orders.store') && SHEET_STATUSES_WITH_LOTS.includes(sheet.status) ? (
       <Fab label="Crear Orden" onPress={() => open(router, '/products/orders/create', { id: productId })} />
     ) : null}
 

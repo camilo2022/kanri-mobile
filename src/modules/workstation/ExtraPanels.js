@@ -124,7 +124,7 @@ export const SiblingsCard = ({ siblings }) => {
       <CardHead icon="layers" tint="purple" title="Esta referencia en otros módulos" />
       <View>
         {siblings.map((sibling) => {
-          const done = Object.values(sibling.settings?.produced ?? {}).reduce((total, units) => total + Number(units), 0)
+          const done = Object.values(sibling.produced ?? {}).reduce((total, units) => total + Number(units), 0)
           const goal = sibling.settings?.scheduled?.units
           const status = siblingStatus(sibling)
           return (

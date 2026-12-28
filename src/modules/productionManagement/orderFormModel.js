@@ -7,9 +7,9 @@ import {
   SUPPLY_MODEL,
   checksOf,
   dateLockedOf,
-  orderDetailsOf,
   unworkedOf,
 } from './productionModel'
+import { REQUIRED_MESSAGE } from '../../utils/required'
 
 /**
  * Lógica pura del editor completo de una orden de producción (lo que la web hace dentro de ProductionOrderRow.js y
@@ -235,15 +235,11 @@ export const applyBuilder = (builder, row, total) => {
   }
 }
 
-/** Siguiente lote libre de la ficha: la primera letra desde la A que no esté usada (getNextCut de la web). */
-export const nextCutOf = (sheet) => {
-  const used = (sheet?.production_orders ?? [])
-    .map((order) => String(order.cut ?? '').trim().toUpperCase())
-    .filter(Boolean)
-  let code = 0
-  while (used.includes(String.fromCharCode(65 + code))) code += 1
-  return String.fromCharCode(65 + code)
-}
+/**
+ * Letra del próximo lote de la ficha: la calcula el backend (`next_cut` de find: cuenta también los lotes eliminados, que
+ * la pantalla no ve). null cuando la referencia ya usó la Z.
+ */
+export const nextCutOf = (sheet) => sheet?.next_cut ?? null
 
 /** Colores de una tela: los `color_id` del insumo, etiquetados "código - nombre" como la web. */
 export const colorOptionsOf = (fabric) =>
@@ -268,86 +264,96 @@ export const formOf = ({ order, sheet, checksCatalog = {}, processes = [], sizes
   programationTouched: false,
 })
 
+// Filas de curva elegidas en pantalla, con sus cantidades como número
+const curveRowsOf = (form) => form.curve.filter((row) => row.reference_id !== null && row.reference_id !== undefined)
+
+const rowSizes = (quantities) => quantities.map((size) => ({ id: size.id ?? null, size_id: size.size_id, quantity: Number(size.quantity ?? 0) }))
+
+const processDetail = (item) => ({
+  id: item.id ?? null,
+  destination: null,
+  model_id: item.model_id,
+  model_type: PROCESS_MODEL,
+  settings: { date: item.date || null },
+})
+
+/** Cuerpo de POST /management/production/save para crear un lote: todo lo de la pantalla. De settings solo la prioridad. */
+const createPayloadOf = (sheet, form) => ({
+  id: null,
+  technical_sheet_id: sheet.id,
+  cut: form.cut,
+  status: form.status,
+  production_place: form.production_place,
+  supplier_id: form.production_place === PLACE.SATELITE ? form.supplier_id : null,
+  priority: form.priority,
+  color_id: form.color_id ?? null,
+  settings: { priority_checks: form.checks },
+  reasigned_curve: false,
+  production_order_details: [
+    ...(form.fabric_id ? [{ id: null, destination: null, model_id: form.fabric_id, model_type: SUPPLY_MODEL }] : []),
+    ...curveRowsOf(form).map((row) => ({ id: null, destination: row.destination, model_id: row.reference_id, model_type: PRODUCT_MODEL, sizes: rowSizes(row.quantities) })),
+    ...Object.values(form.programation)
+      .filter((item) => item?.date)
+      .map(processDetail),
+  ],
+})
+
 /**
- * Cuerpo de POST /management/production/save, como el armado de la web: la tela (se reemplaza el modelo del
- * detalle de tela o se agrega uno), la curva (si se tocó; si no, los detalles de producto guardados), los procesos
- * (si se tocó alguna fecha, todos los del catálogo; si no, los guardados) y el resto de detalles tal cual.
+ * Cuerpo para editar un lote guardado (buildOrderPayload de la web): su id y solo lo que cambió. De la curva, por destino,
+ * las tallas modificadas; de los procesos, las fechas cambiadas o quitadas. null si no cambió nada.
  */
-export const fullPayloadOf = (order, sheet, form) => {
-  const details = order ? orderDetailsOf(order) : []
-  let supply = details.find((detail) => detail.model_type === SUPPLY_MODEL) ?? null
-  if (form.fabric_id) {
-    supply = supply
-      ? { ...supply, model_id: form.fabric_id }
-      : { id: null, destination: null, model_id: form.fabric_id, model_type: SUPPLY_MODEL }
+const changesPayloadOf = (order, form, original) => {
+  const payload = {}
+  ;['status', 'priority', 'production_place', 'supplier_id', 'color_id'].forEach((field) => {
+    if ((form[field] ?? null) !== (original[field] ?? null)) payload[field] = form[field] ?? null
+  })
+  if (JSON.stringify(form.checks) !== JSON.stringify(original.checks)) payload.settings = { priority_checks: form.checks }
+
+  const details = []
+  if (form.fabric_id && form.fabric_id !== original.fabric_id) {
+    details.push({ id: order.fabric?.id ?? null, destination: null, model_id: form.fabric_id, model_type: SUPPLY_MODEL })
   }
+  curveRowsOf(form).forEach((row) => {
+    const before = original.curve.find((item) => item.destination === row.destination)
+    const changed = row.quantities.filter((size) => Number(size.quantity ?? 0) !== Number(before?.quantities.find((item) => item.size_id === size.size_id)?.quantity ?? 0))
+    if (row.id ? !changed.length && row.reference_id === before?.reference_id : !changed.length) return
+    details.push({ id: row.id ?? null, destination: row.destination, model_id: row.reference_id, model_type: PRODUCT_MODEL, sizes: rowSizes(changed) })
+  })
+  Object.values(form.programation)
+    .filter((item) => item && (item.date || null) !== (original.programation[item.model_id]?.date || null))
+    .forEach((item) => details.push(processDetail(item)))
+  if (details.length) payload.production_order_details = details
 
-  const products = form.curveTouched
-    ? form.curve
-        .filter((row) => row.reference_id !== null && row.reference_id !== undefined)
-        .map((row) => ({
-          id: row.id ?? null,
-          destination: row.destination,
-          model_id: row.reference_id,
-          model_type: PRODUCT_MODEL,
-          sizes: row.quantities
-            .filter((size) => size.size_id !== null)
-            .map((size) => ({ id: size.id ?? null, size_id: size.size_id, quantity: Number(size.quantity ?? 0) })),
-        }))
-    : details.filter((detail) => detail.model_type === PRODUCT_MODEL)
-
-  const processes = form.programationTouched
-    ? Object.values(form.programation)
-        .filter(Boolean)
-        .map((item) => ({
-          id: item.id ?? null,
-          destination: null,
-          model_id: item.model_id,
-          model_type: PROCESS_MODEL,
-          settings: { date: item.date || null },
-        }))
-    : details.filter((detail) => detail.model_type === PROCESS_MODEL)
-
-  const others = details.filter((detail) => ![SUPPLY_MODEL, PRODUCT_MODEL, PROCESS_MODEL].includes(detail.model_type))
-
-  return {
-    id: order?.id ?? null,
-    technical_sheet_id: sheet.id,
-    cut: form.cut,
-    status: form.status,
-    production_place: form.production_place,
-    supplier_id: form.production_place === PLACE.SATELITE ? form.supplier_id : null,
-    priority: form.priority,
-    color_id: form.color_id ?? null,
-    settings: { ...(order?.settings ?? {}), priority_checks: form.checks },
-    reasigned_curve: false,
-    production_order_details: [...(supply ? [supply] : []), ...products, ...processes, ...others],
-  }
+  return Object.keys(payload).length ? { id: order.id, ...payload } : null
 }
+
+/** Cuerpo del guardado: completo si el lote es nuevo; si ya existe, solo lo que cambió (null = sin cambios). */
+export const savePayloadOf = (order, sheet, form, original) => (order ? changesPayloadOf(order, form, original) : createPayloadOf(sheet, form))
 
 /**
  * Validaciones de ProductionOrderSaveRequest que se revisan antes de enviar, con los mismos mensajes del backend:
- * estado, lugar, proveedor si es satélite, prioridad, lote, tela, curva y "Es obligatorio ingresar curva." en un
- * destino nuevo con referencia y sin unidades.
+ * estado, lugar, proveedor si es satélite y, en un lote nuevo, prioridad, letra, color, tela y curva ("Es obligatorio ingresar
+ * curva." en un destino con referencia y sin unidades). Al editar, lo que no se manda se conserva.
  */
 export const formErrorsOf = (order, sheet, form) => {
   const errors = {}
   const required = (field) => {
-    errors[field] = ['Es obligatorio.']
+    errors[field] = [REQUIRED_MESSAGE]
   }
   if (!form.status) required('status')
   if (!form.production_place) required('production_place')
-  if (form.production_place === PLACE.SATELITE && !form.supplier_id) required('supplier_id')
+  if (form.production_place === PLACE.SATELITE && !form.supplier_id) errors.supplier_id = ['Debes elegir el satélite.']
+  if (order) return errors
   if (!form.priority) required('priority')
-  if (!form.cut) required('cut')
-  const payload = fullPayloadOf(order, sheet, form)
-  const details = payload.production_order_details
+  if (!form.color_id) required('color_id')
+  if (!form.cut) errors.cut = ['No se pueden crear más lotes: esta referencia ya usó el lote Z.']
+  const details = createPayloadOf(sheet, form).production_order_details
   if (!details.some((detail) => detail.model_type === SUPPLY_MODEL)) required('fabric_id')
   const products = details.filter((detail) => detail.model_type === PRODUCT_MODEL)
   if (products.length === 0) required('curve')
   products.forEach((detail) => {
     const total = (detail.sizes ?? []).reduce((sum, size) => sum + Number(size.quantity ?? 0), 0)
-    if (total === 0 && detail.id === null) errors[`curve.${detail.destination}`] = ['Es obligatorio ingresar curva.']
+    if (total === 0) errors[`curve.${detail.destination}`] = ['Es obligatorio ingresar curva.']
   })
   return errors
 }

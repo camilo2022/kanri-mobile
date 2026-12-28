@@ -9,6 +9,7 @@
  * Funciones puras: no tocan la pantalla.
  */
 import { changedFields } from '../../../utils/changedFields'
+import traceLines from '../../../utils/traceLines'
 import { MODEL_PIECE, MODEL_PRODUCT, MODEL_SUPPLY, STROKES_PHOTO } from './productionOrderFormModel'
 
 const number = (value) => Number(value ?? 0) || 0
@@ -37,7 +38,11 @@ const savedProducts = (details) =>
       .filter((detail) => withQuantity(detail.production_order_detail_quantities).length > 0)
       .map((detail) => [
         detail.destination,
-        { model_id: Number(detail.model_id), canon: canonical(detail.production_order_detail_quantities) },
+        {
+          model_id: Number(detail.model_id),
+          canon: canonical(detail.production_order_detail_quantities),
+          sizeIds: withQuantity(detail.production_order_detail_quantities).map((size) => Number(size.size_id)),
+        },
       ]),
   )
 
@@ -63,8 +68,9 @@ export const detailElements = ({ curves, rows, pieces, rolls, order, fabricId, f
         model_id: now.model_id,
         model_type: MODEL_PRODUCT,
         sizes: Object.values(now.sizes)
-          .filter((size) => size.quantity !== 0)
-          .map((size) => ({ id: size.id, size_id: size.size_id, quantity: size.quantity })),
+          // Una talla guardada que quedó en 0 viaja en 0: si no llega, el backend da por hecho que conserva sus unidades
+          .filter((size) => number(size.quantity) !== 0 || before?.sizeIds.includes(Number(size.size_id)))
+          .map((size) => ({ id: size.id, size_id: size.size_id, quantity: number(size.quantity) })),
       })
     } else if (!now && before) {
       removed.push({ model_type: MODEL_PRODUCT, model_id: before.model_id, destination })
@@ -117,7 +123,7 @@ export const detailElements = ({ curves, rows, pieces, rolls, order, fabricId, f
   return { details, removed }
 }
 
-const lines = (settings) => sorted((settings ?? []).map((item) => `${number(item.large)}|${number(item.quantity)}`))
+const lines = (settings) => sorted(traceLines(settings).map((item) => `${number(item.large)}|${number(item.quantity)}`))
 
 const sameNumber = (a, b) => number(a) === number(b)
 

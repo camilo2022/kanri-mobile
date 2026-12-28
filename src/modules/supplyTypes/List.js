@@ -7,6 +7,7 @@ import { useAuth } from '../../context/AuthContext'
 import { useConfirm } from '../../context/ConfirmContext'
 import { useToast } from '../../context/ToastContext'
 import { usePageAction } from '../../context/ChromeContext'
+import childrenNotice from '../../utils/childrenNotice'
 import useCrudList from '../../hooks/useCrudList'
 import { open } from '../../navigation/params'
 import { supplyTypesService } from '../../services/supplyTypes.service'
@@ -96,6 +97,7 @@ const SupplyTypeList = () => {
       title: `${active ? 'Desactivar' : 'Activar'} Tipo de Insumo`,
       message: `Estás a punto de ${verb} el tipo de insumo`,
       emphasis: row.name,
+      note: childrenNotice(active ? row.active_supplies : row.restorable_supplies, { active, one: 'insumo', many: 'insumos' }),
       question: '¿Deseas continuar?',
       confirmText: `Sí, ${verb}`,
       cancelText: 'No, cancelar',
@@ -126,10 +128,10 @@ const SupplyTypeList = () => {
       {
         icon: 'package',
         label: 'Gestionar insumos',
-        disabled: !settings.has_supplies || !can(`${PERM}supplies.all`),
+        disabled: inactive || !settings.has_supplies || !can(`${PERM}supplies.all`),
         onPress: () => open(router, '/supply_types/supplies', { id: row.id, name: row.name }),
       },
-      { icon: 'settings', label: 'Configuraciones', disabled: !can(`${PERM}settings`), onPress: () => open(router, '/supply_types/settings', { id: row.id }) },
+      { icon: 'settings', label: 'Configuraciones', disabled: inactive || !can(`${PERM}settings`), onPress: () => open(router, '/supply_types/settings', { id: row.id }) },
       { icon: 'download', label: 'Descargar información (Excel)', disabled: !canManage || !can(`${PERM}supplies.export`), onPress: () => excel.download(row) },
       { icon: 'upload', label: 'Cargar información (Excel)', disabled: !canManage || !can(`${PERM}supplies.import`), onPress: () => excel.upload(row) },
       inactive
@@ -225,7 +227,7 @@ const SupplyTypeList = () => {
       />
 
       <BusyOverlay busy={excel.busy} />
-      <ImportReportModal report={excel.report} onClose={excel.closeReport} />
+      <ImportReportModal report={excel.report} onClose={excel.closeReport} onDownload={excel.downloadReport} />
 
       <DropdownMenu visible={sortMenu} onClose={() => setSortMenu(false)}>
         {SORTS.map((item) => {

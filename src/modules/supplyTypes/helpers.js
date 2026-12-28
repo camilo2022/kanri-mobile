@@ -32,7 +32,8 @@ export const listFields = (supplyType) =>
 export const supplyValue = (field, supply) => {
   if (field.type === 'selectdinamic') {
     const related = supply[field.field]
-    const option = field.path ?? 'name'
+    // El proveedor se ve por su nombre (aunque el tipo se haya creado con la ruta del código)
+    const option = field.model === 'App\\Models\\Supplier' ? 'name' : (field.path ?? 'name')
     if (Array.isArray(related))
       return (
         related

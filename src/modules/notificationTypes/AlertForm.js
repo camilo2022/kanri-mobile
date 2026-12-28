@@ -419,7 +419,7 @@ const AlertForm = ({ eventKey, alertId }) => {
               ))}
               <InputField
                 icon="type"
-                label={isCreate ? 'Nombre de la alerta' : 'Notificación'}
+                label={isCreate ? 'Nombre de la alerta' : 'Alerta'}
                 required={isCreate}
                 upper
                 value={isCreate ? name : (alert?.name ?? '')}

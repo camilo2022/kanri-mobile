@@ -8,7 +8,7 @@ import ActionSheet from '../../components/ActionSheet'
 import MoreDots from '../../components/MoreDots'
 import PhotoViewer from '../products/PhotoViewer'
 import ProductionOrderCard from './ProductionOrderCard'
-import { ordersFor } from './productionModel'
+import { ORDER_STATUS, ordersFor } from './productionModel'
 
 /**
  * Ficha técnica dentro de la colección: referencia, código de la ficha, tipo de prenda, tono de lavado, tipo de bota,
@@ -119,7 +119,7 @@ const ProductionSheetCard = ({ sheet, status = 'all', levels = [], processes = [
         </View>
       ) : (
         <View style={styles.orders}>
-          {/* Como la web: una orden que ya recibió curva reasignada no muestra "Reasignar curva" */}
+          {/* Como la web: no se ofrece "Reasignar curva" si el lote ya recibió curva reasignada, está cancelado o ya se empezó a trabajar */}
           {orders.map((order) => (
             <ProductionOrderCard
               key={order.id}
@@ -130,7 +130,7 @@ const ProductionSheetCard = ({ sheet, status = 'all', levels = [], processes = [
               levels={levels}
               unworkedDates={unworkedDates}
               onEdit={onEditOrder ? () => onEditOrder(order) : null}
-              onReassign={onReassignOrder && !(order.reassignments?.length > 0) ? () => onReassignOrder(order) : null}
+              onReassign={onReassignOrder && !(order.reassignments?.length > 0) && order.status !== ORDER_STATUS.CANCELLED && !order.in_traceability ? () => onReassignOrder(order) : null}
             />
           ))}
         </View>

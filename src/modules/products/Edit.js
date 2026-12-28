@@ -11,11 +11,12 @@ import { font } from '../../theme/fonts'
 import Button from '../../components/Button'
 import { InputField, SelectField } from '../../components/forms'
 import PageCard from '../../components/PageCard'
+import { withCurrentOption } from '../../utils/currentOption'
+import SetProductsField, { garmentOption, isSetCategory } from './SetProductsField'
 import { NAV_SPACE } from '../../theme/layout'
 import FormScreen, { FormFooter, FormScroll } from '../../components/FormScreen'
 import { useDirty } from '../../hooks/useDiscardGuard'
-import useChangedFields from '../../hooks/useChangedFields'
-import { isEmpty, isNoChanges, NO_CHANGES_MESSAGE, noChangesMessage } from '../../utils/changedFields'
+import { changedFields, isEmpty, isNoChanges, NO_CHANGES_MESSAGE, noChangesMessage } from '../../utils/changedFields'
 
 /**
  * Editar un producto (Products > Edit.js de la web). Se envían `code`, `trademark_id` y `subcategory_id`. Como en
@@ -33,14 +34,14 @@ const makeStyles = (t) => ({
 
 // Las listas llegan con formato de la API; aquí se convierten a opciones { label, value } para los selectores
 const toOptions = (items, labelOf = (item) => item.name) =>
-  (items ?? []).map((item) => ({ label: String(labelOf(item) ?? ''), value: item.id }))
+  (items ?? []).map((item) => ({ label: String(labelOf(item) ?? ''), value: item.id, item }))
 
 const ProductEdit = ({ id }) => {
   const router = useRouter()
   const toast = useToast()
   const confirm = useConfirm()
   const styles = useStyles(makeStyles)
-  const [values, setValues] = useState({ code: '', trademark_id: null, category_id: null, subcategory_id: null })
+  const [values, setValues] = useState({ code: '', trademark_id: null, category_id: null, subcategory_id: null, products: [] })
   const [categories, setCategories] = useState([])
   // Guarda la categoría a la que pertenecen, para no mostrar subcategorías de otra categoría mientras carga
   const [subcategories, setSubcategories] = useState({ categoryId: null, items: [] })
@@ -50,8 +51,6 @@ const ProductEdit = ({ id }) => {
   const [saving, setSaving] = useState(false)
   // Salir con datos sin guardar pide confirmación (flecha, Atrás de Android y menú inferior)
   const dirty = useDirty(values, !loading)
-  // Copia de lo cargado: al guardar solo se manda lo que cambió
-  const changes = useChangedFields(values, !loading)
 
   usePageAction('Editar Producto')
 
@@ -62,14 +61,16 @@ const ProductEdit = ({ id }) => {
       try {
         const [categoryData, extra] = await Promise.all([ProductsService.categories(), ProductsService.find(id)])
         if (!active) return
-        setCategories(toOptions(categoryData.data?.categories))
         const record = extra.data?.product ?? {}
+        // Una categoría desactivada que el producto ya tenía se sigue viendo
+        setCategories(withCurrentOption(toOptions(categoryData.data?.categories), record.subcategory?.category?.[0]))
         setProduct(record)
         setValues({
           code: record.code ?? '',
           trademark_id: record.trademark_id ?? null,
           category_id: record.subcategory?.category?.[0]?.id ?? null,
           subcategory_id: record.subcategory_id ?? null,
+          products: (record.products ?? []).map(garmentOption),
         })
       } catch (error) {
         if (!active) return
@@ -115,12 +116,21 @@ const ProductEdit = ({ id }) => {
     setErrors((current) => ({ ...current, subcategory_id: undefined }))
   }
 
+  // Un producto de una categoría de conjuntos lleva sus prendas
+  const isSet = isSetCategory(categories.find((item) => item.value === values.category_id)?.item)
+  // La subcategoría desactivada que el producto ya tenía se conserva mientras no cambie de categoría
+  const savedCategory = product?.subcategory?.category?.[0]?.id
+  const subcategoryItems = subcategories.categoryId === values.category_id ? subcategories.items : []
+  const subcategoryOptions = values.category_id && values.category_id === savedCategory ? withCurrentOption(subcategoryItems, product?.subcategory) : subcategoryItems
+
   const save = async () => {
-    const payload = changes({
-      code: values.code,
-      trademark_id: values.trademark_id,
-      subcategory_id: values.subcategory_id,
-    })
+    const garments = isSet ? values.products.map((item) => item.value) : []
+    const payload = changedFields(
+      { code: values.code, trademark_id: values.trademark_id, subcategory_id: values.subcategory_id, products: garments },
+      { code: product.code ?? '', trademark_id: product.trademark_id ?? null, subcategory_id: product.subcategory_id ?? null, products: (product.products ?? []).map((item) => item.id) },
+    )
+    // Al cambiar la subcategoría el backend revisa de nuevo las prendas: viajan aunque no hayan cambiado
+    if (isSet && 'subcategory_id' in payload) payload.products = garments
     if (isEmpty(payload)) {
       toast.info(NO_CHANGES_MESSAGE)
       return
@@ -217,12 +227,14 @@ const ProductEdit = ({ id }) => {
               icon="grid"
               label="Subcategoría"
               required
-              options={subcategories.categoryId === values.category_id ? subcategories.items : []}
+              options={subcategoryOptions}
               value={values.subcategory_id}
               onChange={(next) => set('subcategory_id', next)}
               errors={errors.subcategory_id}
               placeholder={values.category_id ? 'Seleccione una subcategoría' : 'Primero elija una categoría'}
             />
+
+            {isSet ? <SetProductsField value={values.products} onChange={(next) => set('products', next)} errors={errors.products} excludeId={id} /> : null}
           </PageCard>
         )}
       </FormScroll>

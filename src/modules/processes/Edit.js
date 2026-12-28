@@ -239,6 +239,9 @@ const WorkflowEdit = ({ level, ids }) => {
     })
   }
 
+  // «Cualquier puesto» y «reprocesos» solo aplican si el proceso pertenece a la orden de producción
+  const visibleToggles = config.toggles.filter((toggle) => !toggle.inOrder || values.in_production_order)
+
   // Los siguientes solo se definen si el padre tiene a sus hijos en secuencia (ValidatesWorkflowChain del backend)
   const inSequence = isProcess || parent?.settings?.[config.parentFlow] === 'sequence'
   const inherited = useMemo(() => (config.productivity ? inheritedMeasurement(level, parent) : null), [config.productivity, level, parent])
@@ -247,13 +250,15 @@ const WorkflowEdit = ({ level, ids }) => {
   const processInSequence = !!config.exitKey && grandParent?.settings?.subprocess_flow === 'sequence'
 
   // Cuerpo completo armado con un formulario (el actual o la copia de lo cargado, para comparar)
+  // Lo de productividad y la secuencia solo se configura si el nivel pertenece a la orden de producción: el backend responde
+  // 422 si llega con el interruptor apagado (ValidatesProductionOrderScope)
   const buildPayload = (form) => {
     const settings = { ...(config.fixedSettings ?? {}) }
     config.toggles.forEach((toggle) => {
-      settings[toggle.key] = !!form[toggle.key]
+      settings[toggle.key] = !!form[toggle.key] && (!toggle.inOrder || !!form.in_production_order)
     })
-    // subprocess_flow / operation_flow solo viajan si el nivel tiene hijos (required_if_accepted)
-    if (config.flowKey && form[config.flag]) settings[config.flowKey] = form.flow
+    // subprocess_flow / operation_flow solo viajan si el nivel tiene hijos y pertenece a la orden de producción
+    if (config.flowKey && form[config.flag] && form.in_production_order) settings[config.flowKey] = form.flow
     settings.color = form.color || null
     if (uuid) settings.uuid = uuid
     const payload = { name: form.name, description: form.description, settings }
@@ -263,14 +268,15 @@ const WorkflowEdit = ({ level, ids }) => {
       settings.productivity_measurement = form.productivity_measurement
     }
     if (config.productivity) {
+      const inOrder = !!form.in_production_order
       // Sin elegir, se envía la heredada (igual que la web); el backend acepta null
-      settings.productivity_measurement = form.productivity_measurement || inherited || null
-      settings.time_multiplier = form.time_multiplier || null
-      settings.units_entry = form.units_entry || null
-      settings.schedule_units = form.schedule_units || null
-      if (form.time_multiplier === 'manual') settings.time_multiplier_label = form.time_multiplier_label
+      settings.productivity_measurement = inOrder ? form.productivity_measurement || inherited || null : null
+      settings.time_multiplier = (inOrder && form.time_multiplier) || null
+      settings.units_entry = (inOrder && form.units_entry) || null
+      settings.schedule_units = (inOrder && form.schedule_units) || null
+      if (inOrder && form.time_multiplier === 'manual') settings.time_multiplier_label = form.time_multiplier_label
     }
-    if (config.parentKey === 'process_id' && inSequence) {
+    if (config.parentKey === 'process_id' && inSequence && form.in_production_order) {
       settings.only_after_previous = !!form.only_after_previous
       // Solo los siguientes con tonos o con "regresa" llevan condición (como la web)
       settings.next_conditions = Object.fromEntries(
@@ -286,9 +292,9 @@ const WorkflowEdit = ({ level, ids }) => {
           ]),
       )
     }
-    payload[config.afterKey] = inSequence ? form.after : []
+    payload[config.afterKey] = inSequence && (isProcess || form.in_production_order) ? form.after : []
     // Solo si el proceso trabaja sus subprocesos en secuencia (como la web)
-    if (config.exitKey) payload[config.exitKey] = processInSequence ? form.exits : []
+    if (config.exitKey) payload[config.exitKey] = processInSequence && form.in_production_order ? form.exits : []
     return payload
   }
 
@@ -297,6 +303,11 @@ const WorkflowEdit = ({ level, ids }) => {
     if (isEmpty(payload)) {
       toast.info(NO_CHANGES_MESSAGE)
       return
+    }
+    // Fuera de la orden de producción no puede quedar ninguna cadena guardada: se manda vacía aunque no se haya tocado
+    if (!isProcess && !values.in_production_order) {
+      payload[config.afterKey] = []
+      if (config.exitKey) payload[config.exitKey] = []
     }
     const lower = config.singular.toLowerCase()
     const ok = await confirm({
@@ -386,11 +397,11 @@ const WorkflowEdit = ({ level, ids }) => {
             </Section>
 
             <Section icon="toggle-right" title="Opciones">
-              {config.toggles.map((toggle, index) => (
+              {visibleToggles.map((toggle, index) => (
                 <View key={toggle.key} style={[styles.toggle, index === 0 && styles.toggleFirst]}>
                   <SwitchField icon={toggle.icon} label={toggle.label} value={values[toggle.key]} onValueChange={(next) => set(toggle.key, next)} errors={errors[`settings.${toggle.key}`]} />
                   <Text style={styles.hint}>{toggle.hint}</Text>
-                  {toggle.key === config.flag && values[config.flag] ? (
+                  {toggle.key === config.flag && values[config.flag] && values.in_production_order ? (
                     <SelectField
                       icon="git-branch"
                       label={config.flowLabel}
@@ -431,7 +442,7 @@ const WorkflowEdit = ({ level, ids }) => {
               </Section>
             ) : null}
 
-            {config.productivity ? (
+            {config.productivity && values.in_production_order ? (
               <Section icon="activity" title="Productividad" hint={`Cómo se registra el trabajo en este puesto. Sin elegir, se usa lo del ${config.parentLabel.toLowerCase()}`}>
                 <SelectField
                   icon="bar-chart-2"
@@ -489,6 +500,7 @@ const WorkflowEdit = ({ level, ids }) => {
               </Section>
             ) : null}
 
+            {isProcess || values.in_production_order ? (
             <Section icon="git-commit" title="Secuencia" hint={isProcess ? 'Procesos que continúan después de este' : `${config.title} del mismo ${config.parentLabel.toLowerCase()} que continúan después`}>
               {inSequence ? (
                 <>
@@ -553,6 +565,7 @@ const WorkflowEdit = ({ level, ids }) => {
                 )
               ) : null}
             </Section>
+            ) : null}
           </>
         )}
       </FormScroll>

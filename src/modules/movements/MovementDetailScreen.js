@@ -563,16 +563,23 @@ const MovementDetailScreen = () => {
 
       <PageCard title="Traslado de unidades">
         {curve && sumValues(curve.saldo) === 0 ? (
-          // Igual que la web: si el saldo es cero, las unidades ya salieron o se reasignaron
-          <View style={styles.notice}>
-            <Feather name="info" size={24} color={theme.blueAccent} />
-            <Text style={styles.noticeTitle}>UNIDADES YA TRASLADADAS</Text>
-            <Text style={styles.noticeText}>
-              Los traslados de ingreso registrados ya fueron movidos a un proceso posterior de la misma referencia, o fueron
-              reasignados a otras referencias. Por esta razón, no hay cantidades disponibles para realizar nuevos traslados
-              desde este proceso.
-            </Text>
-          </View>
+          // Igual que la web: sin saldo, o las unidades que ingresaron ya salieron, o todavía no ha ingresado ninguna
+          sumValues(curve.ingreso ?? {}) > 0 ? (
+            <View style={styles.notice}>
+              <Feather name="check-circle" size={24} color={theme.success} />
+              <Text style={styles.noticeTitle}>UNIDADES YA TRASLADADAS</Text>
+              <Text style={styles.noticeText}>
+                Las {sumValues(curve.ingreso).toLocaleString('es-CO')} unidades que ingresaron a {movement.model?.name} ya fueron trasladadas a un proceso
+                posterior o reasignadas a otras referencias. Aquí no queda nada por trasladar.
+              </Text>
+            </View>
+          ) : (
+            <View style={styles.notice}>
+              <Feather name="minus-circle" size={24} color={theme.gray500} />
+              <Text style={styles.noticeTitle}>NADA POR TRASLADAR</Text>
+              <Text style={styles.noticeText}>Todavía no han ingresado unidades de esta referencia a {movement.model?.name}.</Text>
+            </View>
+          )
         ) : (
           <MovementTransfer
             movement={movement}

@@ -10,6 +10,7 @@ import useOptions from '../../hooks/useOptions'
 import PeopleService from '../../services/people.service'
 import Button from '../../components/Button'
 import { DateField, InputField, SelectField } from '../../components/forms'
+import { withCurrentOption } from '../../utils/currentOption'
 import { useStyles } from '../../theme/ThemeContext'
 import { font } from '../../theme/fonts'
 import { cardShadow, radius, NAV_SPACE } from '../../theme/layout'
@@ -77,6 +78,7 @@ const PersonEditContent = ({ id }) => {
   const { options: personTypes } = useOptions(PERSON_TYPES)
   const { options: countries } = useOptions(COUNTRIES)
   const [values, setValues] = useState(EMPTY)
+  const [stored, setStored] = useState(null) // persona guardada: sus catálogos desactivados se siguen viendo
   const [documentTypes, setDocumentTypes] = useState({ forType: null, items: [] })
   const [photo, setPhoto] = useState(null) // archivo nuevo { uri, name, type }
   const [currentPhoto, setCurrentPhoto] = useState(null) // foto que ya tiene (solo para mostrarla)
@@ -97,6 +99,7 @@ const PersonEditContent = ({ id }) => {
       .then((response) => {
         if (!active) return
         const person = response.data?.person ?? {}
+        setStored(person)
         setValues({
           person_type_id: person.document_type?.person_type?.[0]?.id ?? null,
           document_type_id: person.document_type?.id ?? null,
@@ -141,7 +144,12 @@ const PersonEditContent = ({ id }) => {
       active = false
     }
   }, [values.person_type_id])
-  const documentOptions = values.person_type_id && documentTypes.forType === values.person_type_id ? documentTypes.items : []
+  const storedPersonType = stored?.document_type?.person_type?.[0]
+  const documentOptions = withCurrentOption(
+    values.person_type_id && documentTypes.forType === values.person_type_id ? documentTypes.items : [],
+    // El tipo de documento guardado solo pertenece a su tipo de persona
+    String(values.person_type_id) === String(storedPersonType?.id) ? stored?.document_type : null,
+  )
 
   const set = (key, value) => {
     setValues((current) => ({ ...current, [key]: value }))
@@ -262,7 +270,7 @@ const PersonEditContent = ({ id }) => {
                 icon="users"
                 label="Tipo de Persona"
                 required
-                options={personTypes}
+                options={withCurrentOption(personTypes, storedPersonType)}
                 value={values.person_type_id}
                 onChange={changePersonType}
                 errors={errors.person_type_id}
@@ -319,7 +327,7 @@ const PersonEditContent = ({ id }) => {
                 icon="users"
                 label="Género"
                 required
-                options={genders}
+                options={withCurrentOption(genders, stored?.gender, 'description')}
                 value={values.gender_id}
                 onChange={(next) => set('gender_id', next)}
                 errors={errors.gender_id}
@@ -329,7 +337,7 @@ const PersonEditContent = ({ id }) => {
                 icon="droplet"
                 label="Tipo de Sangre"
                 required
-                options={bloodTypes}
+                options={withCurrentOption(bloodTypes, stored?.blood_type)}
                 value={values.blood_type_id}
                 onChange={(next) => set('blood_type_id', next)}
                 errors={errors.blood_type_id}

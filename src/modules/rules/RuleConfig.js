@@ -58,7 +58,7 @@ const HOLD_MS = 280 // lo que hay que mantener presionado para empezar a arrastr
  * nuevo lugar. Al soltar, la fila cae suave en su posición. Si el dedo se mueve antes de que se cumpla el tiempo de
  * presión, el gesto se le cede a la pantalla para que haga scroll.
  */
-const PriorityRow = ({ index, count, label, onRemove, onMove, onDragChange }) => {
+const PriorityRow = ({ index, count, label, weight, onRemove, onMove, onDragChange }) => {
   const styles = useStyles(makeStyles)
   const { theme } = useTheme()
   const [top] = useState(() => new Animated.Value(index * ROW_STEP))
@@ -132,7 +132,7 @@ const PriorityRow = ({ index, count, label, onRemove, onMove, onDragChange }) =>
       <Text style={styles.label} numberOfLines={2}>
         {label}
       </Text>
-      <Text style={styles.points}>+{weightOf(index)} pts</Text>
+      <Text style={styles.points}>+{weight} pts</Text>
       <Pressable style={styles.iconButton} onPress={onRemove} accessibilityLabel={`Retirar ${label}`}>
         <Feather name="x" size={18} color={theme.gray700} />
       </Pressable>
@@ -159,6 +159,8 @@ const RuleConfig = () => {
   // Hasta que el usuario cambia algo, la lista es la guardada
   const [edited, setEdited] = useState(null)
   const configKeys = edited ?? saved
+  // Sin reordenar se conservan los pesos guardados; al agregar, quitar o mover un campo el peso pasa a ser su posición
+  const weightFor = (key, index) => (edited ? weightOf(index) : (item?.settings?.weights?.[key] ?? weightOf(index)))
   const setConfigKeys = (update) => setEdited((prev) => update(prev ?? saved ?? []))
   const [search, setSearch] = useState('')
   const [saving, setSaving] = useState(false)
@@ -203,7 +205,7 @@ const RuleConfig = () => {
     }
     setSaving(true)
     try {
-      const weights = Object.fromEntries(configKeys.map((key, index) => [key, weightOf(index)]))
+      const weights = Object.fromEntries(configKeys.map((key, index) => [key, weightFor(key, index)]))
       const response = await RulesService.setting(item.id, { settings: { weights } })
       toast.success(response.message ?? 'Configuración guardada')
       router.back()
@@ -223,7 +225,7 @@ const RuleConfig = () => {
     )
   }
 
-  const total = configKeys.reduce((acc, _, index) => acc + weightOf(index), 0)
+  const total = configKeys.reduce((acc, key, index) => acc + weightFor(key, index), 0)
 
   return (
     <FormScreen>
@@ -241,6 +243,7 @@ const RuleConfig = () => {
                 key={key}
                 index={index}
                 count={configKeys.length}
+                weight={weightFor(key, index)}
                 label={models[key]?.label ?? key}
                 onRemove={() => remove(key)}
                 onMove={(target) => moveTo(key, target)}

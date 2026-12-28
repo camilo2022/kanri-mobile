@@ -137,9 +137,15 @@ const MovementProductivity = ({ movement }) => {
           <Text style={styles.emptyText}>{error}</Text>
         </View>
       ) : !details.length ? (
+        // Como la web: con unidades recibidas falta registrar el trabajo; sin ellas, el proceso todavía espera el ingreso
         <View style={styles.empty}>
-          <Feather name="inbox" size={32} color={theme.gray400} />
-          <Text style={styles.emptyText}>Todavía no se ha registrado trabajo de esta referencia en {movement?.model?.name}.</Text>
+          <Feather name={data?.received > 0 ? 'clock' : 'inbox'} size={32} color={data?.received > 0 ? theme.warningDark : theme.gray400} />
+          <Text style={styles.label}>{data?.received > 0 ? 'SIN PRODUCTIVIDAD REGISTRADA' : 'ESPERANDO INGRESO'}</Text>
+          <Text style={styles.emptyText}>
+            {data?.received > 0
+              ? `Las unidades ingresaron a ${movement?.model?.name}, pero todavía no hay trabajo registrado de esta referencia en este proceso.`
+              : 'La productividad aparecerá cuando ingresen unidades a este proceso y se registre trabajo.'}
+          </Text>
         </View>
       ) : (
         <View style={styles.body}>

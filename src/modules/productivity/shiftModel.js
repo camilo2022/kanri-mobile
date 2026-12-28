@@ -13,7 +13,7 @@ export { FINISHED, IN_PROGRESS, PENDING, shiftStatus }
 
 /**
  * Unidades producidas en el turno: las de los ingresos que crearon sus registros (sin los rechazados ni cancelados)
- * más lo que sumaron con el +1 o digitaron al finalizar (settings.produced).
+ * más lo que sumaron con el +1 o digitaron al finalizar (produced).
  */
 export const shiftProduced = (shift) =>
   (shift?.productivity_details ?? []).reduce(
@@ -26,7 +26,7 @@ export const shiftProduced = (shift) =>
             sum + (movementDetail.movement_detail_quantities ?? []).reduce((units, quantity) => units + Number(quantity.quantity), 0),
           0,
         ) +
-      Object.values(detail.settings?.produced ?? {}).reduce((units, quantity) => units + Number(quantity), 0),
+      Object.values(detail.produced ?? {}).reduce((units, quantity) => units + Number(quantity), 0),
     0,
   )
 

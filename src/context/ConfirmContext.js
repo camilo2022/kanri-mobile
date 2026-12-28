@@ -13,6 +13,7 @@ import Button from '../components/Button'
  *   icon: 'warning' | 'question',
  *   title: 'Desactivar Banco',
  *   message: 'Estás a punto de desactivar el banco', emphasis: 'BANCOLOMBIA', // el nombre va en negrita
+ *   note: 'Se desactivarán también sus 3 paradas activas.', // opcional: aviso aparte, debajo del mensaje
  *   question: '¿Deseas continuar?',
  *   confirmText: 'Sí, desactivar', cancelText: 'No, cancelar', danger: true,
  * })
@@ -53,6 +54,7 @@ const makeStyles = (t) => ({
   title: { fontFamily: font.montserratBold, fontSize: 21, color: t.gray800, textAlign: 'center', marginBottom: 10 },
   body: { fontFamily: font.inter, fontSize: 15, lineHeight: 24, color: t.gray600, textAlign: 'center' },
   emphasis: { fontFamily: font.interSemi, color: t.gray900 },
+  note: { marginTop: 8 },
   question: { fontFamily: font.interSemi, fontSize: 15, color: t.gray900, textAlign: 'center', marginTop: 8 },
   buttons: { flexDirection: 'row', gap: 12, marginTop: 22, width: '100%' },
   button: { flex: 1, paddingHorizontal: 8 },
@@ -98,6 +100,7 @@ export const ConfirmProvider = ({ children }) => {
                 {options.emphasis ? '.' : null}
               </Text>
             ) : null}
+            {options?.note ? <Text style={[styles.body, styles.note]}>{options.note}</Text> : null}
             {options?.question ? <Text style={styles.question}>{options.question}</Text> : null}
             <View style={styles.buttons}>
               <Button

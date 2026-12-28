@@ -200,7 +200,7 @@ const SheetScreen = () => {
     )
   }
 
-  // Una ficha aprobada o cancelada solo admite "Reasignar" (como en la web); el pie aparece si hay algo que guardar
+  // Una ficha aprobada o cancelada tiene candado: no admite cambios, tampoco "Reasignar"; el pie aparece si hay algo que guardar
   const showFooter = canSave && (!readOnly || pending)
 
   return (
@@ -212,7 +212,7 @@ const SheetScreen = () => {
           error={error}
           catalogs={catalogs}
           readOnly={readOnly}
-          canReassign={canSave}
+          canReassign={canSave && !locked}
           unsaved={pending}
           onChange={(updater) => setDraft((current) => updater(current ?? stored ?? original))}
         />

@@ -32,10 +32,11 @@ import {
   colorOptionsOf,
   formErrorsOf,
   formOf,
-  fullPayloadOf,
+  savePayloadOf,
   processRowsOf,
 } from '../../../../../modules/productionManagement/orderFormModel'
 import { useRouteParams } from '../../../../../navigation/params'
+import { isNoChanges, NO_CHANGES_MESSAGE, noChangesMessage } from '../../../../../utils/changedFields'
 import { NAV_SPACE } from '../../../../../theme/layout'
 import FormScreen, { FormFooter, FormScroll } from '../../../../../components/FormScreen'
 import { DISCARD_QUESTION } from '../../../../../hooks/useDiscardGuard'
@@ -241,6 +242,11 @@ const OrderScreen = () => {
 
   const save = async () => {
     // Primero las validaciones que se pueden revisar aquí, sin ir al servidor
+    const payload = savePayloadOf(order, sheet, form, original)
+    if (!payload) {
+      toast.info(NO_CHANGES_MESSAGE)
+      return
+    }
     const localErrors = formErrorsOf(order, sheet, form)
     if (Object.keys(localErrors).length > 0) {
       setError({ message: 'Error de validación.', errors: localErrors, attributes: ORDER_ATTRIBUTES })
@@ -262,7 +268,7 @@ const OrderScreen = () => {
     }
 
     setSaving(true)
-    const result = await ProductionManagementService.save(fullPayloadOf(order, sheet, form))
+    const result = await ProductionManagementService.save(payload)
     setSaving(false)
 
     if (result.success) {
@@ -275,6 +281,11 @@ const OrderScreen = () => {
       return
     }
 
+    // «Sin cambios» (llave fields) es un aviso, no un error
+    if (isNoChanges(result.error)) {
+      toast.info(noChangesMessage(result.error))
+      return
+    }
     setError(result.error ?? {})
     if (result.error?.errors) {
       toast.error(result.error.message ?? 'Error de validación. Revisa los campos marcados.')

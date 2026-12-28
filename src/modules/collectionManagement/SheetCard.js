@@ -427,7 +427,7 @@ const SheetCard = ({ sheet, original, error, catalogs, canEdit, onChange, pendin
                             clearLabel: 'Sin tipología',
                             onSelect: (item) => onChange((current) => applyTypology(current, process, item.id === NONE ? null : item.option)),
                           }),
-                        locked || typologyOptions.length === 0,
+                        locked || (typologyOptions.length === 0 && !typology),
                       )}
                     </View>
                     <View style={styles.colStatus}>

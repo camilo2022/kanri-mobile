@@ -21,9 +21,8 @@ import {
   DESTINATIONS,
   ORDER_ATTRIBUTES,
   curveOf,
-  draftOf,
   findOrderIn,
-  orderPayload,
+  reassignPayload,
 } from '../../../../modules/productionManagement/productionModel'
 import {
   allRows,
@@ -34,7 +33,6 @@ import {
   originOptionsOf,
   productOptionsOf,
   receiverCurveOf,
-  reassignDetailsOf,
   reassignedOriginsOf,
   setQuantity,
   unitsOf,
@@ -120,7 +118,6 @@ const ReassignScreen = () => {
   const order = found?.order ?? null
   const sheet = found?.sheet ?? null
   const sizes = useMemo(() => sheet?.product?.trademark?.sizes ?? [], [sheet])
-  const checks = useMemo(() => data?.checks ?? {}, [data])
   const baseChoices = useMemo(() => productOptionsOf(sheet), [sheet])
   // Producto STARA creado desde aquí cuando la ficha no tiene uno (el "Agregar producto" de la web)
   const productChoices = useMemo(
@@ -241,6 +238,7 @@ const ReassignScreen = () => {
       icon: 'question',
       title: 'Reasignar curva',
       message: 'Se guardará la información de la reasignación de la curva a la referencia.',
+      note: 'La curva actual de este lote se reemplazará.',
       question: '¿Deseas continuar?',
       confirmText: 'Sí, guardar',
       cancelText: 'Cancelar',
@@ -251,8 +249,7 @@ const ReassignScreen = () => {
     }
 
     const reassigned_origins = reassignedOriginsOf({ selected, rowsByOrigin, grids, productsByLocation, sizes })
-    const production_order_details = reassignDetailsOf(order, receiverCurve)
-    const payload = orderPayload(order, draftOf(order, checks), { reassigned_origins, production_order_details })
+    const payload = reassignPayload(order, { reassigned_origins, production_order_details: receiverCurve })
 
     setSaving(true)
     const result = await ProductionManagementService.save(payload)
@@ -303,7 +300,7 @@ const ReassignScreen = () => {
         <View style={styles.card}>
           <Text style={styles.heroTitle}>Lote {order.cut ?? '—'}</Text>
           <Text style={styles.heroText}>{sheet.product?.code ?? 'Sin referencia'}</Text>
-          <Text style={styles.hint}>Orden que recibe las unidades. Su curva por destino hoy:</Text>
+          <Text style={styles.hint}>Orden que recibe las unidades. La reasignación reemplaza su curva de hoy:</Text>
           {currentCurve.map((row) => (
             <Text key={row.destination} style={styles.line}>
               {row.destination} · {row.reference?.code ?? 'Sin referencia'} · {row.total} u.
@@ -379,7 +376,7 @@ const ReassignScreen = () => {
               <Text style={styles.cardTitle}>La orden destino recibirá</Text>
             </View>
             {DESTINATIONS.map((location) => {
-              const row = receiverCurve.find((item) => item.destination === location)
+              const row = productsByLocation[location] === null ? null : receiverCurve.find((item) => item.destination === location)
               const code = productChoices[location].find((item) => item.value === productsByLocation[location])?.label
               return (
                 <View key={location} style={styles.summaryRow}>

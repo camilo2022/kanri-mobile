@@ -118,6 +118,7 @@ const QuantityRows = ({ rows, empty }) => {
     <View key={row.id} style={[styles.row, index === 0 && styles.rowFirst]}>
       <Text style={styles.rowName} numberOfLines={2}>
         {row.name}
+        {row.used !== null && row.used !== undefined ? ` · Utilizado real: ${row.used} m` : ''}
       </Text>
       <Text style={styles.rowValue}>{row.quantity}</Text>
     </View>

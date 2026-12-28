@@ -133,7 +133,7 @@ const OrderEditor = ({
           </View>
         ) : null}
 
-        {fieldErrorsOf(error, 'cut').length > 0 ? <ReadField icon="hash" label="Lote" value={`${form.cut} · ${fieldErrorsOf(error, 'cut').join(' ')}`} /> : null}
+        {fieldErrorsOf(error, 'cut').length > 0 ? <ReadField icon="hash" label="Lote" value={`${form.cut ?? '—'} · ${fieldErrorsOf(error, 'cut').join(' ')}`} /> : null}
 
         {readOnly ? (
           <ReadField icon="flag" label="Estado" value={form.status} />
@@ -188,6 +188,7 @@ const OrderEditor = ({
             <SelectField
               icon="droplet"
               label="Color"
+              required
               value={form.color_id}
               onChange={(value) => onField('color_id', value)}
               options={colorOptions}

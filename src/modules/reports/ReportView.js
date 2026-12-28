@@ -279,7 +279,7 @@ const ReportScreen = ({ reportId }) => {
             fields={state.dataFields ?? []}
             levels={state.dataLevels}
             selectedFields={state.selectedFields}
-            unit={report.settings?.source ? 'referencias' : 'registros'}
+            unit={report.settings?.service ? 'referencias' : 'registros'}
             pagination={state.pagination}
           />
         ) : null}

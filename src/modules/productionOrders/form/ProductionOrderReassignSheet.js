@@ -227,7 +227,8 @@ const ProductionOrderReassignSheet = ({
     const ok = await confirm({
       icon: 'question',
       title: 'Reasignar Curva',
-      message: `Se guardará la información de la reasignación de la curva de ${selected.map((reference) => reference.label).join(', ')}.`,
+      message: `Se guardará la reasignación de curva desde: ${selected.map((reference) => reference.label).join(', ')}.`,
+      note: 'La curva actual de este lote se reemplazará.',
       question: '¿Deseas continuar?',
       confirmText: 'Sí, guardar',
       cancelText: 'Cancelar',

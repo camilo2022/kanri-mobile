@@ -10,6 +10,8 @@ import { tintByKey } from '../../theme/tints'
 import EfficiencyFace from '../../components/EfficiencyFace'
 import { EFFICIENCY_LOOK, efficiencyLevel, efficiencyMessages } from '../dashboards/shiftDashboard'
 import CardHead from './CardHead'
+import RollsCard from './RollsCard'
+import { initialUsed, rollsPayload, rollsReady } from './rollsModel'
 import {
   allSizes,
   cellQuantity,
@@ -135,9 +137,10 @@ const makeStyles = (t) => ({
  * @param {Object} props.work - Trabajo en curso (con `destinations` y `preview`)
  * @param {boolean} props.busy - Mientras se finaliza
  * @param {string|null} props.error - Mensaje de error de la API
- * @param {Function} props.onConfirm - Recibe (quantities | null, units | null): las unidades por destino y talla
+ * @param {Function} props.onConfirm - Recibe (quantities | null, units | null, rolls | null): las unidades por destino y talla
  *   [{ production_order_detail_id, size_id, quantity }] solo si el puesto crea ingresos; el total hecho solo si el
- *   puesto digita el total al finalizar (total_at_finish, tope finish_cap)
+ *   puesto digita el total al finalizar (total_at_finish, tope finish_cap); los metros utilizados de
+ *   cada rollo, si el puesto registra la curva y la orden tiene rollos
  */
 const FinishModal = ({ onClose, work, busy, error, onConfirm }) => {
   const styles = useStyles(makeStyles)
@@ -155,6 +158,11 @@ const FinishModal = ({ onClose, work, busy, error, onConfirm }) => {
   // Botones − / + junto al campo: sin pasar de 0 ni del tope
   const stepTyped = (delta) => setTyped(String(Math.min(Math.max((Number(typed) || 0) + delta, 0), cap)))
 
+  // Tela utilizada de cada rollo (solo el puesto que registra la curva) y lo que sobra que se pasa a otras referencias
+  const rolls = createsIngress ? (work?.rolls ?? []) : []
+  const [usedRolls, setUsedRolls] = useState(() => initialUsed(work?.rolls))
+  const [redistributed, setRedistributed] = useState({})
+
   const destinations = work?.destinations ?? []
   const sizes = allSizes(destinations)
   const preview = work?.preview
@@ -167,7 +175,7 @@ const FinishModal = ({ onClose, work, busy, error, onConfirm }) => {
   const total = destinations.reduce((sum, destination) => sum + rowTotal(destination.production_order_detail_id), 0)
   // Unidades que se mostrarán en el resumen según cómo cuenta el puesto
   const shownUnits = createsIngress ? total : totalAtFinish ? typedUnits : (work?.produced ?? preview?.units ?? null)
-  const canConfirm = !busy && (!createsIngress || total >= 1) && (!totalAtFinish || typed !== '')
+  const canConfirm = !busy && (!createsIngress || (total >= 1 && rollsReady(rolls, usedRolls, redistributed))) && (!totalAtFinish || typed !== '')
 
   // Eficiencia en vivo (igual que la web): con unidades digitadas se recalcula con el tiempo por unidad de la regla
   const byUnits = !createsIngress && work?.measurement === 'units'
@@ -414,6 +422,18 @@ const FinishModal = ({ onClose, work, busy, error, onConfirm }) => {
           </View>
           ) : null}
 
+          {rolls.length ? (
+            <RollsCard
+              rolls={rolls}
+              targets={work?.roll_targets}
+              used={usedRolls}
+              onUsed={(id, value) => setUsedRolls((current) => ({ ...current, [id]: value }))}
+              redistributed={redistributed}
+              onRedistributed={(id, entries) => setRedistributed((current) => ({ ...current, [id]: entries }))}
+              busy={busy}
+            />
+          ) : null}
+
           {error ? (
             <View style={styles.notice}>
               <Feather name="alert-triangle" size={16} color={theme.dangerDark} style={{ marginTop: 2 }} />
@@ -429,7 +449,11 @@ const FinishModal = ({ onClose, work, busy, error, onConfirm }) => {
           <Pressable
             style={[styles.footerBtn, styles.confirmBtn, !canConfirm && styles.disabled]}
             onPress={() =>
-              onConfirm(createsIngress ? finishPayload(destinations, quantities) : null, totalAtFinish ? typedUnits : null)
+              onConfirm(
+                createsIngress ? finishPayload(destinations, quantities) : null,
+                totalAtFinish ? typedUnits : null,
+                rolls.length ? rollsPayload(rolls, usedRolls, redistributed) : null,
+              )
             }
             disabled={!canConfirm}
             accessibilityRole="button"

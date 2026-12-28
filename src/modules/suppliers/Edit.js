@@ -10,6 +10,7 @@ import { usePageAction } from '../../context/ChromeContext'
 import useOptions from '../../hooks/useOptions'
 import SuppliersService from '../../services/suppliers.service'
 import SupplierTypesService from '../../services/supplier_types.service'
+import { withCurrentOption } from '../../utils/currentOption'
 import { useStyles, useTheme } from '../../theme/ThemeContext'
 import { font } from '../../theme/fonts'
 import Button from '../../components/Button'
@@ -214,6 +215,7 @@ const SupplierEdit = ({ typeId, id }) => {
   const { theme } = useTheme()
   const [type, setType] = useState(null)
   const [values, setValues] = useState({ name: '', description: '', code: '' })
+  const [stored, setStored] = useState({}) // persona y cuenta guardadas: sus catálogos desactivados se siguen viendo
   const [person, setPerson] = useState(EMPTY_PERSON)
   const [bank, setBank] = useState(EMPTY_BANK)
   const [currentCertificate, setCurrentCertificate] = useState(null) // archivo que ya tiene el proveedor { name, path }
@@ -236,12 +238,17 @@ const SupplierEdit = ({ typeId, id }) => {
   const documentTypes = useOptions(documentSource)
   const banksList = useOptions(hasBank ? BANKS : null)
   const accountTypesList = useOptions(hasBank ? ACCOUNT_TYPES : null)
-  const genders = gendersList.options
-  const bloodTypes = bloodTypesList.options
-  const banks = banksList.options
+  const storedPersonType = stored.person?.document_type?.person_type?.[0]
+  const genders = withCurrentOption(gendersList.options, stored.person?.gender, 'description')
+  const bloodTypes = withCurrentOption(bloodTypesList.options, stored.person?.blood_type)
+  const banks = withCurrentOption(banksList.options, stored.account?.bank)
+  const documentOptions = withCurrentOption(documentTypes.options, String(person.person_type_id) === String(storedPersonType?.id) ? stored.person?.document_type : null)
   // Cada banco maneja solo los tipos de cuenta de su configuración (settings.validations); sin banco o sin reglas no hay tipos
   const bankTypeIds = (banks.find((option) => String(option.value) === String(bank.bank_id))?.item?.settings?.validations ?? []).map((rule) => String(rule.account_type_id))
-  const accountTypes = accountTypesList.options.filter((option) => bankTypeIds.includes(String(option.value)))
+  const accountTypes = withCurrentOption(
+    accountTypesList.options.filter((option) => bankTypeIds.includes(String(option.value))),
+    String(bank.bank_id) === String(stored.account?.bank_id) ? stored.account?.account_type : null,
+  )
 
   // El formulario no se muestra hasta tener el proveedor y todos sus catálogos; una vez listo no vuelve a taparse
   const catalogsReady = !gendersList.loading && !bloodTypesList.loading && !personTypes.loading && !countriesList.loading && !documentTypes.loading && !banksList.loading && !accountTypesList.loading
@@ -269,6 +276,7 @@ const SupplierEdit = ({ typeId, id }) => {
           code: String(supplier.settings?.code ?? ''),
         })
         const record = supplier.person?.[0]
+        setStored({ person: record, account: supplier.bank_account?.[0] })
         if (record) {
           setPerson({
             id: record.id ?? null,
@@ -537,7 +545,7 @@ const SupplierEdit = ({ typeId, id }) => {
                   icon="users"
                   label="Tipo de Persona"
                   required
-                  options={personTypes.options}
+                  options={withCurrentOption(personTypes.options, storedPersonType)}
                   value={person.person_type_id}
                   onChange={(next) => setPersonField('person_type_id', next)}
                   errors={errors['person.person_type_id']}
@@ -545,7 +553,7 @@ const SupplierEdit = ({ typeId, id }) => {
                 />
                 <SelectField
                   key={person.person_type_id ?? 'none'}
-                  options={documentTypes.options}
+                  options={documentOptions}
                   placeholder={!person.person_type_id ? 'Primero elige el tipo de persona' : documentTypes.loading ? 'Cargando...' : 'Seleccione un tipo de documento'}
                   icon="credit-card"
                   label="Tipo de Documento"

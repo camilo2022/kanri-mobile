@@ -6,10 +6,11 @@
  *
  * Forma de una orden (GET /technical_sheets/production_orders/all):
  *   id, cut, production_place (BLESS | SATELITE), technical_sheet { product { code }, garment_type { id, name } },
- *   production_order_details[] { id, model_type, model_id, model { name }, settings.date,
+ *   production_order_details[] { id, model_type, model_id, settings.date,
  *   production_order_detail_quantities[] { quantity } }
  * Un detalle de tipo Process con settings.date es una programación. Los de tipo Product son la curva de la orden.
- * El backend devuelve la orden completa, así que el rango y los procesos se filtran aquí, detalle por detalle.
+ * Con `with_typologies` la respuesta es ligera (solo lo que se pinta) y sin lotes cancelados; el nombre del proceso sale del
+ * catálogo. El rango y los procesos se filtran aquí, detalle por detalle.
  */
 export const PRODUCT_MODEL = 'App\\Models\\Product'
 export const PROCESS_MODEL = 'App\\Models\\Process'
@@ -115,8 +116,8 @@ const byName = (a, b) => String(a.name).localeCompare(String(b.name), 'es')
 
 /**
  * Programaciones por día, luego por tipo de prenda y luego por proceso, igual que la web. Cada tarjeta es una orden
- * programada en ese proceso; sus unidades son el total de la orden (la web hace lo mismo, así que una orden con dos
- * procesos el mismo día suma dos veces en el total del día).
+ * programada en ese proceso; sus unidades son el total de la orden. En los totales del día y de la prenda cada lote cuenta una
+ * sola vez, aunque ese día esté en varios procesos (como la web).
  *
  * @param {Array} orders - órdenes del backend
  * @param {{ processIds?: number[], startDate?: string, endDate?: string }} filters
@@ -128,6 +129,7 @@ export const buildSchedule = (orders = [], { processIds = [], startDate = '', en
   const days = new Map()
 
   for (const productionOrder of orders) {
+    const units = unitsOf(productionOrder)
     for (const detail of productionOrder.production_order_details ?? []) {
       const date = detail.settings?.date ? String(detail.settings.date).slice(0, 10) : null
       const processId = Number(detail.model_id)
@@ -160,7 +162,7 @@ export const buildSchedule = (orders = [], { processIds = [], startDate = '', en
       if (!garment.processes.has(processId)) {
         garment.processes.set(processId, {
           processId,
-          name: detail.model?.name ?? processes.find((process) => Number(process.id) === processId)?.name ?? 'Proceso',
+          name: processes.find((process) => Number(process.id) === processId)?.name ?? 'Proceso',
           typologies: processes.find((process) => Number(process.id) === processId)?.typologies ?? [],
           items: [],
         })
@@ -172,13 +174,15 @@ export const buildSchedule = (orders = [], { processIds = [], startDate = '', en
         orderId: productionOrder.id,
         reference: referenceOf(productionOrder),
         place: productionOrder.production_place,
-        units: unitsOf(productionOrder),
+        units,
         typology,
       })
     }
   }
 
   const sumUnits = (items) => items.reduce((total, item) => total + item.units, 0)
+  // Una tarjeta por lote: el que está en varios procesos cuenta una vez
+  const uniqueLots = (items) => [...new Map(items.map((item) => [item.orderId, item])).values()]
   const byProcessOrder = (a, b) => {
     const ra = processOrder.indexOf(a.processId)
     const rb = processOrder.indexOf(b.processId)
@@ -197,7 +201,7 @@ export const buildSchedule = (orders = [], { processIds = [], startDate = '', en
             items: [...group.items].sort((a, b) => a.reference.localeCompare(b.reference, 'es')),
           }))
           .sort(byProcessOrder)
-        return { id: garment.id, name: garment.name, units: sumUnits(processGroups.flatMap((p) => p.items)), processes: processGroups }
+        return { id: garment.id, name: garment.name, units: sumUnits(uniqueLots(processGroups.flatMap((p) => p.items))), processes: processGroups }
       })
 
       // Fila "TOTAL" de la web: unidades de cada proceso en el día (todas las prendas), en el orden de los procesos
@@ -212,13 +216,14 @@ export const buildSchedule = (orders = [], { processIds = [], startDate = '', en
         }))
         .sort(byProcessOrder)
 
+      const lots = uniqueLots(items)
       return {
         date: day.date,
         processTotals,
         orders: day.orderIds.size,
-        units: sumUnits(items),
-        satellite: sumUnits(items.filter((item) => item.place === PLACE.SATELITE)),
-        bless: sumUnits(items.filter((item) => item.place === PLACE.BLESS)),
+        units: sumUnits(lots),
+        satellite: sumUnits(lots.filter((item) => item.place === PLACE.SATELITE)),
+        bless: sumUnits(lots.filter((item) => item.place === PLACE.BLESS)),
         garmentTypes,
       }
     })

@@ -6,6 +6,7 @@ import Feather from '@expo/vector-icons/Feather'
 import { useAuth } from '../../../context/AuthContext'
 import { usePageAction } from '../../../context/ChromeContext'
 import DepartmentsService from '../../../services/departments.service'
+import departmentType from '../../../utils/departmentType'
 import useCrudList from '../../../hooks/useCrudList'
 import { open } from '../../../navigation/params'
 import { useStyles, useTheme } from '../../../theme/ThemeContext'
@@ -157,7 +158,7 @@ const DepartmentsList = ({ parentId, parentName, subtitle }) => {
                   <View style={styles.extras}>
                     {row.type ? (
                       <View style={styles.extra}>
-                        <Text style={styles.extraText}>Tipo: {row.type}</Text>
+                        <Text style={styles.extraText}>Tipo: {departmentType(row.type)}</Text>
                       </View>
                     ) : null}
                     <View style={styles.extra}>

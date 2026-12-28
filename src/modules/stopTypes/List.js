@@ -8,6 +8,7 @@ import { useConfirm } from '../../context/ConfirmContext'
 import { useToast } from '../../context/ToastContext'
 import { usePageAction } from '../../context/ChromeContext'
 import StopTypesService from '../../services/stop_types.service'
+import childrenNotice from '../../utils/childrenNotice'
 import useCrudList from '../../hooks/useCrudList'
 import { getPath } from '../../modules/catalogs'
 import { open } from '../../navigation/params'
@@ -115,6 +116,7 @@ const StopTypesList = () => {
       title: `${active ? 'Desactivar' : 'Activar'} Tipo de Parada`,
       message: `Estás a punto de ${verb} el tipo de parada`,
       emphasis: row.name,
+      note: childrenNotice(active ? row.active_stops : row.restorable_stops, { active, one: 'parada', many: 'paradas', feminine: true }),
       question: '¿Deseas continuar?',
       confirmText: `Sí, ${verb}`,
       cancelText: 'No, cancelar',
@@ -130,7 +132,8 @@ const StopTypesList = () => {
       toast.success(`Tipo de Parada ${active ? 'desactivad' : 'activad'}o con éxito`)
       list.reload()
     } catch (error) {
-      toast.error(error?.error?.message ?? 'No se pudo completar la acción')
+      // El 422 de desactivar o activar trae el motivo en errors.id
+      toast.error(error?.errors?.id?.[0] ?? error?.error?.message ?? error?.message ?? 'No se pudo completar la acción')
     }
   }
 

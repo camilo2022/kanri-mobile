@@ -5,6 +5,8 @@
  * errores 422 a cada campo.
  */
 
+import { changedFields } from '../../utils/changedFields'
+
 // Tipos de modelo que el backend guarda en technical_sheet_details (model_type)
 export const PROCESS_MODEL = 'App\\Models\\Process'
 export const SUBPROCESS_MODEL = 'App\\Models\\Subprocess'
@@ -33,6 +35,29 @@ export const cleanDecimal = (value) => {
   const integer = whole.replace(/^0+(?=\d)/, '')
   return rest.length ? `${integer}.${rest.join('')}` : integer
 }
+
+// Desde cada estado, a cuáles puede pasar la ficha (nextSheetStatuses de la web; TechnicalSheetStatusService lo valida)
+const NEXT_STATUSES = {
+  Pendiente: ['En revision', 'Cancelado'],
+  'En revision': ['Aprobado', 'Cancelado'],
+  Aprobado: ['En revision', 'Cancelado'],
+  Cancelado: ['Pendiente'],
+}
+
+/** Estados que se ofrecen para una ficha: el que tiene y los siguientes permitidos. */
+export const nextSheetStatuses = (statuses, current) =>
+  (statuses ?? []).filter((status) => status === current || (NEXT_STATUSES[current] ?? statuses).includes(status))
+
+/** Estados de ficha que admiten lotes (crear una orden de producción o transformar). */
+export const SHEET_STATUSES_WITH_LOTS = ['En revision', 'Aprobado']
+
+const LOCKED_STATUSES = ['Aprobado', 'Cancelado']
+
+/**
+ * Candado: una ficha guardada en Aprobado o Cancelado que sigue así solo cambia de estado. Para editarla primero se pasa a
+ * En revisión o a Pendiente.
+ */
+export const isSheetLocked = (savedStatus, status = savedStatus) => LOCKED_STATUSES.includes(savedStatus) && LOCKED_STATUSES.includes(status ?? savedStatus)
 
 export const keyOf = (modelType, modelId) => `${modelType}:${modelId}`
 
@@ -194,7 +219,7 @@ export const findSchema = (processes, modelType, id) => {
  * que ya estaban guardados. Las claves llevan tipo e id, así un proceso y un subproceso con el mismo id no se pisan
  * (la web usa solo el id).
  */
-export const buildDetails = (processes, savedDetails = [], { autoAdd = true, washToneId } = {}) => {
+export const buildDetails = (processes, savedDetails = [], { autoAdd = true, defaults = false, washToneId } = {}) => {
   const details = {}
   const dinamicValues = {}
   const staticValues = {}
@@ -218,6 +243,15 @@ export const buildDetails = (processes, savedDetails = [], { autoAdd = true, was
     place(item.model_type, item.model_id, findSchema(processes, item.model_type, item.model_id), withDinamic)
   })
 
+  // Ficha nueva: nace con la línea básica (el primer subproceso de cada cadena), como la web; el backend la agrega si falta
+  if (defaults) {
+    processes.forEach((process) =>
+      toList(process.subprocesses)
+        .filter((subprocess) => startsChain(subprocess, process))
+        .forEach((subprocess) => place(SUBPROCESS_MODEL, subprocess.id, subprocess.settings?.schema, true)),
+    )
+  }
+
   // Como la web (Create y Edit; la edición de un proceso no lo hace): los subprocesos automáticos que aplican y aún no están
   // en la ficha se agregan con el estado de su proceso (los que no aplican, como LAVADO 3 sin EFECTO TRAPO, no entran)
   if (autoAdd) {
@@ -236,6 +270,19 @@ export const availableChildren = (items, details, modelType) =>
 export const isApproved = (details, key) => details?.[key]?.status === 'Aprobado'
 
 const sameId = (a, b) => Number(a) === Number(b)
+
+// ¿El subproceso (no automático) empieza la cadena de su proceso? Sin anteriores y con siguientes, en un proceso en secuencia
+const startsChain = (subprocess, process) =>
+  !isAutomatic(subprocess) &&
+  !subprocess.deleted_at &&
+  process?.settings?.subprocess_flow === 'sequence' &&
+  (subprocess.after_subprocesses ?? []).length > 0 &&
+  !toList(process?.subprocesses).some(
+    (previous) =>
+      !previous.deleted_at &&
+      (previous.after_subprocesses ?? []).some((next) => sameId(next.id, subprocess.id)) &&
+      !previous?.settings?.next_conditions?.[subprocess.id]?.returns,
+  )
 
 // Un subproceso (o alguna de sus operaciones activas) ya marcado en la ficha
 const isMarked = (subprocess, details) =>
@@ -501,21 +548,32 @@ export const renamePhoto = (file, code, suffix) => {
 }
 
 /**
- * Payload de guardar (crear, editar o cambiar estado), como buildPayload de Edit.js: encabezado, fotos, detalles
- * (procesos, subprocesos y operaciones con sus valores) e insumos (un id por tipo). Las operaciones no llevan
- * `dinamic`, igual que en la web. La tipología va como id.
+ * Payload de guardar (crear o editar), como buildPayload de Edit.js: encabezado, fotos, detalles (procesos, subprocesos y
+ * operaciones con sus valores) e insumos (un id por tipo). Las operaciones no llevan `dinamic`, igual que en la web. La
+ * tipología va como id, y vacía para quitarla.
+ *
+ * @param {{ form, supplies }|null} saved - Al editar, lo guardado: el encabezado y los insumos viajan solo si cambiaron (un
+ *   catálogo desactivado que no se tocó se conserva; reenviarlo lo rechaza el backend)
+ * @param {boolean} [onlyDetails] - Edición de un proceso: solo viajan los detalles
  */
-export const buildPayload = ({ form, details, dinamicValues, staticValues, supplies, photoD, photoT, removedDetails }) => {
+export const buildPayload = ({ form, details, dinamicValues, staticValues, supplies, photoD, photoT, removedDetails, saved = null, onlyDetails = false }) => {
   const payload = {}
-  HEADER_FIELDS.forEach((field) => {
-    payload[field] = form[field]
-  })
+  const supplyIds = (map) => Object.values(map ?? {}).map((item) => item?.id).filter(Boolean)
   // El backend exige la fecha como AAAA-MM-DD (date_format:Y-m-d); se recorta por si llega con hora
-  payload.date = String(form.date ?? '').slice(0, 10) || null
-  payload.product_id = form.product_id
-  if (form.status !== undefined) payload.status = form.status
-  payload.photo_d = photoD
-  payload.photo_t = photoT
+  const headerOf = (source) => ({
+    ...Object.fromEntries(HEADER_FIELDS.map((field) => [field, source[field]])),
+    date: String(source.date ?? '').slice(0, 10) || null,
+    ...(source.status !== undefined ? { status: source.status } : {}),
+  })
+  if (!onlyDetails) {
+    if (saved) {
+      Object.assign(payload, changedFields(headerOf(form), headerOf(saved.form)), changedFields({ supplies: supplyIds(supplies) }, { supplies: supplyIds(saved.supplies) }))
+    } else {
+      Object.assign(payload, headerOf(form), { product_id: form.product_id, supplies: supplyIds(supplies) })
+    }
+    payload.photo_d = photoD
+    payload.photo_t = photoT
+  }
   payload.technical_sheet_details = Object.entries(details).map(([key, detail]) => {
     const staticFields = (detail.settings.static?.body ?? []).flat()
     const settings = { static: { ...detail.settings.static, values: detail.settings.static?.insert_values ? withBooleans(staticValues[key] ?? {}, staticFields) : staticValues[key] ?? {} } }
@@ -526,12 +584,11 @@ export const buildPayload = ({ form, details, dinamicValues, staticValues, suppl
       model_id: detail.model_id,
       model_type: detail.model_type,
       status: detail.status,
-      typology: detail.typology?.[0]?.id,
+      typology: detail.typology?.[0]?.id ?? '',
       settings,
       ...(detail.reopened ? { reopened: true } : {}),
     }
   })
-  payload.supplies = Object.values(supplies).map((item) => item?.id).filter(Boolean)
   // Solo al editar (el guardado de crear no lo recibe): los retiros pendientes, sin los que se volvieron a agregar
   if (removedDetails) {
     payload.removed_details = pendingRemovals(removedDetails, details).map(({ model_type, model_id }) => ({ model_type, model_id }))

@@ -7,6 +7,9 @@
  * orden guardada (ver curvesFromOrder, rowsFromQuantities, piecesFromOrder y rollsFromOrder).
  */
 
+import rollCommitted from '../../../utils/rollCommitted'
+import traceLines from '../../../utils/traceLines'
+
 // Tipos de modelo de los detalles, con las barras dobles de PHP en JavaScript (en una cadena simple, '\M' se pierde)
 export const MODEL_PRODUCT = 'App\\Models\\Product'
 export const MODEL_SUPPLY = 'App\\Models\\Supply'
@@ -27,7 +30,7 @@ export const MAX_CM2 = 15000
 
 /**
  * Letra de lote a partir del número de órdenes que ya tiene la ficha: 0 → A, 25 → Z, 26 → AA (igual que la web).
- * La web toma el total de órdenes con papelera incluida; la pantalla hace lo mismo.
+ * Solo se usa si el backend no manda la letra del próximo lote (meta.next_cut del listado de la ficha).
  */
 export const cutFor = (index) => {
   let consecutive = ''
@@ -168,9 +171,11 @@ export const rowsFromQuantities = (quantities, sizes) => {
   return rows
 }
 
+const round2 = (value) => Math.round(value * 100) / 100
+
 /** Largos guardados por cantidad, como texto: { [cantidad]: largo } (el mapa que usa la pantalla) */
 export const largesFromSettings = (settings) =>
-  Object.fromEntries((Array.isArray(settings) ? settings : []).map((item) => [item.quantity, String(item.large ?? '')]))
+  Object.fromEntries(traceLines(settings).map((item) => [item.quantity, String(item.large ?? '')]))
 
 /** Piezas de una orden (order.pieces): cantidad como texto, igual que el campo de la tabla */
 export const piecesFromOrder = (order) =>
@@ -181,23 +186,27 @@ export const piecesFromOrder = (order) =>
   }))
 
 /**
- * Rollos de una orden (order.rolls). `available` descuenta lo que usan OTRAS órdenes (como Edit.js), porque la orden
- * actual ya tiene su propia cantidad.
+ * Rollos de una orden (order.rolls). `available` descuenta lo comprometido en OTRAS órdenes (como Edit.js), porque la orden
+ * actual ya tiene su propia cantidad. `real` son los metros que registró el primer proceso al finalizar y `from`, de qué
+ * referencias vino tela redistribuida.
  */
 export const rollsFromOrder = (order) =>
   (order?.rolls ?? []).map((row) => {
     const values = row.model?.settings?.values ?? {}
-    const usedByOthers = (row.model?.production_order_details ?? [])
-      .filter((item) => item.production_order_id !== order.id)
-      .reduce((total, item) => total + Number(item.settings?.quantity ?? 0), 0)
+    const usedByOthers = rollCommitted(row.model?.production_order_details, order.id)
     return {
       id: row.model_id,
       name: row.model?.name ?? '',
       description: row.model?.description ?? '',
       width: values.width ?? 0,
       meters: Number(values.meters ?? 0),
-      available: Number(values.meters ?? 0) - usedByOthers,
+      available: round2(Number(values.meters ?? 0) - usedByOthers),
       utilized: String(row.settings?.quantity ?? 0),
+      real: row.settings?.used ?? null,
+      from: (row.settings?.from ?? []).map((item) => {
+        const origin = (order.roll_origins ?? []).find((other) => other.id === item.production_order_id)
+        return { quantity: item.quantity, reference: origin ? `${origin.technical_sheet?.product?.code ?? ''}-${origin.cut ?? ''}` : 'otra referencia' }
+      }),
     }
   })
 
@@ -216,10 +225,7 @@ const displayValue = (value) => {
 export const rollViewOf = (supply, form = []) => {
   const values = supply.settings?.values ?? {}
   const meters = Number(supply.meters ?? values.meters ?? 0)
-  const used = (supply.production_order_details ?? []).reduce(
-    (total, item) => total + Number(item.settings?.quantity ?? 0),
-    0,
-  )
+  const used = round2(rollCommitted(supply.production_order_details))
   const fields = form
     .filter((field) => field.type !== 'selectdinamic' || field.cardinality === 'single')
     .map((field) => ({ label: field.label ?? field.field, value: displayValue(supply[field.field] ?? values[field.field]) }))
@@ -230,7 +236,7 @@ export const rollViewOf = (supply, form = []) => {
     width: values.width ?? 0,
     meters,
     used,
-    available: meters - used,
+    available: round2(meters - used),
     fields,
   }
 }
@@ -256,13 +262,13 @@ export const rollsDetails = (rolls) =>
     settings: { quantity: item.utilized === undefined ? null : Number(item.utilized) },
   }))
 
-/** Curvas con producto: al crear se usa el producto de la ficha (como la web); al editar, el que tiene cada destino */
-export const productDetailsOf = (curves, productId, editing) =>
+/** Curvas con producto: cada destino con el suyo (NACIONAL y MEDELLÍN el de la ficha; STARA, el producto Stara: el backend lo valida) */
+export const productDetailsOf = (curves) =>
   curves
     .filter((curve) => curve.productId !== null)
     .map((curve) => ({
       destination: curve.location,
-      model_id: editing ? curve.productId : productId,
+      model_id: curve.productId,
       model_type: MODEL_PRODUCT,
       sizes: Object.values(curve.sizes).filter((size) => size.quantity !== 0).map(toSizeLine),
     }))
@@ -298,21 +304,18 @@ const strokesPayload = (trazos) => {
  * - los largos van en `settings`;
  * - el archivo de trazos va en `strokes_file.file` (sin archivo nuevo, null: al editar se conserva el actual).
  *
- * Al crear, la curva Stara se guarda con el producto de la ficha (model_id = productId), como hace la web. Al editar,
- * cada curva se guarda con su producto (como Edit.js).
+ * Cada curva se guarda con el producto de su destino.
  *
  * El formulario lo usa solo al crear: al editar se manda solo lo que cambió (productionOrderChanges.js).
  */
 export const buildPayload = ({
   technicalSheetId,
-  productId,
   general,
   curves,
   rows,
   lengths,
   pieces = [],
   rolls = [],
-  editing = false,
   reassignment = null,
 }) => ({
   technical_sheet_id: technicalSheetId,
@@ -343,7 +346,7 @@ export const buildPayload = ({
           sizes: Object.values(row.sizes).filter((size) => size.quantity > 0).map(toSizeLine),
         })),
     },
-    ...productDetailsOf(curves, productId, editing),
+    ...productDetailsOf(curves),
     ...piecesDetails(pieces),
     ...rollsDetails(rolls),
   ],

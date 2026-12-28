@@ -10,6 +10,7 @@ import { usePageAction } from '../../context/ChromeContext'
 import useOptions from '../../hooks/useOptions'
 import SuppliersService from '../../services/suppliers.service'
 import SupplierTypesService from '../../services/supplier_types.service'
+import { naturalTypeId } from '../../utils/currentOption'
 import { useStyles, useTheme } from '../../theme/ThemeContext'
 import { font } from '../../theme/fonts'
 import Button from '../../components/Button'
@@ -199,10 +200,12 @@ const SupplierCreate = ({ typeId }) => {
   const bloodTypesList = useOptions(hasPerson ? BLOOD_TYPES : null)
   const personTypes = useOptions(hasPerson ? PERSON_TYPES : null)
   const countriesList = useOptions(hasPerson ? COUNTRIES : null)
+  // Nace como persona NATURAL (como la web); mientras no se elija otra no cuenta como dato escrito
+  const personType = person.person_type_id ?? naturalTypeId(personTypes.options)
   // Los tipos de documento dependen del tipo de persona
   const documentSource = useMemo(
-    () => (hasPerson && person.person_type_id ? { url: `/typification/person_types/document_types/all/${person.person_type_id}`, listKey: 'document_types' } : null),
-    [hasPerson, person.person_type_id],
+    () => (hasPerson && personType ? { url: `/typification/person_types/document_types/all/${personType}`, listKey: 'document_types' } : null),
+    [hasPerson, personType],
   )
   const documentTypes = useOptions(documentSource)
   const banksList = useOptions(hasBank ? BANKS : null)
@@ -447,15 +450,15 @@ const SupplierCreate = ({ typeId }) => {
                   label="Tipo de Persona"
                   required
                   options={personTypes.options}
-                  value={person.person_type_id}
+                  value={personType}
                   onChange={(next) => setPersonField('person_type_id', next)}
                   errors={errors['person.person_type_id']}
                   placeholder="Seleccione un tipo de persona"
                 />
                 <SelectField
-                  key={person.person_type_id ?? 'none'}
+                  key={personType ?? 'none'}
                   options={documentTypes.options}
-                  placeholder={!person.person_type_id ? 'Primero elige el tipo de persona' : documentTypes.loading ? 'Cargando...' : 'Seleccione un tipo de documento'}
+                  placeholder={!personType ? 'Primero elige el tipo de persona' : documentTypes.loading ? 'Cargando...' : 'Seleccione un tipo de documento'}
                   icon="credit-card"
                   label="Tipo de Documento"
                   required

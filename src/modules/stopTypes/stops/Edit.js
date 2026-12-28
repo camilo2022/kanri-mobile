@@ -177,12 +177,14 @@ const StopEdit = ({ stopTypeId, stopId }) => {
                   label="Rango de tiempo (minutos)"
                   required
                   value={values.range_time}
-                  onChangeText={(text) => set('range_time', text)}
+                  // Minutos enteros de 1 a 480 (límite del backend)
+                  onChangeText={(text) => set('range_time', text.replace(/\D/g, ''))}
+                  maxLength={3}
                   errors={errors['settings.range_time']}
                   keyboardType="number-pad"
                   placeholder="Minutos"
                 />
-                <Text style={styles.hint}>Este tipo de parada tiene rango de tiempo definido.</Text>
+                <Text style={styles.hint}>Este tipo de parada tiene rango de tiempo definido: minutos enteros, de 1 a 480.</Text>
               </>
             ) : null}
           </View>

@@ -18,8 +18,8 @@ import PickerSheet from '../collectionManagement/PickerSheet'
 import TechnicalSheetsService from '../../services/technicalSheets.service'
 import useTechnicalSheetData from './useTechnicalSheetData'
 import SheetInfoCard from './SheetInfoCard'
-import { buildInitial } from './SheetEditor'
-import { buildPayload, keyOf, PHOTO_SUBTYPE_ID, PHOTO_TYPE_ID, PROCESS_MODEL, statusTone, typologyLabel } from './sheetModel'
+import { keyOf, nextSheetStatuses, PROCESS_MODEL, statusTone, typologyLabel } from './sheetModel'
+import { NO_CHANGES_MESSAGE } from '../../utils/changedFields'
 import { NAV_SPACE } from '../../theme/layout'
 
 /**
@@ -68,27 +68,21 @@ const SheetSummary = ({ productId }) => {
       }, {})
     : {}
 
-  // Cambiar el estado manda la ficha completa, con el estado nuevo (como la web)
+  // Cambiar el estado manda solo el estado (como la web)
   const changeStatus = async (status) => {
     setPicker(false)
     setDismissed(true)
+    if (status === sheet.status) {
+      toast.info(NO_CHANGES_MESSAGE)
+      return
+    }
     setSaving(true)
     try {
-      const init = buildInitial(data, productId)
-      const payload = buildPayload({
-        form: { ...init.form, status },
-        details: init.details,
-        dinamicValues: init.dinamicValues,
-        staticValues: init.staticValues,
-        supplies: init.supplies,
-        photoD: { photo_type_id: PHOTO_TYPE_ID, photo_subtype_id: PHOTO_SUBTYPE_ID },
-        photoT: { photo_type_id: PHOTO_TYPE_ID, photo_subtype_id: PHOTO_SUBTYPE_ID },
-      })
-      await TechnicalSheetsService.update(sheet.id, payload)
+      await TechnicalSheetsService.update(sheet.id, { status })
       toast.success('Estado de la ficha técnica actualizado')
       data.reload()
     } catch (error) {
-      toast.error(error?.message ?? 'No se pudo cambiar el estado')
+      toast.error(error?.errors?.status?.[0] ?? error?.error?.message ?? error?.message ?? 'No se pudo cambiar el estado')
     } finally {
       setSaving(false)
     }
@@ -183,7 +177,7 @@ const SheetSummary = ({ productId }) => {
           }}
           title="Cambiar Estado"
           subtitle="Selecciona el nuevo estado de la ficha técnica"
-          options={data.sheetStatuses.map((status) => ({ id: status, name: status }))}
+          options={nextSheetStatuses(data.sheetStatuses, sheet?.status).map((status) => ({ id: status, name: status }))}
           onSelect={(option) => changeStatus(option.id)}
         />
       ) : null}

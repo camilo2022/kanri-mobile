@@ -20,6 +20,7 @@ import Pagination from '../../components/Pagination'
 import SearchInput from '../../components/SearchInput'
 import Dots from '../../components/Dots'
 import StatusPill from '../../components/StatusPill'
+import { NO_CHANGES_MESSAGE } from '../../utils/changedFields'
 import { fileUrl } from './fileUrl'
 import FormScreen from '../../components/FormScreen'
 import useKeyboard from '../../hooks/useKeyboard'
@@ -194,6 +195,11 @@ const TrademarkSettings = ({ id }) => {
   const generalErrors = [].concat(errors['settings.validations'] ?? errors.settings ?? [])
 
   const submitRule = async () => {
+    const stored = editing ? validations[ruleIndex] : null
+    if (stored && stored.regex === rule.regex && stored.message === rule.message) {
+      toast.info(NO_CHANGES_MESSAGE)
+      return
+    }
     setSaving(true)
     try {
       let next
@@ -229,7 +235,7 @@ const TrademarkSettings = ({ id }) => {
       icon: 'warning',
       title: `${active ? 'Desactivar' : 'Activar'} Validación`,
       message: `Se ${active ? 'desactivará' : 'activará'} la validación`,
-      emphasis: item.regex,
+      emphasis: item.message,
       question: '¿Deseas continuar?',
       confirmText: `Sí, ${active ? 'desactivar' : 'activar'}`,
       cancelText: 'Cancelar',

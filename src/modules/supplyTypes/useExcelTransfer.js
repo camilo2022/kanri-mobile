@@ -2,7 +2,7 @@ import { useState } from 'react'
 import * as DocumentPicker from 'expo-document-picker'
 import { useConfirm } from '../../context/ConfirmContext'
 import { useToast } from '../../context/ToastContext'
-import { EXCEL_MIMES, XLSX_MIME, shareFile, suppliesService } from '../../services/supplyTypes.service'
+import { EXCEL_MIMES, XLSX_MIME, importReportFile, shareFile, suppliesService } from '../../services/supplyTypes.service'
 
 /**
  * "Descargar información" y "Cargar información" de la lista de tipos de insumo de la web (Excel de insumos),
@@ -12,7 +12,7 @@ import { EXCEL_MIMES, XLSX_MIME, shareFile, suppliesService } from '../../servic
  *  - cargar: se elige el Excel con el selector de documentos, se confirma y se envía como multipart.
  *
  * @param {Function} [onImported] - Se llama cuando la importación terminó bien (para refrescar la lista)
- * @returns {{ busy, report, closeReport, download, upload }}
+ * @returns {{ busy, report, closeReport, download, upload, downloadReport }}
  *   busy    { title, text } mientras se descarga o se sube · report: errores 422 de la importación
  */
 const useExcelTransfer = (onImported) => {
@@ -72,7 +72,23 @@ const useExcelTransfer = (onImported) => {
     }
   }
 
-  return { busy, report, closeReport: () => setReport(null), download, upload }
+  // Reporte de errores: el mismo Excel con las celdas marcadas. La hoja se cierra antes de abrir la de compartir
+  const downloadReport = async () => {
+    const path = report?.file
+    setReport(null)
+    if (!path) return
+    setBusy({ title: 'Preparando archivo', text: 'Descargando el reporte de errores…' })
+    try {
+      const file = await importReportFile(path)
+      setBusy(null)
+      await shareFile(file, { title: 'Reporte de importación', mimeType: XLSX_MIME })
+    } catch (error) {
+      setBusy(null)
+      toast.error(error?.error?.message ?? error?.message ?? 'No se pudo descargar el reporte')
+    }
+  }
+
+  return { busy, report, closeReport: () => setReport(null), download, upload, downloadReport }
 }
 
 export default useExcelTransfer

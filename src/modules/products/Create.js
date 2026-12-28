@@ -11,13 +11,14 @@ import { font } from '../../theme/fonts'
 import Button from '../../components/Button'
 import { InputField, SelectField } from '../../components/forms'
 import PageCard from '../../components/PageCard'
+import SetProductsField, { isSetCategory } from './SetProductsField'
 import { NAV_SPACE } from '../../theme/layout'
 import FormScreen, { FormFooter, FormScroll } from '../../components/FormScreen'
 import { useDirty } from '../../hooks/useDiscardGuard'
 
 /**
  * Crear un producto (Products > Create.js de la web). Se envían `code`, `trademark_id` y `subcategory_id`; la
- * categoría sirve solo para filtrar las subcategorías.
+ * categoría sirve solo para filtrar las subcategorías. Si la categoría es de conjuntos, van también sus prendas (`products`).
  */
 const makeStyles = (t) => ({
   scroll: { paddingHorizontal: 12, paddingBottom: 130 + NAV_SPACE },
@@ -29,14 +30,14 @@ const makeStyles = (t) => ({
 
 // Las listas llegan con formato de la API; aquí se convierten a opciones { label, value } para los selectores
 const toOptions = (items, labelOf = (item) => item.name) =>
-  (items ?? []).map((item) => ({ label: String(labelOf(item) ?? ''), value: item.id }))
+  (items ?? []).map((item) => ({ label: String(labelOf(item) ?? ''), value: item.id, item }))
 
 const ProductCreate = () => {
   const router = useRouter()
   const toast = useToast()
   const confirm = useConfirm()
   const styles = useStyles(makeStyles)
-  const [values, setValues] = useState({ code: '', trademark_id: null, category_id: null, subcategory_id: null })
+  const [values, setValues] = useState({ code: '', trademark_id: null, category_id: null, subcategory_id: null, products: [] })
   const [trademarks, setTrademarks] = useState([]) // { label, value, group }
   const [categories, setCategories] = useState([])
   // Guarda la categoría a la que pertenecen, para no mostrar subcategorías de otra categoría mientras carga
@@ -108,6 +109,9 @@ const ProductCreate = () => {
     setErrors((current) => ({ ...current, subcategory_id: undefined }))
   }
 
+  // Un producto de una categoría de conjuntos lleva sus prendas
+  const isSet = isSetCategory(categories.find((item) => item.value === values.category_id)?.item)
+
   const save = async () => {
     const ok = await confirm({
       icon: 'question',
@@ -126,6 +130,7 @@ const ProductCreate = () => {
       code: values.code,
       trademark_id: values.trademark_id,
       subcategory_id: values.subcategory_id,
+      ...(isSet ? { products: values.products.map((item) => item.value) } : {}),
     }
     try {
       const response = await ProductsService.store(payload)
@@ -209,6 +214,8 @@ const ProductCreate = () => {
               errors={errors.subcategory_id}
               placeholder={values.category_id ? 'Seleccione una subcategoría' : 'Primero elija una categoría'}
             />
+
+            {isSet ? <SetProductsField value={values.products} onChange={(next) => set('products', next)} errors={errors.products} /> : null}
           </PageCard>
         )}
       </FormScroll>

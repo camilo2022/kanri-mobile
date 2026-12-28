@@ -237,7 +237,13 @@ const ShiftSchedule = ({ id, shift: initialShift, processName, readOnly = false 
   const missingOf = (productionOrderId, workstation, list) =>
     ((options?.orders?.[workstation] ?? []).find((option) => option.value === productionOrderId)?.previous_missing ?? []).filter(
       (previous) =>
-        !list.some((other) => !other.removed && other.production_order_id === productionOrderId && other.workstation === workstationKey(previous.model_type, previous.model_id)),
+        !list.some(
+          (other) =>
+            !other.removed &&
+            other.production_order_id === productionOrderId &&
+            // Con uno de los puestos donde se cumple el paso basta (`workstations`)
+            [previous, ...(previous.workstations ?? [])].some((item) => other.workstation === workstationKey(item.model_type, item.model_id)),
+        ),
     )
 
   // Si una fila se queda sin su anterior (se quitó la referencia de Parche), la que dependía de ella (Relojera) sale también

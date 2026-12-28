@@ -7,6 +7,7 @@ import { useAuth } from '../../../context/AuthContext'
 import { useConfirm } from '../../../context/ConfirmContext'
 import { useToast } from '../../../context/ToastContext'
 import { usePageAction } from '../../../context/ChromeContext'
+import childrenNotice from '../../../utils/childrenNotice'
 import useCrudList from '../../../hooks/useCrudList'
 import SupplierTypesService from '../../../services/supplier_types.service'
 import { useStyles, useTheme } from '../../../theme/ThemeContext'
@@ -90,6 +91,7 @@ const SupplierTypeList = () => {
       title: `${active ? 'Desactivar' : 'Activar'} Tipo de Proveedor`,
       message: `Estás a punto de ${verb} el tipo de proveedor`,
       emphasis: row.name,
+      note: childrenNotice(active ? row.active_suppliers : row.restorable_suppliers, { active, one: 'proveedor', many: 'proveedores' }),
       question: '¿Deseas continuar?',
       confirmText: `Sí, ${verb}`,
       cancelText: 'No, cancelar',
@@ -123,7 +125,7 @@ const SupplierTypeList = () => {
       {
         icon: 'truck',
         label: 'Gestionar proveedores',
-        disabled: !can(`${PERM}suppliers.all`),
+        disabled: inactive || !can(`${PERM}suppliers.all`),
         onPress: () => open(router, '/supplier_types/suppliers', { id: row.id, name: row.name }),
       },
       inactive

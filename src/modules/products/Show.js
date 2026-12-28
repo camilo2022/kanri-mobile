@@ -118,6 +118,7 @@ const ProductShow = ({ id, product: initial }) => {
               <InfoLine icon="layers" label="Grupo" value={product.trademark?.group?.[0]?.name} />
               <InfoLine icon="folder" label="Categoría" value={product.subcategory?.category?.[0]?.name} />
               <InfoLine icon="grid" label="Subcategoría" value={product.subcategory?.name} />
+              {product.products?.length ? <InfoLine icon="layers" label="Prendas" value={product.products.map((item) => item.code).join(', ')} /> : null}
               <InfoLine icon="power" label="Estado" value={product.deleted_at ? 'Inactivo' : 'Activo'} tone={product.deleted_at ? 'danger' : 'success'} />
             </PageCard>
 

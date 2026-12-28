@@ -28,8 +28,7 @@ const makeStyles = (t) => ({
   item: { borderTopWidth: 1, borderTopColor: t.border, paddingVertical: 10, gap: 2 },
   itemKey: { fontFamily: font.interSemi, fontSize: 13, color: t.textEmphasis },
   itemMessage: { fontFamily: font.inter, fontSize: 13, color: t.dangerDark },
-  note: { fontFamily: font.inter, fontSize: 12, color: t.textMuted, marginTop: 12 },
-  footer: { paddingTop: 12 },
+  footer: { paddingTop: 12, gap: 10 },
 })
 
 export const BusyOverlay = ({ busy }) => {
@@ -55,7 +54,7 @@ const describeKey = (key) => {
   return match[2] ? `Fila ${row} · ${match[2].replace(/^(values|class)\./, '')}` : `Fila ${row}`
 }
 
-export const ImportReportModal = ({ report, onClose }) => {
+export const ImportReportModal = ({ report, onClose, onDownload }) => {
   const styles = useStyles(makeStyles)
   const { theme } = useTheme()
   const insets = useSafeAreaInsets()
@@ -86,9 +85,9 @@ export const ImportReportModal = ({ report, onClose }) => {
                 <Text style={styles.itemMessage}>{[].concat(messages).join(' ')}</Text>
               </View>
             ))}
-            {report?.file ? <Text style={styles.note}>El servidor guardó un reporte detallado de los errores ({report.file}).</Text> : null}
           </ScrollView>
           <View style={styles.footer}>
+            {report?.file && onDownload ? <Button variant="light" icon="download" title="Descargar reporte" onPress={onDownload} /> : null}
             <Button variant="danger" title="Cerrar" onPress={onClose} />
           </View>
         </Pressable>

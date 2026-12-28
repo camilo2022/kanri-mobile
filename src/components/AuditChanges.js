@@ -37,7 +37,7 @@ const FIELD_LABELS = {
   color_id: 'Color',
   waistband_type_id: 'Tipo de pretina',
   boot_type_id: 'Tipo de bota',
-  yoke_type_id: 'Tipo de canesú',
+  yoke_type_id: 'Tipo de cotilla',
   back_type_id: 'Tipo de trasero',
   subgroup_id: 'Subgrupo',
   group_id: 'Grupo',

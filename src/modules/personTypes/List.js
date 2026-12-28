@@ -8,6 +8,7 @@ import { useConfirm } from '../../context/ConfirmContext'
 import { useToast } from '../../context/ToastContext'
 import { usePageAction } from '../../context/ChromeContext'
 import PersonTypesService from '../../services/person_types.service'
+import childrenNotice from '../../utils/childrenNotice'
 import useCrudList from '../../hooks/useCrudList'
 import { open } from '../../navigation/params'
 import { useStyles, useTheme } from '../../theme/ThemeContext'
@@ -101,6 +102,7 @@ const PersonTypesList = () => {
       title: `${active ? 'Desactivar' : 'Activar'} Tipo de Persona`,
       message: `Estás a punto de ${verb} el tipo de persona`,
       emphasis: row.name,
+      note: childrenNotice(active ? row.active_document_types : row.restorable_document_types, { active, one: 'tipo de documento', many: 'tipos de documento' }),
       question: '¿Deseas continuar?',
       confirmText: `Sí, ${verb}`,
       cancelText: 'No, cancelar',
@@ -116,7 +118,8 @@ const PersonTypesList = () => {
       toast.success(`Tipo de Persona ${active ? 'desactivad' : 'activad'}o con éxito`)
       list.reload()
     } catch (error) {
-      toast.error(error?.error?.message ?? 'No se pudo completar la acción')
+      // El 422 de desactivar o activar trae el motivo en errors.id
+      toast.error(error?.errors?.id?.[0] ?? error?.error?.message ?? error?.message ?? 'No se pudo completar la acción')
     }
   }
 

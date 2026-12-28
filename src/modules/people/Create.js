@@ -10,6 +10,7 @@ import useOptions from '../../hooks/useOptions'
 import PeopleService from '../../services/people.service'
 import Button from '../../components/Button'
 import { DateField, InputField, SelectField } from '../../components/forms'
+import { naturalTypeId } from '../../utils/currentOption'
 import { useStyles } from '../../theme/ThemeContext'
 import { font } from '../../theme/fonts'
 import { cardShadow, radius, NAV_SPACE } from '../../theme/layout'
@@ -77,10 +78,13 @@ const PersonCreateContent = () => {
 
   usePageAction('Crear Persona')
 
+  // Nace como persona NATURAL (como la web); mientras no se elija otra no cuenta como dato escrito
+  const personType = values.person_type_id ?? naturalTypeId(personTypes)
+
   // Los tipos de documento dependen del tipo de persona elegido. La lista guarda para qué tipo se cargó, así una
   // lista vieja nunca se muestra después de cambiar el tipo de persona (y no hace falta limpiarla dentro del efecto)
   useEffect(() => {
-    const personTypeId = values.person_type_id
+    const personTypeId = personType
     if (!personTypeId) return
     let active = true
     api
@@ -94,8 +98,8 @@ const PersonCreateContent = () => {
     return () => {
       active = false
     }
-  }, [values.person_type_id])
-  const documentOptions = values.person_type_id && documentTypes.forType === values.person_type_id ? documentTypes.items : []
+  }, [personType])
+  const documentOptions = personType && documentTypes.forType === personType ? documentTypes.items : []
 
   const set = (key, value) => {
     setValues((current) => ({ ...current, [key]: value }))
@@ -185,7 +189,7 @@ const PersonCreateContent = () => {
             label="Tipo de Persona"
             required
             options={personTypes}
-            value={values.person_type_id}
+            value={personType}
             onChange={changePersonType}
             errors={errors.person_type_id}
             placeholder="Seleccione un tipo de persona"
@@ -198,7 +202,7 @@ const PersonCreateContent = () => {
             value={values.document_type_id}
             onChange={(next) => set('document_type_id', next)}
             errors={errors.document_type_id}
-            placeholder={values.person_type_id ? 'Seleccione un tipo de documento' : 'Primero elige el tipo de persona'}
+            placeholder={personType ? 'Seleccione un tipo de documento' : 'Primero elige el tipo de persona'}
           />
           <InputField
             icon="hash"

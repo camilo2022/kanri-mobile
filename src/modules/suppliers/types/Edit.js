@@ -15,6 +15,7 @@ import { NAV_SPACE } from '../../../theme/layout'
 import FormScreen, { FormFooter, FormScroll } from '../../../components/FormScreen'
 import { useDirty } from '../../../hooks/useDiscardGuard'
 import { requiredErrors } from '../../../utils/required'
+import { isNoChanges, NO_CHANGES_MESSAGE, noChangesMessage } from '../../../utils/changedFields'
 
 /**
  * Editar un tipo de proveedor (SupplierTypes > Edit.js de la web). Los interruptores de
@@ -112,6 +113,10 @@ const SupplierTypeEdit = ({ id }) => {
       toast.error('Completa los campos obligatorios.')
       return
     }
+    if (!dirty) {
+      toast.info(NO_CHANGES_MESSAGE)
+      return
+    }
     const ok = await confirm({
       icon: 'question',
       title: 'Editar Tipo de Proveedor',
@@ -143,6 +148,11 @@ const SupplierTypeEdit = ({ id }) => {
       router.back()
     } catch (error) {
       setSaving(false)
+      // «Sin cambios» (llave fields) es un aviso, no un error
+      if (isNoChanges(error)) {
+        toast.info(noChangesMessage(error))
+        return
+      }
       if (error.errors) {
         setErrors(error.errors)
         // Un error de un campo que no está a la vista se muestra en el aviso (nunca "Error de validación." a secas)

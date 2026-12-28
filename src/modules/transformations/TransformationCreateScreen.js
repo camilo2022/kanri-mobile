@@ -20,7 +20,7 @@ import ProductionOrdersService from '../../services/productionOrders.service'
 import ProductsService from '../../services/products.service'
 import TransformationsService from '../../services/transformations.service'
 import { DESTINATIONS, DESTINATION_LABELS, referenceOf, sizesOf, statusTone } from '../productionOrders/productionOrderModel'
-import { buildDetails, cleanDecimal, cleanInteger, fieldMessages, headerOptions } from '../technicalSheets/sheetModel'
+import { SHEET_STATUSES_WITH_LOTS, buildDetails, cleanDecimal, cleanInteger, fieldMessages, headerOptions } from '../technicalSheets/sheetModel'
 import DetailTree from '../technicalSheets/SheetDetailTree'
 import useTechnicalSheetData from '../technicalSheets/useTechnicalSheetData'
 import TransformationCurveSection from './TransformationCurveSection'
@@ -181,7 +181,14 @@ const TransformationCreateScreen = () => {
   // pintar (y no en un efecto) para que la primera pantalla ya salga con los datos
   if (!seeded && !data.loading && data.sheet) {
     setSeeded(true)
-    setForm((prev) => ({ ...prev, ...initialHeaderOf(data.sheet) }))
+    // La categoría y la subcategoría nacen con las del producto de origen; el estado, solo si la ficha admite lotes
+    setForm((prev) => ({
+      ...prev,
+      ...initialHeaderOf(data.sheet),
+      status: SHEET_STATUSES_WITH_LOTS.includes(data.sheet.status) ? data.sheet.status : null,
+      category_id: data.sheet.product?.subcategory?.category?.[0]?.id ?? null,
+      subcategory_id: data.sheet.product?.subcategory_id ?? null,
+    }))
     setTables(buildDetails(data.processes, data.sheet.technical_sheet_details ?? [], { washToneId: data.sheet.wash_tone_id }))
     const initialSupplies = {}
     ;(data.sheet.supplies ?? []).forEach((supply) => {
@@ -239,7 +246,7 @@ const TransformationCreateScreen = () => {
   const sizes = useMemo(() => sizesOf(origin), [origin])
   const destinationSizes = useMemo(() => trademark?.sizes ?? [], [trademark])
   const options = useMemo(() => headerOptions(data.catalogs), [data.catalogs])
-  const statusOptions = useMemo(() => data.sheetStatuses.map((item) => ({ value: item, label: item })), [data.sheetStatuses])
+  const statusOptions = useMemo(() => data.sheetStatuses.filter((item) => SHEET_STATUSES_WITH_LOTS.includes(item)).map((item) => ({ value: item, label: item })), [data.sheetStatuses])
   // Como la web (useEffect de formData.sizes): si cambian las tallas de la marca detectada, la curva nueva se reinicia
   const sizesKey = destinationSizes.map((size) => size.id).join(',')
   const [curveSizesKey, setCurveSizesKey] = useState(sizesKey)
@@ -336,7 +343,7 @@ const TransformationCreateScreen = () => {
       title: 'Crear Transformación',
       message: 'Se guardará la información de la transformación de la referencia en el sistema.',
       question: '¿Deseas continuar?',
-      confirmText: 'Si, crear',
+      confirmText: 'Sí, crear',
       cancelText: 'Cancelar',
     })
     if (!ok) {
@@ -494,6 +501,7 @@ const TransformationCreateScreen = () => {
             value={form.category_id}
             options={categories}
             onChange={(value) => {
+              if (value === form.category_id) return
               setField('category_id', value)
               setField('subcategory_id', null)
             }}
@@ -515,6 +523,8 @@ const TransformationCreateScreen = () => {
             icon="hash"
             label="Código de la ficha"
             required
+            upper
+            maxLength={11}
             value={form.sheetCode ?? ''}
             onChangeText={(value) => setField('sheetCode', value)}
             errors={errorOf(field('code'))}

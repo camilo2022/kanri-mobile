@@ -21,6 +21,7 @@ import { CATALOGS } from '../catalogs'
 import { open } from '../../navigation/params'
 import FormScreen, { FormFooter, FormScroll } from '../../components/FormScreen'
 import { useDirty } from '../../hooks/useDiscardGuard'
+import { isNoChanges, NO_CHANGES_MESSAGE, noChangesMessage } from '../../utils/changedFields'
 import { REQUIRED_MESSAGE, requiredErrors } from '../../utils/required'
 import MoreDots from '../../components/MoreDots'
 
@@ -131,7 +132,7 @@ export const DocumentValidationsScreen = ({ personTypeId, documentTypeId }) => {
       icon: 'warning',
       title: `${active ? 'Desactivar' : 'Activar'} Validación`,
       message: `Estás a punto de ${active ? 'desactivar' : 'activar'} la validación`,
-      emphasis: rule.regex,
+      emphasis: rule.message,
       question: '¿Deseas continuar?',
       confirmText: `Sí, ${active ? 'desactivar' : 'activar'}`,
       cancelText: 'No, cancelar',
@@ -309,6 +310,10 @@ export const DocumentValidationForm = ({ documentTypeId, ruleId }) => {
       toast.error('Completa los campos obligatorios.')
       return
     }
+    if (editing && !dirty) {
+      toast.info(NO_CHANGES_MESSAGE)
+      return
+    }
     const ok = await confirm({
       icon: 'question',
       title: `${editing ? 'Editar' : 'Crear'} Validación`,
@@ -333,6 +338,11 @@ export const DocumentValidationForm = ({ documentTypeId, ruleId }) => {
       router.back()
     } catch (error) {
       setSaving(false)
+      // «Sin cambios» (llave fields) es un aviso, no un error
+      if (isNoChanges(error)) {
+        toast.info(noChangesMessage(error))
+        return
+      }
       if (error.errors) {
         // Un campo vacío muestra solo "Este campo es obligatorio." (no además "Debe ser una expresión regular válida.")
         const only = (list) => (list.includes(REQUIRED_MESSAGE) ? [REQUIRED_MESSAGE] : list)
@@ -363,9 +373,9 @@ export const DocumentValidationForm = ({ documentTypeId, ruleId }) => {
                 value={values.regex}
                 onChangeText={(text) => set('regex', text)}
                 errors={errors.regex}
-                placeholder="Ej: ^[a-zA-Z]+$"
+                placeholder="Ej: /^[0-9]{6,10}$/"
               />
-              <Text style={styles.hint}>Se escribe tal cual, sin pasarla a mayúsculas.</Text>
+              <Text style={styles.hint}>Se escribe tal cual y entre barras (/…/), sin pasarla a mayúsculas.</Text>
               <InputField
                 icon="message-square"
                 label="Mensaje de error"
@@ -373,7 +383,7 @@ export const DocumentValidationForm = ({ documentTypeId, ruleId }) => {
                 value={values.message}
                 onChangeText={(text) => set('message', text)}
                 errors={errors.message}
-                placeholder="Ej: Formato inválido"
+                placeholder="Ej: Debe tener entre 6 y 10 números"
               />
             </>
           )}

@@ -12,7 +12,7 @@ import { operationsService, processesService, subprocessesService } from '../../
  *  flagLabel   etiqueta de la tarjeta cuando el interruptor está activo
  *  icon        ícono (Feather) de la tarjeta
  *  schema      tablas que se pueden configurar: la operación solo tiene tabla estática
- *  toggles     interruptores del formulario (se guardan dentro de `settings`)
+ *  toggles     interruptores del formulario (se guardan dentro de `settings`); `inOrder`: solo si pertenece a la orden de producción
  *  afterKey    lista de "siguientes" del payload y del resource (after_processes…); el resource trae también before_*
  *  flowKey     setting del nivel que dice si sus hijos van en secuencia o en paralelo (subprocess_flow, operation_flow)
  *  parentFlow  setting del padre que habilita elegir siguientes entre hermanos (solo si vale 'sequence')
@@ -46,9 +46,11 @@ export const LEVELS = {
       { key: 'subprocesses', label: '¿Tiene subprocesos?', hint: 'Permite gestionar subprocesos dentro del proceso', icon: 'git-merge' },
       { key: 'in_production_order', label: '¿Pertenece a la orden de producción?', hint: 'Se usará en el flujo de la orden de producción', icon: 'clipboard' },
       // ProcessStoreRequest: settings.any_workstation (nullable boolean); la web lo envía siempre
-      { key: 'any_workstation', label: '¿Cualquier puesto trabaja la referencia?', hint: 'Los puestos del proceso se reparten el lote sin marcarlo en la ficha técnica (como los módulos)', icon: 'shuffle' },
+      { key: 'any_workstation', label: '¿Cualquier puesto trabaja la referencia?', hint: 'Los puestos del proceso se reparten el lote sin marcarlo en la ficha técnica (como los módulos)', icon: 'shuffle', inOrder: true },
       // ProcessStoreRequest: settings.reprocesses (nullable boolean); la web lo envía siempre
-      { key: 'reprocesses', label: '¿Permite reprocesos?', hint: 'En «Ver registros» se pueden devolver unidades a sus subprocesos y operaciones para volver a hacerlas', icon: 'rotate-ccw' },
+      { key: 'reprocesses', label: '¿Permite reprocesos?', hint: 'En «Ver registros» se pueden devolver unidades a sus subprocesos y operaciones para volver a hacerlas', icon: 'rotate-ccw', inOrder: true },
+      // Proceso de resguardo (settings.holding); la web lo envía siempre: sin él, editar desde el celular lo borraba
+      { key: 'holding', label: '¿Guarda unidades fuera de la cadena del lote?', hint: 'Proceso de resguardo, como DISEÑO o EXTRAVIADO: recibe unidades de cualquier proceso', icon: 'archive' },
     ],
   },
   subprocess: {

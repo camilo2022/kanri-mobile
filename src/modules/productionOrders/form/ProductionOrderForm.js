@@ -27,6 +27,7 @@ import ProductionOrderStaraProductSheet from './ProductionOrderStaraProductSheet
 import { CurveCards, CurveTotals, GroupingCards, KpiTiles, LengthCards } from './ProductionOrderCurvesSection'
 import { curvesFromTotals, reassignedOriginsPayload } from './productionOrderReassignModel'
 import { productionOrderChanges, sentPositionsOf } from './productionOrderChanges'
+import nameWithDescription from '../../../utils/nameWithDescription'
 import { isNoChanges, NO_CHANGES_MESSAGE, noChangesMessage } from '../../../utils/changedFields'
 import {
   MODEL_PRODUCT,
@@ -57,7 +58,7 @@ import FormScreen, { FormFooter, FormScroll } from '../../../components/FormScre
 
 /**
  * Crear o editar una orden de producción de un producto (la web: productionOrder/Create.js y Edit.js). La orden cuelga
- * de la ficha técnica del producto. Al crear, el lote (A, B, …) sale del número de órdenes que ya tiene la ficha. Al
+ * de la ficha técnica del producto. Al crear, la letra del lote (A, B, …) la da el backend (meta.next_cut). Al
  * editar (con `orderId`), el formulario se llena con la orden guardada y el lote no cambia.
  *
  * Secciones, en el orden de la web: datos generales, piezas, rollos, curvas por destino, agrupaciones de tela y largos.
@@ -217,7 +218,7 @@ const ProductionOrderForm = ({ productId, orderId = null }) => {
           sizes,
           statuses: (sheetBody.data?.status_production_order ?? []).map((status) => ({ label: status, value: status })),
           fabrics: (suppliesBody.data?.supplies ?? []).map((fabric) => ({
-            label: `${fabric.name} - ${fabric.description}`,
+            label: nameWithDescription(fabric),
             value: fabric.id,
             colors: fabric.color_id ?? [],
           })),
@@ -259,7 +260,9 @@ const ProductionOrderForm = ({ productId, orderId = null }) => {
           // El lote sale de las órdenes que ya hay; las piezas se copian de la orden A, como la web
           const total = ordersBody?.data?.meta?.pagination?.total ?? 0
           const cutA = (ordersBody?.data?.production_orders ?? []).find((item) => item.cut === 'A')
-          setCut(cutFor(total))
+          const nextCut = ordersBody?.data?.meta?.next_cut
+          setCut(nextCut === undefined ? cutFor(total) : (nextCut ?? ''))
+          if (nextCut === null) toast.warning('No se pueden crear más lotes: esta referencia ya usó el lote Z.')
           setCurves(emptyCurves(sizes))
           setRows(emptyRows(sizes))
           setPieces(piecesFromOrder(cutA))
@@ -298,7 +301,8 @@ const ProductionOrderForm = ({ productId, orderId = null }) => {
   )
   const kpis = useMemo(() => kpisOf(lengths, general.width, editing), [lengths, general.width, editing])
   // Una orden que ya recibió una reasignación no vuelve a reasignarse (la web oculta el botón: is_reasigned)
-  const alreadyReassigned = (order?.reassignments?.length ?? 0) > 0
+  // Tampoco una que ya se empezó a trabajar ni un lote cancelado (salvo para quitar la que se acaba de hacer)
+  const canReassign = !(order?.reassignments?.length > 0) && !order?.in_traceability && (general.status !== 'Cancelado' || !!reassignment)
   // Al editar solo viajan los elementos cambiados: posición de cada pieza y rollo en lo último que se envió
   const [sentPositions, setSentPositions] = useState(null)
   // Posición de cada pieza y rollo en production_order_details (para mostrar sus errores en la fila)
@@ -541,14 +545,12 @@ const ProductionOrderForm = ({ productId, orderId = null }) => {
       ? edit.payload
       : buildPayload({
           technicalSheetId: sheet.id,
-          productId: product.id,
           general: { ...general, cut },
           curves,
           rows,
           lengths,
           pieces,
           rolls,
-          editing,
           reassignment: reassignment ? { origins: reassignedOriginsPayload(reassignment.origins) } : null,
         })
     if (editing) setSentPositions(sentPositionsOf(payload.production_order_details ?? []))
@@ -686,7 +688,7 @@ const ProductionOrderForm = ({ productId, orderId = null }) => {
 
         <PageCard title="Curvas por destino">
           <Text style={styles.sub}>Elige la referencia de cada destino y escribe la cantidad por talla.</Text>
-          {!alreadyReassigned ? (
+          {canReassign ? (
             <Button
               variant="light"
               icon={reassignment ? 'edit-2' : 'repeat'}

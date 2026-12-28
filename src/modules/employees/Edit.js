@@ -12,6 +12,7 @@ import EmployeesService from '../../services/employees.service'
 import Avatar from '../../components/Avatar'
 import Button from '../../components/Button'
 import { DateField, FieldLabel, SelectField } from '../../components/forms'
+import { withCurrentOption } from '../../utils/currentOption'
 import { useStyles, useTheme } from '../../theme/ThemeContext'
 import { font } from '../../theme/fonts'
 import { cardShadow, radius, NAV_SPACE } from '../../theme/layout'
@@ -98,6 +99,7 @@ const EmployeeEditContent = ({ id }) => {
   const { options: compensationFunds } = useOptions(COMPENSATION_FUNDS)
   const [values, setValues] = useState(EMPTY)
   const [workstations, setWorkstations] = useState([])
+  const [stored, setStored] = useState(null) // empleado guardado: sus catálogos desactivados se siguen viendo
   const [person, setPerson] = useState(null) // persona del empleado que se edita (solo lectura)
   const [positions, setPositions] = useState({ forArea: null, items: [] })
   const [errors, setErrors] = useState({})
@@ -118,6 +120,7 @@ const EmployeeEditContent = ({ id }) => {
         if (!active) return
         const employee = response.data?.employee ?? {}
         setPerson(employee.person ?? null)
+        setStored(employee)
         setValues({
           person_id: employee.person_id ?? employee.person?.id ?? null,
           start_date: employee.start_date ? String(employee.start_date).slice(0, 10) : '',
@@ -172,7 +175,12 @@ const EmployeeEditContent = ({ id }) => {
       active = false
     }
   }, [values.area_id])
-  const positionOptions = values.area_id && positions.forArea === values.area_id ? positions.items : []
+  const storedArea = stored?.position?.area?.[0]
+  const positionOptions = withCurrentOption(
+    values.area_id && positions.forArea === values.area_id ? positions.items : [],
+    // El cargo guardado solo pertenece a su área
+    String(values.area_id) === String(storedArea?.id) ? stored?.position : null,
+  )
 
   const set = (key, value) => {
     setValues((current) => ({ ...current, [key]: value }))
@@ -267,7 +275,7 @@ const EmployeeEditContent = ({ id }) => {
                 <DateField label="Fecha Fin de Contrato" value={values.end_date} onChange={(next) => set('end_date', next)} errors={errors.end_date} />
               </View>
               <Text style={styles.hint}>{endDisabled ? 'Primero elige la fecha de inicio.' : 'Opcional; debe ser posterior a la fecha de inicio.'}</Text>
-              <SelectField icon="map-pin" label="Área" required options={areas} value={values.area_id} onChange={changeArea} errors={errors.area_id} placeholder="Seleccione un área" />
+              <SelectField icon="map-pin" label="Área" required options={withCurrentOption(areas, storedArea)} value={values.area_id} onChange={changeArea} errors={errors.area_id} placeholder="Seleccione un área" />
               <SelectField
                 icon="briefcase"
                 label="Cargo"
@@ -282,7 +290,7 @@ const EmployeeEditContent = ({ id }) => {
                 icon="git-branch"
                 label="Puesto de Trabajo"
                 clearable
-                options={workstations}
+                options={withCurrentOption(workstations, stored?.workstation)}
                 value={values.workstation_id}
                 onChange={(next) => set('workstation_id', next)}
                 errors={errors.workstation_id}
@@ -296,7 +304,7 @@ const EmployeeEditContent = ({ id }) => {
                 icon="shield"
                 label="Administradora de Riesgos"
                 required
-                options={riskManagers}
+                options={withCurrentOption(riskManagers, stored?.risk_manager)}
                 value={values.risk_manager_id}
                 onChange={(next) => set('risk_manager_id', next)}
                 errors={errors.risk_manager_id}
@@ -306,7 +314,7 @@ const EmployeeEditContent = ({ id }) => {
                 icon="heart"
                 label="Entidad de Salud"
                 required
-                options={healthEntities}
+                options={withCurrentOption(healthEntities, stored?.health_entity)}
                 value={values.health_entity_id}
                 onChange={(next) => set('health_entity_id', next)}
                 errors={errors.health_entity_id}
@@ -316,7 +324,7 @@ const EmployeeEditContent = ({ id }) => {
                 icon="database"
                 label="Fondo de Pensión"
                 required
-                options={pensionFunds}
+                options={withCurrentOption(pensionFunds, stored?.pension_fund)}
                 value={values.pension_fund_id}
                 onChange={(next) => set('pension_fund_id', next)}
                 errors={errors.pension_fund_id}
@@ -326,7 +334,7 @@ const EmployeeEditContent = ({ id }) => {
                 icon="briefcase"
                 label="Caja de Compensación"
                 required
-                options={compensationFunds}
+                options={withCurrentOption(compensationFunds, stored?.compensation_fund)}
                 value={values.compensation_fund_id}
                 onChange={(next) => set('compensation_fund_id', next)}
                 errors={errors.compensation_fund_id}

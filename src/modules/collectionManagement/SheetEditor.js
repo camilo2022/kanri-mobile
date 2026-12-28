@@ -3,6 +3,7 @@ import { Text, View } from 'react-native'
 import Feather from '@expo/vector-icons/Feather'
 import { useConfirm } from '../../context/ConfirmContext'
 import { useToast } from '../../context/ToastContext'
+import { withCurrentOption } from '../../utils/currentOption'
 import { useStyles, useTheme } from '../../theme/ThemeContext'
 import { font } from '../../theme/fonts'
 import { cardShadow, radius } from '../../theme/layout'
@@ -109,6 +110,18 @@ const SheetEditor = ({ sheet, original, error, catalogs, readOnly, canReassign =
   const set = (patch) => onChange((current) => ({ ...current, ...patch }))
   const setProduct = (patch) => onChange((current) => ({ ...current, product: { ...current.product, ...patch } }))
   const err = (field) => fieldErrors(error, field)
+  // Un catálogo desactivado que la ficha ya tenía se sigue viendo y se conserva (el backend lo acepta si no cambia)
+  const withSaved = (options, relation) => {
+    const saved = original?.[relation]
+    return withCurrentOption(options, saved ? { id: saved.id, name: `${saved.settings?.code ?? 'N/A'} - ${saved.name ?? 'N/A'}` } : null)
+  }
+  const garmentTypes = withSaved(catalogs.garmentTypes, 'garment_type')
+  const washTones = withSaved(catalogs.washTones, 'wash_tone')
+  const bootTypes = withSaved(catalogs.bootTypes, 'boot_type')
+  const supplyOptions = (typeId) => {
+    const saved = original?.supplies?.[typeId]
+    return withCurrentOption(catalogs.supplies[typeId] ?? [], saved ? { id: saved.id, name: `${saved.name ?? 'N/A'} - ${saved.description ?? 'N/A'}` } : null)
+  }
   const optionLabel = (options, id) => options.find((item) => item.value === id)?.label
   // Contra la versión guardada (en una ficha nueva no hay con qué comparar)
   const changed = (fields) => !isNew && changedFields(sheet, original, fields)
@@ -116,7 +129,9 @@ const SheetEditor = ({ sheet, original, error, catalogs, readOnly, canReassign =
 
   const setSupply = (typeId, supplyId) => {
     const option = catalogs.supplies[typeId]?.find((item) => item.value === supplyId)
-    onChange((current) => ({ ...current, supplies: { ...current.supplies, [typeId]: option?.data } }))
+    // El insumo guardado puede estar desactivado y no venir en el catálogo: se conserva el de la ficha
+    const saved = original?.supplies?.[typeId]
+    onChange((current) => ({ ...current, supplies: { ...current.supplies, [typeId]: option?.data ?? (saved?.id === supplyId ? saved : undefined) } }))
   }
 
   const chooseMoveCategory = async (categoryId) => {
@@ -240,9 +255,9 @@ const SheetEditor = ({ sheet, original, error, catalogs, readOnly, canReassign =
           <>
             <ReadField icon="hash" label="Código" value={sheet.code} />
             <ReadField icon="tag" label="Referencia" value={sheet.product?.code} />
-            <ReadField icon="scissors" label="Tipo de prenda" value={optionLabel(catalogs.garmentTypes, sheet.garment_type_id)} />
-            <ReadField icon="droplet" label="Tono" value={optionLabel(catalogs.washTones, sheet.wash_tone_id)} />
-            <ReadField icon="layers" label="Tipo de bota" value={optionLabel(catalogs.bootTypes, sheet.boot_type_id)} />
+            <ReadField icon="scissors" label="Tipo de prenda" value={optionLabel(garmentTypes, sheet.garment_type_id)} />
+            <ReadField icon="droplet" label="Tono" value={optionLabel(washTones, sheet.wash_tone_id)} />
+            <ReadField icon="layers" label="Tipo de bota" value={optionLabel(bootTypes, sheet.boot_type_id)} />
             <ReadField icon="message-square" label="Observación" value={sheet.observation} />
           </>
         ) : (
@@ -292,7 +307,7 @@ const SheetEditor = ({ sheet, original, error, catalogs, readOnly, canReassign =
               required
               value={sheet.garment_type_id}
               onChange={(value) => set({ garment_type_id: value })}
-              options={catalogs.garmentTypes}
+              options={garmentTypes}
               errors={err('garment_type_id')}
             />
             <SelectField
@@ -301,7 +316,7 @@ const SheetEditor = ({ sheet, original, error, catalogs, readOnly, canReassign =
               required
               value={sheet.wash_tone_id}
               onChange={(value) => set({ wash_tone_id: value })}
-              options={catalogs.washTones}
+              options={washTones}
               errors={err('wash_tone_id')}
             />
             <SelectField
@@ -310,7 +325,7 @@ const SheetEditor = ({ sheet, original, error, catalogs, readOnly, canReassign =
               required
               value={sheet.boot_type_id}
               onChange={(value) => set({ boot_type_id: value })}
-              options={catalogs.bootTypes}
+              options={bootTypes}
               errors={err('boot_type_id')}
             />
             <InputField
@@ -357,7 +372,7 @@ const SheetEditor = ({ sheet, original, error, catalogs, readOnly, canReassign =
                 required
                 value={sheet.supplies[type.id]?.id ?? null}
                 onChange={(value) => setSupply(type.id, value)}
-                options={catalogs.supplies[type.id] ?? []}
+                options={supplyOptions(type.id)}
                 errors={err(`supply.${type.id}`)}
               />
             ),
@@ -373,7 +388,10 @@ const SheetEditor = ({ sheet, original, error, catalogs, readOnly, canReassign =
           const detail = sheet.technical_sheet_details[process.id]
           // Un proceso aprobado no se toca, ni ninguno con la ficha en Pendiente (mismas reglas de la web)
           const disabled = readOnly || processesLocked || detail?.status === STATUS.APPROVED
-          const typologyOptions = catalogs.typologies.filter((item) => item.processes.includes(process.id))
+          const typologyOptions = withCurrentOption(
+            catalogs.typologies.filter((item) => item.processes.includes(process.id)),
+            original?.technical_sheet_details?.[process.id]?.typology?.[0],
+          )
           const messages = processErrors(sheet, error, process.id)
           return (
             <View key={process.id} style={styles.process}>

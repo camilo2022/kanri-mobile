@@ -41,6 +41,9 @@ import { useErrorReveal } from '../../components/FormScreen'
  *
  * `draft` = { details, dinamicValues, staticValues } (lo que guarda el editor). `patch(fn)` lo cambia.
  */
+// Opción del selector que deja el proceso sin tipología
+const NO_TYPOLOGY = 'none'
+
 const makeStyles = (t) => ({
   block: { borderWidth: 1, borderColor: t.border, borderRadius: 16, padding: 14, marginBottom: 14, backgroundColor: t.surface, ...cardShadow },
   blockNested: { padding: 10, borderRadius: 12, marginBottom: 10, shadowOpacity: 0, elevation: 0 },
@@ -193,7 +196,7 @@ const DetailBlock = ({ kind, item, modelType, detailKey, ctx, nested, hasNested 
       title: 'Actualizar tabla',
       message: 'La estructura de la ficha técnica será actualizada según la configuración actual.',
       question: 'Advertencia: esta acción es irreversible y puede modificar o eliminar información asociada a la estructura actual. ¿Deseas continuar?',
-      confirmText: 'Si, continuar',
+      confirmText: 'Sí, continuar',
       cancelText: 'Cancelar',
       danger: true,
     })
@@ -221,7 +224,7 @@ const DetailBlock = ({ kind, item, modelType, detailKey, ctx, nested, hasNested 
       title: 'Eliminar Fila',
       message: 'Se eliminará la fila. La información ingresada será eliminada.',
       question: '¿Deseas continuar?',
-      confirmText: 'Si, eliminar',
+      confirmText: 'Sí, eliminar',
       cancelText: 'Cancelar',
       danger: true,
     })
@@ -380,8 +383,14 @@ const DetailBlock = ({ kind, item, modelType, detailKey, ctx, nested, hasNested 
           onClose={() => setPicker(null)}
           title="Cambiar Tipología"
           subtitle="Selecciona la nueva tipología del detalle de la ficha técnica"
-          options={typologyOptions(ctx.typologies, item.id).map((option) => ({ id: option.value, name: option.label }))}
+          options={[...(detail.typology?.[0] ? [{ id: NO_TYPOLOGY, name: 'Quitar tipología' }] : []), ...typologyOptions(ctx.typologies, item.id).map((option) => ({ id: option.value, name: option.label }))]}
           onSelect={(option) => {
+            if (option.id === NO_TYPOLOGY) {
+              updateDetail((current) => ({ ...current, typology: [] }))
+              toast.success('Tipología quitada')
+              setPicker(null)
+              return
+            }
             // Se guarda la tipología con su nombre y código reales (la etiqueta del selector ya los une con "-")
             const chosen = (Array.isArray(ctx.typologies) ? ctx.typologies : Object.values(ctx.typologies ?? {})).find((item) => item.id === option.id)
             updateDetail((current) => ({

@@ -24,6 +24,7 @@ import { CATALOGS } from '../catalogs'
 import { open } from '../../navigation/params'
 import FormScreen, { FormFooter, FormScroll } from '../../components/FormScreen'
 import { useDirty } from '../../hooks/useDiscardGuard'
+import { isNoChanges, NO_CHANGES_MESSAGE, noChangesMessage } from '../../utils/changedFields'
 import { REQUIRED_MESSAGE, requiredErrors } from '../../utils/required'
 import { flagEmoji } from '../../utils/countryFlag'
 import MoreDots from '../../components/MoreDots'
@@ -158,7 +159,7 @@ export const PhoneValidationsScreen = ({ countryId, iso2 }) => {
       icon: 'warning',
       title: `${activating ? 'Activar' : 'Desactivar'} Validación`,
       message: `Estás a punto de ${verb} la validación`,
-      emphasis: rule.regex,
+      emphasis: rule.message,
       question: '¿Deseas continuar?',
       confirmText: `Sí, ${verb}`,
       cancelText: 'No, cancelar',
@@ -345,6 +346,10 @@ export const PhoneValidationForm = ({ countryId, iso2, ruleId }) => {
       toast.error('Completa los campos obligatorios.')
       return
     }
+    if (editing && !dirty) {
+      toast.info(NO_CHANGES_MESSAGE)
+      return
+    }
     const ok = await confirm({
       icon: 'question',
       title: `${editing ? 'Editar' : 'Crear'} Validación`,
@@ -369,6 +374,11 @@ export const PhoneValidationForm = ({ countryId, iso2, ruleId }) => {
       router.back()
     } catch (error) {
       setSaving(false)
+      // «Sin cambios» (llave fields) es un aviso, no un error
+      if (isNoChanges(error)) {
+        toast.info(noChangesMessage(error))
+        return
+      }
       if (error.errors) {
         // Un campo vacío muestra solo "Este campo es obligatorio." (no además "Debe ser una expresión regular válida.")
         const only = (list) => (list.includes(REQUIRED_MESSAGE) ? [REQUIRED_MESSAGE] : list)
@@ -400,7 +410,7 @@ export const PhoneValidationForm = ({ countryId, iso2, ruleId }) => {
                 value={values.regex}
                 onChangeText={(text) => set('regex', text)}
                 errors={errors.regex}
-                placeholder="Ej: /^3\d{9}$/"
+                placeholder="Ej: /^3[0-9]{9}$/"
                 autoCorrect={false}
                 maxLength={255}
               />
@@ -412,7 +422,7 @@ export const PhoneValidationForm = ({ countryId, iso2, ruleId }) => {
                 value={values.message}
                 onChangeText={(text) => set('message', text)}
                 errors={errors.message}
-                placeholder="Ej: Debe ser un celular de 10 dígitos"
+                placeholder="Ej: El teléfono debe tener 10 dígitos y empezar por 3."
                 maxLength={255}
               />
             </>

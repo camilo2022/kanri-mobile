@@ -216,7 +216,7 @@ const Profile = () => {
           <PageCard title="Datos empleados">
             <InfoLine first icon="shield" label="ARL" value={employee?.risk_manager?.name} />
             <InfoLine icon="heart" label="Salud (EPS)" value={employee?.health_entity?.name} />
-            <InfoLine icon="database" label="Fondo de pensión" value={employee?.pension_fund?.name} />
+            <InfoLine icon="database" label="Fondo de Pensión" value={employee?.pension_fund?.name} />
             <InfoLine icon="home" label="Caja de compensación" value={employee?.compensation_fund?.name} />
           </PageCard>
         </Reveal>
@@ -225,8 +225,8 @@ const Profile = () => {
           <PageCard title="Datos de contratación">
             <InfoLine first icon="layers" label="Área" value={area?.name} />
             <InfoLine icon="briefcase" label="Cargo" value={position?.name} />
-            <InfoLine icon="log-in" label="Fecha de inicio" value={date(employee?.start_date)} />
-            <InfoLine icon="log-out" label="Fecha de fin" value={date(employee?.end_date)} />
+            <InfoLine icon="log-in" label="Fecha Inicio de Contrato" value={date(employee?.start_date)} />
+            <InfoLine icon="log-out" label="Fecha Fin de Contrato" value={date(employee?.end_date)} />
           </PageCard>
         </Reveal>
 

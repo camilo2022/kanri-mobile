@@ -175,6 +175,19 @@ const makeStyles = (t) => ({
     width: 2,
     backgroundColor: t.textEmphasis,
   },
+  hourGoal: { gap: 6 },
+  hourGoalHead: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+  },
+  hourGoalTrack: {
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: t.surfaceAlt,
+    overflow: "hidden",
+  },
   goalValue: {
     width: 52,
     textAlign: "right",
@@ -682,7 +695,42 @@ const ComplianceCards = ({ shift }) => {
   );
 };
 
-const HourCard = ({ hour, current }) => {
+// Lo producido contra la meta (de la hora, del registro o del puesto): barra verde al cumplirla, ámbar cerca y roja lejos
+const HourGoal = ({ label, item, units = false }) => {
+  const styles = useStyles(makeStyles);
+  const { theme } = useTheme();
+  const color =
+    item.goalCompliance >= 100
+      ? theme.success
+      : item.goalCompliance >= 85
+        ? tintByKey(theme, "amber").fg
+        : theme.danger;
+  return (
+    <View style={styles.hourGoal}>
+      <View style={styles.hourGoalHead}>
+        <Text style={styles.lineText}>{label}</Text>
+        <Text style={styles.produced}>
+          {formatNumber(Math.round(item.goalUnits ?? item.units))} de{" "}
+          {formatNumber(Math.round(item.goal))}
+          {units ? "" : ` · ${percent(item.goalCompliance)}`}
+        </Text>
+      </View>
+      <View style={styles.hourGoalTrack}>
+        <View
+          style={[
+            styles.goalBar,
+            {
+              width: `${Math.min(item.goalCompliance ?? 0, 100)}%`,
+              backgroundColor: color,
+            },
+          ]}
+        />
+      </View>
+    </View>
+  );
+};
+
+const HourCard = ({ hour, current, rowGoals }) => {
   const styles = useStyles(makeStyles);
   return (
     <View style={[styles.card, current && styles.cardCurrent]}>
@@ -699,6 +747,14 @@ const HourCard = ({ hour, current }) => {
         </View>
         {current ? <StatusPill label="Ahora" tone="info" /> : null}
       </View>
+      {hour.rest ? (
+        <Line icon="coffee">
+          <Text style={styles.lineText}>
+            Descanso {clockOf(hour.rest.from)} – {clockOf(hour.rest.to)} ·{" "}
+            {formatMinutes((hour.rest.to - hour.rest.from) / 60000)}
+          </Text>
+        </Line>
+      ) : null}
       {hour.rows.map((row) => (
         <View key={`${hour.from}-${row.record.id}`} style={styles.row}>
           <View style={styles.rowHead}>
@@ -754,11 +810,21 @@ const HourCard = ({ hour, current }) => {
             </Text>
             <Text style={styles.dot}>·</Text>
             <Text style={styles.lineText}>
-              Cumplimiento {percent(row.compliance)}
+              Cumplimiento del lote {percent(row.compliance)}
             </Text>
           </Line>
+          {rowGoals && row.goal ? (
+            <HourGoal label="Meta por hora" item={row} units />
+          ) : null}
         </View>
       ))}
+      {hour.goal ? (
+        <HourGoal
+          label={rowGoals ? "Meta de la hora" : "Cumplimiento de la meta por hora"}
+          item={hour}
+          units={rowGoals}
+        />
+      ) : null}
       <View style={styles.footer}>
         <View style={{ flex: 1 }}>
           <Text style={styles.footerLabel}>TOTAL DE LA HORA</Text>
@@ -819,7 +885,7 @@ const ReferenceCard = ({ row }) => {
         </Text>
         <Text style={styles.dot}>·</Text>
         <Text style={styles.lineText}>
-          Cumplimiento {percent(row.compliance)}
+          Cumplimiento del lote {percent(row.compliance)}
         </Text>
       </Line>
     </View>
@@ -855,7 +921,7 @@ const GarmentCard = ({ row }) => {
         </Text>
         <Text style={styles.dot}>·</Text>
         <Text style={styles.lineText}>
-          Cumplimiento {percent(row.compliance)}
+          Cumplimiento del lote {percent(row.compliance)}
         </Text>
       </Line>
     </View>
@@ -880,7 +946,7 @@ const TotalCard = ({ total }) => {
         </Text>
         <Text style={styles.dot}>·</Text>
         <Text style={styles.lineText}>
-          Cumplimiento {percent(total.compliance)}
+          Cumplimiento del lote {percent(total.compliance)}
         </Text>
       </Line>
       <Line icon="users">
@@ -897,6 +963,41 @@ const TotalCard = ({ total }) => {
           {formatNumber(Math.round(total.minutes))} min trabajados
         </Text>
       </Line>
+    </View>
+  );
+};
+
+// Sin meta por hora del turno, la meta sale de la regla: el total de cada puesto y el del turno contra lo producido
+const GoalTotals = ({ board }) => {
+  const styles = useStyles(makeStyles);
+  const rows = [
+    ...board.workstations.map((row) => ({ ...row, label: row.workstation })),
+    { ...board.goalTotal, label: "TOTAL DEL TURNO" },
+  ].filter((row) => row.goal);
+  if (!rows.length) return null;
+  return (
+    <View style={styles.card}>
+      <Text style={styles.cardTitle}>META POR PUESTO</Text>
+      {rows.map((row) => (
+        <View key={row.label} style={styles.row}>
+          <View style={styles.rowHead}>
+            <Text style={styles.rowTitle}>{row.label}</Text>
+            <Efficiency value={row.efficiency} />
+          </View>
+          <Line icon="pause-circle">
+            <Text style={styles.lineText}>
+              {row.stopMinutes > 0
+                ? `Paradas ${formatMinutes(row.stopMinutes)}`
+                : "Sin paradas"}
+            </Text>
+            <Text style={styles.dot}>·</Text>
+            <Text style={styles.lineText}>
+              {formatNumber(Math.round(row.units))} producidas
+            </Text>
+          </Line>
+          <HourGoal label="Meta" item={row} />
+        </View>
+      ))}
     </View>
   );
 };
@@ -926,7 +1027,7 @@ const ShiftBoard = ({ shift, process, updatedAt }) => {
       ),
     [shift, active, process, moment],
   );
-  const hours = board.hourly.filter((hour) => hour.rows.length > 0);
+  const hours = board.hourly.filter((hour) => hour.rows.length > 0 || hour.rest);
   // Cadena (Corte): la meta es lo entregado al final del turno (sin marca de ritmo) y por referencia suma lo entregado
   const chain = programsChain(process);
   // Sin meta por hora, la meta sale de lo programado en el turno (no en cadena), como la web
@@ -978,8 +1079,10 @@ const ShiftBoard = ({ shift, process, updatedAt }) => {
                 key={hour.from}
                 hour={hour}
                 current={moment >= hour.from && moment < hour.to}
+                rowGoals={board.rowGoals}
               />
             ))}
+            {board.rowGoals ? <GoalTotals board={board} /> : null}
           </View>
 
           <View>

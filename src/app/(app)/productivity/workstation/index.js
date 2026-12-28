@@ -220,8 +220,8 @@ const WorkstationView = ({ token }) => {
     ws.scanReference(uuid)
   }
 
-  const handleFinish = async (quantities, units) => {
-    const outcome = await ws.finishWork(quantities, units)
+  const handleFinish = async (quantities, units, rolls) => {
+    const outcome = await ws.finishWork(quantities, units, rolls)
     if (outcome.ok) {
       setFinishOpen(false)
       toast.success(outcome.message)

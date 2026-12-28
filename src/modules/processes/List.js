@@ -20,6 +20,7 @@ import SearchInput from '../../components/SearchInput'
 import StatusPill from '../../components/StatusPill'
 import { open } from '../../navigation/params'
 import { LEVELS, hasQr, parentIdOf, recordParams, scopeOf } from './levels'
+import deactivationNotice from './deactivationNotice'
 import QrModal from './QrModal'
 import ErrorState from '../../components/ErrorState'
 import MoreDots from '../../components/MoreDots'
@@ -104,6 +105,7 @@ const WorkflowList = ({ level, ids, subtitle }) => {
       title: `${active ? 'Desactivar' : 'Activar'} ${config.singular}`,
       message: `Estás a punto de ${verb} ${config.article} ${singularLower}`,
       emphasis: row.name,
+      note: active ? deactivationNotice(level, row) : undefined,
       question: '¿Deseas continuar?',
       confirmText: `Sí, ${verb}`,
       cancelText: 'No, cancelar',
@@ -119,7 +121,8 @@ const WorkflowList = ({ level, ids, subtitle }) => {
       toast.success(`${config.singular} ${active ? 'desactivad' : 'activad'}${config.done} con éxito`)
       list.reload()
     } catch (error) {
-      toast.error(error?.error?.message ?? error?.message ?? 'No se pudo completar la acción')
+      // El 422 de desactivar o activar trae el motivo en errors.id
+      toast.error(error?.errors?.id?.[0] ?? error?.error?.message ?? error?.message ?? 'No se pudo completar la acción')
     }
   }
 
@@ -155,7 +158,7 @@ const WorkflowList = ({ level, ids, subtitle }) => {
       actions.push({
         icon: 'layers',
         label: config.childLabel,
-        disabled: !row.settings?.[config.flag] || !can(`${childConfig.perm}all`),
+        disabled: inactive || !row.settings?.[config.flag] || !can(`${childConfig.perm}all`),
         onPress: () => goChildren(row),
       })
     }
@@ -179,7 +182,7 @@ const WorkflowList = ({ level, ids, subtitle }) => {
     actions.push({
       icon: 'settings',
       label: 'Configuraciones',
-      disabled: !can(`${config.perm}settings`),
+      disabled: inactive || !can(`${config.perm}settings`),
       onPress: () => open(router, `${base}/settings`, recordParams(level, ids, row)),
     })
     if (hasQr(level, row)) {

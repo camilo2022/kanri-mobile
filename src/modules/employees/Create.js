@@ -34,7 +34,8 @@ const makeStyles = (t) => ({
 })
 
 const personLabel = (person) => `${person.document ?? ''} | ${person.names ?? ''} ${person.last_names ?? ''}`
-const PEOPLE_NEW = { url: '/people/all', params: { with_employee: false }, listKey: 'people', label: personLabel }
+// Solo personas que pueden ser empleado: naturales, sin empleado y sin proveedor asociado
+const PEOPLE_NEW = { url: '/people/all', params: { with_employee: false, for_employee: true }, listKey: 'people', label: personLabel }
 const AREAS = { url: '/organizational_structure/areas/all', listKey: 'areas', label: 'name' }
 const RISK_MANAGERS = { url: '/risk_managers/all', listKey: 'risk_managers', label: 'name' }
 const HEALTH_ENTITIES = { url: '/health_entities/all', listKey: 'health_entities', label: 'name' }

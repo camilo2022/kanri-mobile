@@ -6,6 +6,7 @@ import api, { toApiError } from '../../api/api'
 import { useConfirm } from '../../context/ConfirmContext'
 import { useToast } from '../../context/ToastContext'
 import { usePageAction } from '../../context/ChromeContext'
+import { isNoChanges, NO_CHANGES_MESSAGE, noChangesMessage } from '../../utils/changedFields'
 import { useStyles, useTheme } from '../../theme/ThemeContext'
 import { font } from '../../theme/fonts'
 import { cardShadow, radius, NAV_SPACE } from '../../theme/layout'
@@ -63,14 +64,15 @@ const BankSettings = ({ id }) => {
   const load = useCallback(async () => {
     setState((prev) => ({ ...prev, loading: true, error: null }))
     try {
-      const [bankBody, typesBody] = await Promise.all([api.get(`/banks/find/${id}`), api.get('/typification/account_types/all')])
+      const [bankBody, typesBody] = await Promise.all([api.get(`/banks/find/${id}`), api.get('/typification/account_types/all', { params: { with_trashed: true } })])
       const bank = bankBody.data?.data?.bank ?? null
       setRows(toRows(bank))
       setState({
         loading: false,
         error: null,
         bank,
-        accountTypes: (typesBody.data?.data?.account_types ?? []).filter((type) => !type.deleted_at),
+        // Con los desactivados: un tipo que el banco ya maneja se sigue viendo con su nombre (solo no se puede agregar)
+        accountTypes: typesBody.data?.data?.account_types ?? [],
       })
     } catch (error) {
       setState((prev) => ({ ...prev, loading: false, error: toApiError(error) }))
@@ -83,7 +85,7 @@ const BankSettings = ({ id }) => {
 
   const { loading, error, bank, accountTypes } = state
   const typeName = (typeId) => accountTypes.find((type) => String(type.id) === String(typeId))?.name ?? typeId
-  const available = accountTypes.filter((type) => !rows.some((row) => String(row.account_type_id) === String(type.id)))
+  const available = accountTypes.filter((type) => !type.deleted_at && !rows.some((row) => String(row.account_type_id) === String(type.id)))
 
   const change = (key, name, value) => {
     setRows((prev) => prev.map((row) => (row.key === key ? { ...row, [name]: value } : row)))
@@ -103,6 +105,11 @@ const BankSettings = ({ id }) => {
   }
 
   const save = async () => {
+    const ruleKey = (rule) => `${rule.account_type_id}|${rule.regex ?? ''}|${rule.message ?? ''}`
+    if (JSON.stringify((bank?.settings?.validations ?? []).map(ruleKey).sort()) === JSON.stringify(rows.map(ruleKey).sort())) {
+      toast.info(NO_CHANGES_MESSAGE)
+      return
+    }
     const ok = await confirm({
       icon: 'question',
       title: 'Configurar Banco',
@@ -122,6 +129,12 @@ const BankSettings = ({ id }) => {
       router.back()
     } catch (caught) {
       const failure = toApiError(caught)
+      // «Sin cambios» (llave fields) es un aviso, no un error
+      if (isNoChanges(failure)) {
+        setSaving(false)
+        toast.info(noChangesMessage(failure))
+        return
+      }
       if (failure.errors) {
         setErrors(failure.errors)
         toast.error(failure.message ?? 'Error de validación.')
@@ -169,7 +182,7 @@ const BankSettings = ({ id }) => {
                   value={row.regex}
                   onChangeText={(text) => change(row.key, 'regex', text)}
                   errors={errors[`settings.validations.${index}.regex`]}
-                  placeholder="/^\d{11}$/"
+                  placeholder="Ej: /^[0-9]{11}$/"
                   autoCorrect={false}
                   maxLength={255}
                 />
@@ -180,7 +193,7 @@ const BankSettings = ({ id }) => {
                   value={row.message}
                   onChangeText={(text) => change(row.key, 'message', text)}
                   errors={errors[`settings.validations.${index}.message`]}
-                  placeholder="Mensaje que verá quien no cumpla la regla"
+                  placeholder="Ej: Debe tener 11 números"
                   maxLength={255}
                 />
                 {errors[`settings.validations.${index}.account_type_id`] ? <Text style={styles.typeError}>{[].concat(errors[`settings.validations.${index}.account_type_id`]).join(' ')}</Text> : null}

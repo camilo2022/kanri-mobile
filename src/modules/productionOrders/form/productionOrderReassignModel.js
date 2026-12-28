@@ -24,7 +24,7 @@ const emptySizeCells = (sizes) =>
  * de la marca de su producto. Se excluye la orden que se está editando (no puede darse unidades a sí misma).
  *
  * getReassignableOrders de la web: las órdenes que ya están en trazabilidad (`in_traceability`, ya empezaron a
- * producirse) no se ofrecen, y el producto de `originId` (la orden de la que sale una transformación) entra siempre,
+ * producirse) y los lotes cancelados no se ofrecen, y el producto de `originId` (la orden de la que sale una transformación) entra siempre,
  * aunque no sea original ni de la misma subcategoría o grupo.
  */
 export const originOptionsOf = (products = [], product, excludeId = null, originId = null) => {
@@ -39,7 +39,7 @@ export const originOptionsOf = (products = [], product, excludeId = null, origin
       if (!same(item.trademark?.group?.[0]?.id, group)) return
     }
     ;(item.technical_sheet.production_orders ?? []).forEach((order) => {
-      if (order.in_traceability) return
+      if (order.in_traceability || order.status === 'Cancelado') return
       if (excludeId !== null && same(order.id, excludeId)) return
       options.set(order.id, {
         label: `${item.code}-${order.cut}`,

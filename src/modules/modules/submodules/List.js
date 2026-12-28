@@ -138,7 +138,8 @@ const SubmodulesList = ({ parentId, parentName, subtitle }) => {
       toast.success(`Submódulo ${active ? 'desactivad' : 'activad'}o con éxito`)
       list.reload()
     } catch (error) {
-      toast.error(error?.error?.message ?? 'No se pudo completar la acción')
+      // El 422 de desactivar o activar trae el motivo en errors.id
+      toast.error(error?.errors?.id?.[0] ?? error?.error?.message ?? error?.message ?? 'No se pudo completar la acción')
     }
   }
 

@@ -69,13 +69,15 @@ const WorkstationService = {
    * Finaliza el trabajo. `quantities` (unidades por destino y talla) solo en el puesto que crea ingresos; `units`
    * (total hecho) solo en los puestos que digitan el total al finalizar. Los demás no envían nada.
    */
-  finish: (token, quantities = null, units = null, productivityDetailId = null) =>
+  finish: (token, quantities = null, units = null, productivityDetailId = null, rolls = null) =>
     request(
       'post',
       `${BASE}/workstation/${token}/finish`,
       withDetail(productivityDetailId, {
         ...(quantities ? { quantities } : {}),
         ...(units !== null && units !== undefined ? { units } : {}),
+        // Tela utilizada de cada rollo: el backend la exige en el puesto que registra la curva si la orden tiene rollos
+        ...(rolls?.length ? { rolls } : {}),
       }),
     ),
 

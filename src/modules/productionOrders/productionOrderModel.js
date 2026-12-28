@@ -89,6 +89,8 @@ export const rollsOf = (order) =>
     id: item.id,
     name: item.model?.name ?? `Rollo ${item.model_id}`,
     quantity: Number(item.settings?.quantity ?? 0),
+    // Metros que registró el primer proceso al finalizar (null = aún no)
+    used: item.settings?.used ?? null,
   }))
 
 /** Fecha y hora para mostrar (formato del módulo de movimientos) */

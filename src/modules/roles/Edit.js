@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import FormGate, { useGateTask } from '../../components/FormGate'
 import { Text, View } from 'react-native'
 import { useRouter } from 'expo-router'
@@ -34,11 +34,10 @@ const makeStyles = (t) => ({
 })
 
 // Límites del backend
-const BASE_NAME_MAX = 80
 const DESCRIPTION_MAX = 255
 const TEXT_MAX = 255
 const ITEM_KEY = 'role'
-const REQUIRED_KEYS = ['name', 'description', 'title']
+const REQUIRED_KEYS = ['description', 'title']
 
 const EMPTY_VALUES = { name: '', description: '', title: '' }
 
@@ -54,7 +53,6 @@ const RolesEditContent = ({ id }) => {
   const [saving, setSaving] = useState(false)
   const dirty = useDirty(values, !loading)
   const changes = useChangedFields(values, !loading)
-  const descriptionRef = useRef(null)
 
   usePageAction('Editar Rol')
 
@@ -149,21 +147,14 @@ const RolesEditContent = ({ id }) => {
               <InputField
                 icon="type"
                 label="Nombre"
-                required
                 value={values.name}
-                onChangeText={(text) => set('name', text)}
                 errors={errors.name}
                 placeholder="Nombre"
-                maxLength={BASE_NAME_MAX}
-                returnKeyType="next"
-                // "Siguiente" pasa a Descripción SIN cerrar el teclado (blurOnSubmit por compatibilidad en Android)
-                submitBehavior="submit"
-                blurOnSubmit={false}
-                onSubmitEditing={() => descriptionRef.current?.focus()}
+                // El nombre técnico de un rol no se puede cambiar (el backend responde 422): solo lectura
+                editable={false}
               />
-              <Text style={styles.hint}>Solo minúsculas y guion bajo, por ejemplo: jefe_planta</Text>
+              <Text style={styles.hint}>El nombre técnico no se puede cambiar: edita el título o la descripción.</Text>
               <InputField
-                ref={descriptionRef}
                 icon="align-left"
                 label="Descripción"
                 required

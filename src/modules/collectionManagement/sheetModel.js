@@ -120,7 +120,9 @@ export const createSheet = ({ collection, trademark, subcategory, processes }) =
 export const statusOptionsFor = (sheet) => {
   // La web deshabilita el selector de estado en fichas aprobadas, en revisión y canceladas
   if ([STATUS.CANCELLED, STATUS.APPROVED, STATUS.REVIEW].includes(sheet.status)) return []
-  if (isNewSheet(sheet) || sheet.status === STATUS.PENDING) return STATUS_OPTIONS
+  if (isNewSheet(sheet)) return STATUS_OPTIONS
+  // Una ficha Pendiente pasa a En revisión o Cancelado; a Aprobado solo se llega desde En revisión (TechnicalSheetStatusService)
+  if (sheet.status === STATUS.PENDING) return STATUS_OPTIONS.filter((option) => option.value !== STATUS.APPROVED)
   return STATUS_OPTIONS.filter((option) => option.value !== STATUS.PENDING)
 }
 
@@ -262,7 +264,8 @@ export const buildPayload = (sheet) => ({
   technical_sheet_details: Object.values(sheet.technical_sheet_details).map((item) => ({
     model_type: item.model_type,
     model_id: item.model_id,
-    typology: item.typology?.[0]?.id || null,
+    // Vacía (no null, que se omite del envío) para que el backend quite la tipología; si no llega, conserva la guardada
+    typology: item.typology?.[0]?.id ?? '',
     status: item.status,
     settings: item.settings || [],
   })),

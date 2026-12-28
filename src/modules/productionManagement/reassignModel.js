@@ -1,11 +1,4 @@
-import {
-  DESTINATIONS,
-  PRODUCT_MODEL,
-  PROCESS_MODEL,
-  SUPPLY_MODEL,
-  curveOf,
-  orderDetailsOf,
-} from './productionModel'
+import { DESTINATIONS, ORDER_STATUS, PRODUCT_MODEL, curveOf } from './productionModel'
 
 /**
  * Lógica de la reasignación de curvas (ModalAddReassignmentCurveProgramation.js de la web) sin interfaz. Una orden
@@ -52,7 +45,8 @@ export const originOptionsOf = (products = [], receiverId) => {
     .forEach((product) => {
       ;(product.technical_sheet?.production_orders ?? []).forEach((order) => {
         // in_traceability (ProductCollection): la orden ya empezó a producirse y no puede dar unidades
-        if (order.in_traceability || sameId(order.id, receiverId) || options.has(order.id)) return
+        // y un lote cancelado tampoco entrega curva
+        if (order.in_traceability || order.status === ORDER_STATUS.CANCELLED || sameId(order.id, receiverId) || options.has(order.id)) return
         options.set(order.id, {
           value: order.id,
           label: `${product.code}-${order.cut}`,
@@ -157,44 +151,30 @@ export const reassignedOriginsOf = ({ selected, rowsByOrigin, grids, productsByL
   })
 
 /**
- * Curva que recibe la orden destino (como la web): una fila por destino con referencia, sumando lo que dan todas las
- * órdenes de origen. Los destinos sin referencia no se envían.
+ * Curva con la que queda la orden destino: una fila por destino con referencia, sumando lo que dan todas las órdenes de
+ * origen. La reasignación es total (reemplaza la curva): un destino que ya tenía curva y ahora no recibe va en cero, y
+ * también las tallas guardadas que no son de la marca. Un destino guardado se manda con el id de su detalle.
  */
 export const receiverCurveOf = ({ selected, grids, productsByLocation, sizes, order }) =>
-  DESTINATIONS.filter((location) => productsByLocation[location] !== null && productsByLocation[location] !== undefined).map(
-    (location) => {
-      const modelId = productsByLocation[location]
-      const existing = (order.production_order_details ?? []).find(
-        (detail) => detail.model_id === modelId && detail.destination === location,
-      )
-      return {
-        id: existing?.id ?? null,
-        destination: location,
-        model_id: modelId,
-        model_type: PRODUCT_MODEL,
-        sizes: sizes.map((size) => ({
-          id: null,
-          size_id: size.id,
-          quantity: selected.reduce((sum, option) => sum + (grids[option.value][location][size.id] ?? 0), 0),
-        })),
-      }
-    },
-  )
-
-/**
- * Detalles de la orden destino al guardar: el primer tela, las nuevas filas de curva, los procesos y el resto (igual
- * que el armado de la web). Sustituyen la curva anterior de la orden.
- */
-export const reassignDetailsOf = (order, curve) => {
-  const details = orderDetailsOf(order)
-  const supply = details.find((detail) => detail.model_type === SUPPLY_MODEL)
-  return [
-    ...(supply ? [supply] : []),
-    ...curve,
-    ...details.filter((detail) => detail.model_type === PROCESS_MODEL),
-    ...details.filter((detail) => ![SUPPLY_MODEL, PRODUCT_MODEL, PROCESS_MODEL].includes(detail.model_type)),
-  ]
-}
+  DESTINATIONS.flatMap((location) => {
+    const existing = (order.production_order_details ?? []).find((detail) => detail.model_type === PRODUCT_MODEL && detail.destination === location)
+    const modelId = productsByLocation[location] ?? null
+    if (modelId === null && !existing) return []
+    const received = (sizeId) => selected.reduce((sum, option) => sum + (grids[option.value][location][sizeId] ?? 0), 0)
+    const saved = (existing?.production_order_detail_quantities ?? []).map((item) => item.size_id).filter((id) => id !== null && !sizes.some((size) => sameId(size.id, id)))
+    const row = {
+      id: existing?.id ?? null,
+      destination: location,
+      model_id: modelId ?? existing.model_id,
+      model_type: PRODUCT_MODEL,
+      sizes: [
+        ...sizes.map((size) => ({ id: null, size_id: size.id, quantity: modelId === null ? 0 : received(size.id) })),
+        ...saved.map((id) => ({ id: null, size_id: id, quantity: 0 })),
+      ],
+    }
+    // Un destino nuevo sin unidades no se crea
+    return existing || row.sizes.some((size) => size.quantity > 0) ? [row] : []
+  })
 
 /** Unidades totales que recibe la orden destino (suma de sus filas de curva). */
 export const unitsOf = (row) => row.sizes.reduce((sum, size) => sum + Number(size.quantity ?? 0), 0)

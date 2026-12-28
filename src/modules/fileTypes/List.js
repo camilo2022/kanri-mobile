@@ -8,6 +8,7 @@ import { useConfirm } from '../../context/ConfirmContext'
 import { useToast } from '../../context/ToastContext'
 import { usePageAction } from '../../context/ChromeContext'
 import FileTypesService from '../../services/file_types.service'
+import childrenNotice from '../../utils/childrenNotice'
 import useCrudList from '../../hooks/useCrudList'
 import { open } from '../../navigation/params'
 import { useStyles, useTheme } from '../../theme/ThemeContext'
@@ -101,6 +102,7 @@ const FileTypesList = () => {
       title: `${active ? 'Desactivar' : 'Activar'} Tipo de Archivo`,
       message: `Estás a punto de ${verb} el tipo de archivo`,
       emphasis: row.name,
+      note: childrenNotice(active ? row.active_file_subtypes : row.restorable_file_subtypes, { active, one: 'subtipo', many: 'subtipos' }),
       question: '¿Deseas continuar?',
       confirmText: `Sí, ${verb}`,
       cancelText: 'No, cancelar',
@@ -116,7 +118,8 @@ const FileTypesList = () => {
       toast.success(`Tipo de Archivo ${active ? 'desactivad' : 'activad'}o con éxito`)
       list.reload()
     } catch (error) {
-      toast.error(error?.error?.message ?? 'No se pudo completar la acción')
+      // El 422 de desactivar o activar trae el motivo en errors.id
+      toast.error(error?.errors?.id?.[0] ?? error?.error?.message ?? error?.message ?? 'No se pudo completar la acción')
     }
   }
 

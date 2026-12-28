@@ -156,8 +156,8 @@ const EmployeeShow = ({ id }) => {
         <InfoLine icon="heart" label="Entidad de Salud" value={employee.health_entity?.name || 'No aplica'} />
         <InfoLine icon="database" label="Fondo de Pensión" value={employee.pension_fund?.name || 'No aplica'} />
         <InfoLine icon="archive" label="Caja de Compensación" value={employee.compensation_fund?.name || 'No aplica'} />
-        <InfoLine icon="log-in" label="Fecha de inicio" value={formatDate(employee.start_date)} />
-        <InfoLine icon="log-out" label="Fecha de fin" value={formatDate(employee.end_date) || 'No aplica'} />
+        <InfoLine icon="log-in" label="Fecha Inicio de Contrato" value={formatDate(employee.start_date)} />
+        <InfoLine icon="log-out" label="Fecha Fin de Contrato" value={formatDate(employee.end_date) || 'No aplica'} />
       </View>
 
       <View style={styles.card}>

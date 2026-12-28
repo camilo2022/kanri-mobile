@@ -22,7 +22,8 @@ import { open } from '../../navigation/params'
 import { processesService } from '../../services/processes.service'
 import PhotoViewer from './PhotoViewer'
 import PickerSheet from '../collectionManagement/PickerSheet'
-import changeSheetStatus from '../technicalSheets/changeSheetStatus'
+import TechnicalSheetsService from '../../services/technicalSheets.service'
+import { nextSheetStatuses } from '../technicalSheets/sheetModel'
 import { useToast } from '../../context/ToastContext'
 import ErrorState from '../../components/ErrorState'
 import MoreDots from '../../components/MoreDots'
@@ -184,7 +185,8 @@ const ProductList = () => {
           onPress: () => setStatusRow(row),
         },
       )
-      if (sheet.production_orders?.length > 0) {
+      // Un lote cancelado no se transforma
+      if (sheet.production_orders?.some((order) => order.status !== 'Cancelado')) {
         actions.push({
           icon: 'repeat',
           label: 'Transformar',
@@ -256,7 +258,7 @@ const ProductList = () => {
         onPress: () => open(router, '/products/technical-sheet/processes/edit', { id: row.id, processId: process.id }),
       }))
     }
-    return (row.technical_sheet?.production_orders ?? []).map((order) => ({
+    return (row.technical_sheet?.production_orders ?? []).filter((order) => order.status !== 'Cancelado').map((order) => ({
       icon: 'chevron-right',
       label: `Lote ${order.cut}`,
       onPress: () => open(router, '/products/orders/transformation/create', { id: row.id, orderId: order.id }),
@@ -453,7 +455,7 @@ const ProductList = () => {
           title="Cambiar estado de la ficha técnica"
           subtitle={statusRow.code}
           icon="flag"
-          options={['Pendiente', 'En revision', 'Aprobado', 'Cancelado'].map((status) => ({ id: status, name: status === 'En revision' ? 'En revisión' : status }))}
+          options={nextSheetStatuses(['Pendiente', 'En revision', 'Aprobado', 'Cancelado'], statusRow.technical_sheet?.status).map((status) => ({ id: status, name: status === 'En revision' ? 'En revisión' : status }))}
           selectedId={statusRow.technical_sheet?.status}
           tone={(option) => SHEET_TONES[option.id]}
           onSelect={async (option) => {
@@ -461,11 +463,12 @@ const ProductList = () => {
             setStatusRow(null)
             if (option.id === row.technical_sheet?.status) return
             try {
-              await changeSheetStatus(row.id, option.id)
+              await TechnicalSheetsService.update(row.technical_sheet.id, { status: option.id })
               toast.success('Estado de la ficha técnica actualizado')
               list.reload()
             } catch (error) {
-              toast.error(error?.message ?? error?.error?.message ?? 'No se pudo cambiar el estado')
+              // El backend explica por qué no se puede (paso no permitido, procesos sin aprobar, lotes) en errors.status
+              toast.error(error?.errors?.status?.[0] ?? error?.error?.message ?? error?.message ?? 'No se pudo cambiar el estado')
             }
           }}
         />

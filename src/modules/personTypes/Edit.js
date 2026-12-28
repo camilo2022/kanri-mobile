@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import FormGate, { useGateTask } from '../../components/FormGate'
 import { Text, View } from 'react-native'
 import { useRouter } from 'expo-router'
@@ -33,10 +33,9 @@ const makeStyles = (t) => ({
 })
 
 // Límites del backend
-const BASE_NAME_MAX = 50
 const DESCRIPTION_MAX = 255
 const ITEM_KEY = 'person_type'
-const REQUIRED_KEYS = ['name', 'description']
+const REQUIRED_KEYS = ['description']
 
 const EMPTY_VALUES = { name: '', description: '' }
 
@@ -52,7 +51,6 @@ const PersonTypesEditContent = ({ id }) => {
   const [saving, setSaving] = useState(false)
   const dirty = useDirty(values, !loading)
   const changes = useChangedFields(values, !loading)
-  const descriptionRef = useRef(null)
 
   usePageAction('Editar Tipo de Persona')
 
@@ -146,21 +144,13 @@ const PersonTypesEditContent = ({ id }) => {
               <InputField
                 icon="type"
                 label="Nombre"
-                required
-                upper
+                // El nombre no se edita (el sistema lo usa para reconocer el tipo): el backend lo ignora si llega
+                editable={false}
                 value={values.name}
-                onChangeText={(text) => set('name', text)}
                 errors={errors.name}
                 placeholder="Nombre"
-                maxLength={BASE_NAME_MAX}
-                returnKeyType="next"
-                // "Siguiente" pasa a Descripción SIN cerrar el teclado (blurOnSubmit por compatibilidad en Android)
-                submitBehavior="submit"
-                blurOnSubmit={false}
-                onSubmitEditing={() => descriptionRef.current?.focus()}
               />
               <InputField
-                ref={descriptionRef}
                 icon="align-left"
                 label="Descripción"
                 required

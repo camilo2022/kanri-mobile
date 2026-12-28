@@ -11,6 +11,8 @@
 export const PRODUCT_MODEL = 'App\\Models\\Product'
 export const PROCESS_MODEL = 'App\\Models\\Process'
 export const SUPPLY_MODEL = 'App\\Models\\Supply'
+// Vínculo con el lote de origen de una reasignación: lo crea solo el backend, nunca se reenvía
+const ORDER_MODEL = 'App\\Models\\ProductionOrder'
 
 // Mismo orden que la web al pintar la curva
 export const DESTINATIONS = ['NACIONAL', 'MEDELLIN', 'STARA']
@@ -277,36 +279,20 @@ export const priorityFor = (checks, rules = []) => {
   return 1
 }
 
-/** Lo que se edita de la orden. `priority` 0 significa sin prioridad (la web también usa 0). */
-export const draftOf = (order, catalog = {}) => ({
-  status: order.status ?? null,
-  production_place: order.production_place ?? null,
-  supplier_id: order.supplier_id ?? null,
-  priority: Number(order.priority) || 0,
-  checks: checksOf(order, catalog),
-})
-
 /** Marca o desmarca un criterio y recalcula la prioridad. */
 export const toggleCheck = (draft, key, rules) => {
   const checks = { ...draft.checks, [key]: !draft.checks[key] }
   return { ...draft, checks, priority: priorityFor(checks, rules) }
 }
 
-/** Cambia el lugar. Como en la web, si pasa a BLESS se quita el proveedor (el satélite solo aplica a SATELITE). */
-export const changePlace = (draft, place) => ({
-  ...draft,
-  production_place: place,
-  supplier_id: place === PLACE.BLESS ? null : draft.supplier_id,
-})
-
 /**
  * Detalles tal como los espera POST /management/production/save (igual que normalizedDetails y el armado de la web):
  * - Product (curva): id, destino y tallas con cantidad distinta de 0.
  * - Supply (tela): id, destino y modelo. Process y el resto: también su `settings` (la fecha de programación).
- * Los detalles que no se tocan se reenvían tal cual, para que el backend no los borre.
+ * El vínculo de una reasignación (ProductionOrder) no se incluye: el backend no lo acepta.
  */
 export const orderDetailsOf = (order) =>
-  (order.production_order_details ?? []).map((detail) => {
+  (order.production_order_details ?? []).filter((detail) => detail.model_type !== ORDER_MODEL).map((detail) => {
     const base = {
       id: detail.id ?? null,
       destination: detail.destination ?? null,
@@ -326,45 +312,15 @@ export const orderDetailsOf = (order) =>
   })
 
 /**
- * Cuerpo del POST /management/production/save para una orden existente (no se crean órdenes desde aquí).
- * Sin `reassignment` la orden no recibe unidades (reasigned_curve false). Con `reassignment`
- * ({ reassigned_origins, production_order_details }) va la reasignación de curva, igual que la web.
+ * Cuerpo del POST /management/production/save para que una orden guardada reciba curva de otras. Como la web, al editar solo
+ * viaja lo que cambia: la reasignación y la curva con la que queda el lote (reemplaza toda la que tenía).
  */
-export const orderPayload = (order, draft, reassignment = null) => ({
+export const reassignPayload = (order, { reassigned_origins, production_order_details }) => ({
   id: order.id,
-  technical_sheet_id: order.technical_sheet_id,
-  cut: order.cut,
-  status: draft.status,
-  production_place: draft.production_place,
-  // El backend solo cambia el proveedor si llega uno; BLESS va con null, como la web
-  supplier_id: draft.production_place === PLACE.SATELITE ? draft.supplier_id : null,
-  priority: draft.priority,
-  color_id: order.color?.[0]?.id ?? null,
-  settings: { ...(order.settings ?? {}), priority_checks: draft.checks },
-  reasigned_curve: reassignment !== null,
-  ...(reassignment ? { reassigned_origins: reassignment.reassigned_origins } : {}),
-  production_order_details: reassignment ? reassignment.production_order_details : orderDetailsOf(order),
+  reasigned_curve: true,
+  reassigned_origins,
+  production_order_details,
 })
-
-/**
- * Validaciones de ProductionOrderSaveRequest que se pueden revisar antes de enviar (mismo mensaje del backend):
- * estado, lugar, proveedor si es satélite, prioridad, lote, tela y curva.
- */
-export const localErrorsOf = (order, draft) => {
-  const errors = {}
-  const details = order.production_order_details ?? []
-  const required = (field) => {
-    errors[field] = ['Es obligatorio.']
-  }
-  if (!draft.status) required('status')
-  if (!draft.production_place) required('production_place')
-  if (draft.production_place === PLACE.SATELITE && !draft.supplier_id) required('supplier_id')
-  if (!draft.priority) required('priority')
-  if (!order.cut) required('cut')
-  if (!details.some((detail) => detail.model_type === SUPPLY_MODEL)) required('fabric_id')
-  if (!details.some((detail) => detail.model_type === PRODUCT_MODEL)) required('curve')
-  return errors
-}
 
 /**
  * Aviso de fecha vencida de un proceso (`unworked_dates` de find): la fecha ya pasó y el lote no se trabajó

@@ -119,6 +119,22 @@ export const suppliesService = {
   importFile: (supplyTypeId, file) => call(async () => api.post(`${SUPPLIES}/import/${supplyTypeId}`, await buildFormData({ file }), MULTIPART)),
 }
 
+/**
+ * Descarga el Excel del reporte de una importación con errores (`file` del 422: ruta dentro de /storage): el mismo
+ * archivo con las celdas malas marcadas y comentadas.
+ */
+export const importReportFile = async (path) => {
+  if (!api.defaults.baseURL) throw toApiError({})
+  const folder = new Directory(Paths.cache, 'kanri-exports')
+  folder.create({ idempotent: true, intermediates: true })
+  const destination = new File(folder, String(path).split('/').pop())
+  try {
+    return await File.downloadFileAsync(`${api.defaults.baseURL.replace(/\/api\/?$/, '')}/storage/${path}`, destination, { idempotent: true })
+  } catch (error) {
+    throw toDownloadError(error)
+  }
+}
+
 /** Abre la hoja de compartir del sistema con un archivo local (Excel o imagen). */
 export const shareFile = async (file, { title, mimeType }) => {
   if (!(await Sharing.isAvailableAsync())) {

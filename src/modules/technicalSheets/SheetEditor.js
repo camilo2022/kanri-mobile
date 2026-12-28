@@ -30,20 +30,24 @@ import {
   cleanInteger,
   fieldMessages,
   headerOptions,
+  isSheetLocked,
   keyOf,
   locateErrors,
+  nextSheetStatuses,
   pendingRemovals,
   renamePhoto,
   statusTone,
   syncAutomaticDetails,
 } from './sheetModel'
+import { isNoChanges, NO_CHANGES_MESSAGE, noChangesMessage } from '../../utils/changedFields'
+import { withCurrentOption } from '../../utils/currentOption'
 import { NAV_SPACE } from '../../theme/layout'
 import FormScreen, { FormFooter, FormScroll } from '../../components/FormScreen'
 
 /**
  * Editor de la ficha técnica para tres pantallas: crear (`create`), editar (`edit`) y editar un proceso (`process`).
- * Como en la web, cada guardado manda la ficha completa (encabezado, fotos, todos los detalles e insumos); la vista de
- * proceso solo muestra el proceso elegido. Las tablas van como tarjetas (sin scroll horizontal).
+ * Como en la web, al editar viajan los detalles y solo lo que cambió del encabezado, las fotos y los insumos; la vista de
+ * proceso solo muestra el proceso elegido y manda solo los detalles. Las tablas van como tarjetas (sin scroll horizontal).
  */
 const makeStyles = (t) => ({
   scroll: { paddingHorizontal: 12, paddingBottom: 150 + NAV_SPACE },
@@ -57,6 +61,7 @@ const makeStyles = (t) => ({
   supplyTitle: { fontFamily: font.montserratBold, fontSize: 14, color: t.textEmphasis },
   supplyValue: { fontFamily: font.inter, fontSize: 13, color: t.textMuted, marginTop: 2 },
   message: { fontFamily: font.inter, fontSize: 12, color: t.danger, marginTop: 4 },
+  lockText: { fontFamily: font.inter, fontSize: 13, lineHeight: 19, color: t.gray700, backgroundColor: t.warningSoft, borderRadius: 12, padding: 12, marginBottom: 14 },
   section: { fontFamily: font.montserratBold, fontSize: 15, color: t.textEmphasis, marginTop: 16, marginBottom: 8 },
 })
 
@@ -72,6 +77,16 @@ const CATALOG_FIELDS = [
   ['waistband_type_id', 'Tipo de Pretina'],
   ['pattern_maker_id', 'Patronista'],
 ]
+
+// Catálogo guardado de un campo del encabezado, con la misma etiqueta de headerOptions ({ id, name })
+const savedCatalog = (sheet, field) => {
+  const saved = sheet?.[field.replace(/_id$/, '')]
+  if (!saved?.id) return null
+  if (field === 'pattern_maker_id') return { id: saved.id, name: `${saved.person?.names ?? ''} ${saved.person?.last_names ?? ''} | ${saved.person?.document ?? ''} | ${saved.position?.name || '-'}` }
+  if (field === 'collection_id') return { id: saved.id, name: `${saved.name} - ${saved.description}` }
+  if (field === 'subgroup_id') return saved
+  return { id: saved.id, name: `${saved.settings?.code ?? 'N/A'} - ${saved.name ?? 'N/A'}` }
+}
 
 const fromSheet = (sheet, productId) => {
   const keys = [
@@ -120,7 +135,7 @@ const SheetEditor = ({ productId, mode, processId = null }) => {
   const initial = useMemo(
     () =>
       !data.loading && !data.error && data.product
-        ? settle(buildInitial(data, data.product.id, { autoAdd: mode !== 'process' }))
+        ? settle(buildInitial(data, data.product.id, { autoAdd: mode !== 'process', defaults: mode === 'create' }))
         : null,
     // El borrador solo se arma al cargar; no debe rehacerse en cada render (data es un objeto nuevo cada vez)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -189,9 +204,31 @@ const SheetEditor = ({ productId, mode, processId = null }) => {
   const isCreate = mode === 'create'
   const showStructure = !isCreate
   const sheet = data.sheet
-  const readOnly = !editable
+  // Candado: Aprobado o Cancelado solo cambia de estado (y un proceso de esa ficha no se edita)
+  const locked = !isCreate && isSheetLocked(sheet?.status, isProcess ? sheet?.status : draft.form.status)
+  const readOnly = !editable || locked
+  // Un catálogo desactivado que la ficha ya tenía se sigue viendo y se conserva
+  const optionsOf = (field) => withCurrentOption(options[field] ?? [], savedCatalog(sheet, field))
 
   const save = async () => {
+    // Con candado solo viaja el estado nuevo
+    if (locked && draft.form.status === sheet.status) {
+      toast.info(NO_CHANGES_MESSAGE)
+      return
+    }
+    const payload = locked ? { status: draft.form.status } : buildPayload({
+      form: draft.form,
+      details: draft.details,
+      dinamicValues: draft.dinamicValues,
+      staticValues: draft.staticValues,
+      supplies: draft.supplies,
+      // removed_details solo viaja al editar la ficha completa (Edit.js de la web)
+      removedDetails: mode === 'edit' ? draft.removedDetails ?? [] : undefined,
+      photoD: draft.photoD ?? undefined,
+      photoT: draft.photoT ?? undefined,
+      saved: isCreate ? null : { form: initial.form, supplies: initial.supplies },
+      onlyDetails: isProcess,
+    })
     const ok = await confirm({
       icon: 'question',
       title: isCreate ? 'Crear Ficha Técnica' : 'Editar Ficha Técnica',
@@ -199,7 +236,7 @@ const SheetEditor = ({ productId, mode, processId = null }) => {
         ? 'Se guardará la información de la ficha técnica del producto en el sistema.'
         : 'Se guardará la información actualizada de la ficha técnica del producto en el sistema.',
       question: '¿Deseas continuar?',
-      confirmText: isCreate ? 'Si, crear' : 'Si, actualizar',
+      confirmText: isCreate ? 'Sí, crear' : 'Sí, actualizar',
       cancelText: 'Cancelar',
     })
     if (!ok) {
@@ -209,17 +246,6 @@ const SheetEditor = ({ productId, mode, processId = null }) => {
     setSaving(true)
     setErrors({})
     setAttributes({})
-    const payload = buildPayload({
-      form: draft.form,
-      details: draft.details,
-      dinamicValues: draft.dinamicValues,
-      staticValues: draft.staticValues,
-      supplies: draft.supplies,
-      // removed_details solo viaja al editar la ficha completa (Edit.js de la web)
-      removedDetails: mode === 'edit' ? draft.removedDetails ?? [] : undefined,
-      photoD: draft.photoD ?? (isCreate ? undefined : { photo_type_id: PHOTO_TYPE_ID, photo_subtype_id: PHOTO_SUBTYPE_ID }),
-      photoT: draft.photoT ?? (isCreate ? undefined : { photo_type_id: PHOTO_TYPE_ID, photo_subtype_id: PHOTO_SUBTYPE_ID }),
-    })
     try {
       const response = isCreate
         ? await TechnicalSheetsService.store(payload)
@@ -227,6 +253,11 @@ const SheetEditor = ({ productId, mode, processId = null }) => {
       toast.success(response?.message ?? 'Ficha técnica guardada')
       router.back()
     } catch (error) {
+      // «Sin cambios» (llave fields) es un aviso, no un error
+      if (isNoChanges(error)) {
+        toast.info(noChangesMessage(error))
+        return
+      }
       setErrors(locateErrors(error?.errors, data.processes))
       setAttributes(error?.attributes ?? {})
       toast.error(error?.message ?? 'Revisa los campos marcados')
@@ -273,8 +304,9 @@ const SheetEditor = ({ productId, mode, processId = null }) => {
       label={label}
       required
       errors={fieldError(field)}
+      disabled={readOnly}
       value={draft.form[field] ?? null}
-      options={options[field] ?? []}
+      options={optionsOf(field)}
       onChange={(value) => setForm(field, value)}
       placeholder="Seleccione..."
     />
@@ -295,16 +327,17 @@ const SheetEditor = ({ productId, mode, processId = null }) => {
           <>
             <PageCard title={`Proceso ${processName}`}>
               <Text style={styles.rowLabel}>
-                Las tablas de este proceso se editan abajo. Guardar envía la ficha completa, como en la web.
+                {locked ? `La ficha está ${sheet.status}: sus procesos no se editan. Cambia primero el estado de la ficha.` : 'Las tablas de este proceso se editan abajo.'}
               </Text>
             </PageCard>
             <SheetInfoCard sheet={sheet} title="Datos de la ficha" />
           </>
         ) : (
           <>
+            {locked ? <Text style={styles.lockText}>La ficha está {sheet.status}: solo se puede cambiar su estado. Para editarla, pásala primero a {sheet.status === 'Aprobado' ? 'En revisión' : 'Pendiente'}.</Text> : null}
             <PageCard title="Ficha Técnica">
-              {textField('code', 'Código')}
-              <DateField label="Fecha" required errors={fieldError('date')} value={draft.form.date} onChange={(value) => setForm('date', value)} />
+              {textField('code', 'Código', { upper: true, maxLength: 11 })}
+              <DateField label="Fecha" required disabled={readOnly} errors={fieldError('date')} value={draft.form.date} onChange={(value) => setForm('date', value)} />
               {CATALOG_FIELDS.map(([field, label]) => (
                 <View key={field}>{selectField(field, label)}</View>
               ))}
@@ -314,7 +347,8 @@ const SheetEditor = ({ productId, mode, processId = null }) => {
                   required
                   errors={fieldError('status')}
                   value={draft.form.status ?? null}
-                  options={data.sheetStatuses.map((item) => ({ value: item, label: item }))}
+                  disabled={!editable}
+                  options={(isCreate ? data.sheetStatuses : nextSheetStatuses(data.sheetStatuses, sheet?.status)).map((item) => ({ value: item, label: item }))}
                   onChange={(value) => setForm('status', value)}
                   tone={statusTone}
                   placeholder="Seleccione..."
@@ -421,7 +455,7 @@ const SheetEditor = ({ productId, mode, processId = null }) => {
             catalogsData: data.catalogsData,
             typologies: data.typologies,
             detailStatuses: data.detailStatuses,
-            canEdit: editable,
+            canEdit: !readOnly,
             showStructure,
             // La ficha completa bloquea las tablas de un proceso "Pendiente" y oculta las tablas sin estructura; la
             // edición de un proceso (TechnicalSheetDetailProcess.js) no
@@ -447,7 +481,7 @@ const SheetEditor = ({ productId, mode, processId = null }) => {
         ) : null}
       </FormScroll>
 
-      {editable ? (
+      {editable && !(isProcess && locked) ? (
         <FormFooter style={styles.footer}>
           <Button title="Guardar" variant="save" icon="save" loading={saving} disabled={saving} onPress={save} />
         </FormFooter>

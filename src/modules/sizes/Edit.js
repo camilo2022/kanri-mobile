@@ -37,7 +37,7 @@ const makeStyles = (t) => ({
 // Límites del backend
 const BASE_NAME_MAX = 50
 const DESCRIPTION_MAX = 255
-const TEXT_MAX = 255
+const TEXT_MAX = 10
 const ITEM_KEY = 'size'
 const REQUIRED_KEYS = ['name', 'description', 'settings.code']
 

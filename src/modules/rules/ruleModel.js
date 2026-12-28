@@ -36,8 +36,8 @@ export const specificityLevel = (percentage) => {
 
 /** Puntos de una regla: cada campo lleno suma su peso. */
 export const specificityOf = (fields, rule) => {
-  const total = fields.reduce((acc, f) => acc + (f.weight || 1), 0)
-  const current = fields.reduce((acc, f) => (isFilled(rule, f.key) ? acc + (f.weight || 1) : acc), 0)
+  const total = fields.reduce((acc, f) => acc + (f.weight ?? 1), 0)
+  const current = fields.reduce((acc, f) => (isFilled(rule, f.key) ? acc + (f.weight ?? 1) : acc), 0)
   const percentage = total > 0 ? Math.round((current / total) * 100) : 0
   return { total, current, percentage, level: specificityLevel(percentage) }
 }
@@ -82,12 +82,30 @@ export const measurementOfScope = (scopeFields, tree, scope) => {
   return measurement
 }
 
-/** Campos de producto, ordenados por peso (1, 2, 3...): el peso sale de la posición en la configuración. */
-export const productFieldsOf = (item, models) =>
-  Object.entries(item?.settings?.weights ?? {})
+/**
+ * Campos de producto, ordenados por peso (el de la configuración). Al editar (`rule`) se agregan al final las condiciones
+ * que la regla tiene guardadas pero ya no están en la configuración: pesan 0 y se siguen viendo para poder quitarlas.
+ */
+export const productFieldsOf = (item, models, rule = null) => {
+  const weights = item?.settings?.weights ?? {}
+  const scopeKeys = (item?.settings?.scope ?? []).map((s) => s.key)
+  const weighted = Object.entries(weights)
     .filter(([key]) => models?.[key])
     .sort(([, a], [, b]) => a - b)
     .map(([key, weight]) => ({ key, weight: weight ?? 1, ...models[key] }))
+  const unweighted = Object.keys(rule ? (models ?? {}) : {})
+    .filter((key) => !(key in weights) && !scopeKeys.includes(key) && rule[key]?.id != null)
+    .map((key) => ({ key, weight: 0, ...models[key] }))
+  return [...weighted, ...unweighted]
+}
+
+/** Opciones de un campo con el valor guardado en la regla aunque ya no venga en el catálogo (se desactivó). */
+export const optionsWithSaved = (field, options, rule) => {
+  const saved = rule?.[field.key]
+  return saved?.id != null && !options.some((option) => String(option.value) === String(saved.id))
+    ? [...options, { label: String(dataGet(field.option ?? 'name', saved, '', ' - ')), value: String(saved.id), raw: saved }]
+    : options
+}
 
 /** Claves de producto que dependen (en cascada) de `parentKey`. */
 export const getDescendants = (productFields, parentKey) =>

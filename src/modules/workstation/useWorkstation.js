@@ -250,9 +250,9 @@ const useWorkstation = (token) => {
 
   // Finaliza el trabajo: con unidades por destino y talla (puesto que crea ingresos), con el total hecho (puestos
   // que digitan el total al finalizar) o sin nada (los demás)
-  const finishWork = async (quantities = null, units = null) => {
+  const finishWork = async (quantities = null, units = null, rolls = null) => {
     setBusy(true)
-    const response = await WorkstationService.finish(token, quantities, units, work?.id)
+    const response = await WorkstationService.finish(token, quantities, units, work?.id, rolls)
     setBusy(false)
     if (!response.success) {
       return { ok: false, message: errorMessage(response.error, 'No se pudo finalizar el trabajo.') }

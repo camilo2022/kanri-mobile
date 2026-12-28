@@ -8,6 +8,7 @@ import { useConfirm } from '../../context/ConfirmContext'
 import { useToast } from '../../context/ToastContext'
 import { usePageAction } from '../../context/ChromeContext'
 import CategoriesService from '../../services/categories.service'
+import childrenNotice from '../../utils/childrenNotice'
 import useCrudList from '../../hooks/useCrudList'
 import { open } from '../../navigation/params'
 import { useStyles, useTheme } from '../../theme/ThemeContext'
@@ -101,6 +102,7 @@ const CategoriesList = () => {
       title: `${active ? 'Desactivar' : 'Activar'} Categoría`,
       message: `Estás a punto de ${verb} la categoría`,
       emphasis: row.name,
+      note: childrenNotice(active ? row.subcategories?.length : 0, { active, one: 'subcategoría', many: 'subcategorías', feminine: true }),
       question: '¿Deseas continuar?',
       confirmText: `Sí, ${verb}`,
       cancelText: 'No, cancelar',

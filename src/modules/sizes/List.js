@@ -19,6 +19,7 @@ import DropdownMenu, { MenuItem } from '../../components/DropdownMenu'
 import ErrorState from '../../components/ErrorState'
 import EmptyState from '../../components/EmptyState'
 import Fab from '../../components/Fab'
+import FilterChips from '../../components/FilterChips'
 import Pagination from '../../components/Pagination'
 import PressableScale from '../../components/PressableScale'
 import Reveal from '../../components/Reveal'
@@ -89,7 +90,9 @@ const SizesList = () => {
   const [selected, setSelected] = useState(null)
 
   const fetcher = useCallback((params) => SizesService.all(params), [])
-  const list = useCrudList(fetcher, 'sizes', undefined)
+  // Como la web: el listado abre mostrando solo producto terminado y se puede quitar el filtro
+  const [finishedOnly, setFinishedOnly] = useState(true)
+  const list = useCrudList(fetcher, 'sizes', finishedOnly ? { is_finished_product: true } : undefined)
   const { params, rows, pagination, loading, refreshing } = list
 
   usePageAction('Listar Tallas')
@@ -197,6 +200,19 @@ const SizesList = () => {
             <Feather name="sliders" size={20} color={theme.gray700} />
           </Pressable>
         </View>
+
+        <FilterChips
+          options={[
+            { value: true, label: 'Solo producto terminado', icon: 'check-square' },
+            { value: false, label: 'Todas' },
+          ]}
+          value={finishedOnly}
+          onChange={(next) => {
+            if (next === finishedOnly) return
+            setFinishedOnly(next)
+            list.setPage(1)
+          }}
+        />
 
         {!loading && !failed ? (
           <Text style={styles.count}>

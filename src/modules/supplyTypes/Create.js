@@ -41,21 +41,6 @@ const TOGGLES = [
   { key: 'in_production_order', label: '¿Pertenece a la orden de producción?', hint: 'Se usará en el flujo de la orden de producción', icon: 'clipboard' },
 ]
 
-// Campo con el que nace el formulario de todo tipo de insumo nuevo (supplyTypes/Create.js de la web)
-const DEFAULT_FORM = [
-  {
-    id: 1,
-    path: 'settings.code',
-    type: 'selectdinamic',
-    field: 'supplier_id',
-    label: 'PROVEEDOR',
-    model: 'App\\Models\\Supplier',
-    rules: ['required', 'exists:subitems,id,item_id,App\\Models\\Supplier::ITEM_ID'],
-    option: 'name',
-    cardinality: 'single',
-  },
-]
-
 const SupplyTypeCreate = () => {
   const router = useRouter()
   const toast = useToast()
@@ -99,7 +84,8 @@ const SupplyTypeCreate = () => {
     setSaving(true)
     try {
       const settings = {
-        form: DEFAULT_FORM,
+        // Nace sin campos: la estructura se arma en Configuraciones (como la web)
+        form: [],
         has_supplies: values.has_supplies,
         in_technical_sheet: values.in_technical_sheet,
         in_production_order: values.in_production_order,

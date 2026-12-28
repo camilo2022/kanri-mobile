@@ -7,21 +7,21 @@ import { open } from '../../navigation/params'
 import OrdersService from '../../services/orders.service'
 import { errorReason } from '../../utils/errorReason'
 import OrderSheet from './OrderSheet'
-import { canMove, canOrder, isApprovable, isAuthorizable, isCancelable, isDispatchable, isEditable, isManageable, isReturnable } from './order'
+import { canMove, canMoveMany, canOrder, isApprovable, isAuthorizable, isClosable, isDispatchable, isEditable, isInPortfolio, isReturnable, isSuspendable, plural } from './order'
 
 /** Lo que se le pide a una referencia: textos de la confirmación y del aviso. */
 const MOVES = {
-  approve: { icon: 'check', label: 'Aprobar referencia', verb: 'aprobada', success: true },
-  suspend: { icon: 'pause-circle', label: 'Suspender referencia', verb: 'suspendida' },
-  reject: { icon: 'x-circle', label: 'Rechazar referencia', verb: 'rechazada', danger: true },
-  cancel: { icon: 'slash', label: 'Cancelar referencia', verb: 'cancelada', danger: true },
+  approve: { icon: 'check-circle', label: 'Aprobar', verb: 'aprobada', success: true },
+  suspend: { icon: 'pause-circle', label: 'Suspender', verb: 'suspendida', tint: 'gray' },
+  reject: { icon: 'x', label: 'Rechazar', verb: 'rechazada', danger: true, tint: 'orange' },
+  cancel: { icon: 'slash', label: 'Cancelar', verb: 'cancelada', danger: true },
 }
 
 /**
  * Lo que se puede hacer con un pedido y con sus referencias, según su estado y los permisos.
  *
  * @param {Function} onChanged - (pedido) => void: el pedido actualizado, o nada si hay que volver a pedirlo
- * @returns {{ actionsOf: Function, movesOf: Function, sheet }} las acciones con `main` son las del botón grande de la ficha
+ * @returns {{ actionsOf: Function, movesOf: Function, bulkOf: Function, sheet }} las acciones con `main` son las del botón grande de la ficha
  */
 const useOrderFlow = (onChanged) => {
   const router = useRouter()
@@ -29,6 +29,7 @@ const useOrderFlow = (onChanged) => {
   const toast = useToast()
   const session = useAuth()
   const [asked, setAsked] = useState(null)
+  const [moving, setMoving] = useState(false)
 
   const run = async (question, request, done) => {
     if (!(await confirm({ icon: 'warning', question: '¿Deseas continuar?', cancelText: 'No, volver', ...question }))) return
@@ -60,17 +61,19 @@ const useOrderFlow = (onChanged) => {
     const may = (action) => canOrder(session, action, order)
     const ask = (kind) => () => setAsked({ kind, order })
     return [
-      isEditable(order) && may('seller_approve') && { icon: 'check', label: 'Aprobar pedido', main: true, success: true, onPress: ask('approve') },
-      isApprovable(order) && may('managed_approve') && { icon: 'check', label: isManageable(order) ? 'Aprobar por cartera' : 'Aprobar las pendientes', main: true, success: true, onPress: ask('managedApprove') },
-      isDispatchable(order) && may('dispatch') && { icon: 'truck', label: 'Despachar pedido', main: true, success: true, onPress: ask('dispatch') },
-      isManageable(order) && isApprovable(order) && may('managed_approve') && { icon: 'check-square', label: 'Aprobar parcialmente', onPress: ask('managedPartial') },
-      isAuthorizable(order) && may('managed_authorize') && { icon: 'check-circle', label: 'Autorizar despacho directo', onPress: ask('managedAuthorize') },
-      isEditable(order) && may('update') && { icon: 'edit-3', label: 'Editar despacho y observación', onPress: () => open(router, '/orders/edit', { id: order.id }) },
-      isReturnable(order) && may('seller_pending') && { icon: 'rotate-ccw', label: 'Devolver a pendiente', onPress: () => pending(order) },
-      session.can('orders.audit') && { icon: 'clock', label: 'Ver historial de cambios', onPress: () => open(router, '/audit_timeline', { path: '/orders', permission: 'orders.audit', id: order.id, title: order.consecutive }) },
-      isManageable(order) && may('managed_reject') && { icon: 'x-circle', label: 'Rechazar por cartera', danger: true, onPress: ask('managedReject') },
-      isManageable(order) && may('managed_cancel') && { icon: 'x-circle', label: 'Cancelar por cartera', danger: true, onPress: ask('managedCancel') },
-      isCancelable(order) && may('seller_cancel') && { icon: 'slash', label: 'Cancelar pedido', danger: true, onPress: () => cancel(order) },
+      isEditable(order) && may('seller_approve') && { icon: 'check-circle', label: 'Aprobar', main: true, success: true, onPress: ask('approve') },
+      isApprovable(order) && may('managed_approve') && { icon: 'check-circle', label: 'Aprobar', main: true, success: true, onPress: ask('managedApprove') },
+      isDispatchable(order) && may('dispatch') && { icon: 'truck', label: 'Despachar', main: true, success: true, onPress: ask('dispatch') },
+      isAuthorizable(order) && may('managed_approve') && { icon: 'check', label: 'Aprobar parcial', tint: 'amber', onPress: ask('managedPartial') },
+      isAuthorizable(order) && may('managed_authorize') && { icon: 'shield', label: 'Autorizar despacho', tint: 'blue', onPress: ask('managedAuthorize') },
+      isInPortfolio(order) && (session.can('orders.update') || session.can('orders.update.managed')) && { icon: 'message-square', label: 'Cambiar observación de cartera', tint: 'navy', onPress: ask('managedObservation') },
+      isEditable(order) && may('update') && { icon: 'edit-3', label: 'Editar despacho y observación', tint: 'navy', onPress: () => open(router, '/orders/edit', { id: order.id }) },
+      isReturnable(order) && may('seller_pending') && { icon: 'rotate-ccw', label: 'Pendiente', tint: 'amber', onPress: () => pending(order) },
+      session.can('orders.audit') && { icon: 'clock', label: 'Historial de cambios', tint: 'purple', onPress: () => open(router, '/audit_timeline', { path: '/orders', permission: 'orders.audit', id: order.id, title: order.consecutive }) },
+      isSuspendable(order) && may('managed_suspend') && { icon: 'pause-circle', label: 'Suspender', tint: 'gray', onPress: ask('managedSuspend') },
+      isClosable(order) && may('managed_reject') && { icon: 'x', label: 'Rechazar', danger: true, tint: 'orange', onPress: ask('managedReject') },
+      isClosable(order) && may('managed_cancel') && { icon: 'slash', label: 'Cancelar', danger: true, onPress: ask('managedCancel') },
+      isEditable(order) && may('seller_cancel') && { icon: 'slash', label: 'Cancelar', danger: true, onPress: () => cancel(order) },
     ].filter(Boolean)
   }
 
@@ -81,10 +84,34 @@ const useOrderFlow = (onChanged) => {
         ...action,
         onPress: () =>
           run(
-            { title: action.label, message: `Quedará ${verb} la referencia`, emphasis: detail.product?.code, confirmText: 'Sí, continuar', danger: action.danger, success: action.success },
+            { title: `${action.label} referencia`, message: `Quedará ${verb} la referencia`, emphasis: detail.product?.code, confirmText: 'Sí, continuar', danger: action.danger, success: action.success },
             () => OrdersService.moveDetail(detail.id, move),
             `Referencia ${verb}`,
           ),
+      }))
+
+  /**
+   * Lo que se le puede pedir a varias referencias marcadas a la vez.
+   * @param {Function} onFailed - ([{ id, reason }]) => void: las que el servidor no aceptó
+   */
+  const bulkOf = (order, ids, onFailed) =>
+    Object.entries(MOVES)
+      .filter(([move]) => canMoveMany(order, move) && canOrder(session, `details.${move}`, order))
+      .map(([move, { verb, ...action }]) => ({
+        ...action,
+        onPress: async () => {
+          const count = plural(ids.length, 'referencia', 'referencias')
+          const accepted = await confirm({ icon: 'warning', title: `${action.label} referencias`, message: 'Las que no se puedan cambiar quedan como están', emphasis: count, question: '¿Deseas continuar?', confirmText: 'Sí, continuar', cancelText: 'No, volver', danger: action.danger, success: action.success })
+          if (!accepted) return
+          setMoving(true)
+          const failed = await OrdersService.moveDetails(ids, move)
+          setMoving(false)
+          const text = `${ids.length - failed.length} de ${count} ${verb}${ids.length === 1 ? '' : 's'}`
+          if (failed.length) toast.error(text)
+          else toast.success(text)
+          onFailed(failed.map(({ id, error }) => ({ id, reason: errorReason(error) })))
+          onChanged()
+        },
       }))
 
   const sheet = asked ? (
@@ -101,7 +128,7 @@ const useOrderFlow = (onChanged) => {
     />
   ) : null
 
-  return { actionsOf, movesOf, sheet }
+  return { actionsOf, movesOf, bulkOf, moving, sheet }
 }
 
 export default useOrderFlow

@@ -7,7 +7,8 @@ import StatusPill from '../../components/StatusPill'
 import { useStyles, useTheme } from '../../theme/ThemeContext'
 import { font } from '../../theme/fonts'
 import { cardShadow, radius, size } from '../../theme/layout'
-import { STATUS_TONES, plural, sum, usedSizes } from './order'
+import Check from './Check'
+import { STATUS_TONES, plural, sum } from './order'
 
 /**
  * Referencia de un pedido con sus unidades por talla.
@@ -19,6 +20,8 @@ import { STATUS_TONES, plural, sum, usedSizes } from './order'
  * @param {string[]} [errors] - lo que respondió el servidor sobre esta referencia
  * @param {Function} [onPress] - editar o ver sus acciones
  * @param {Function} [onRemove]
+ * @param {string} [category]
+ * @param {{ on: boolean, disabled: boolean, onPress: Function }} [check] - casilla para marcarla
  */
 const makeStyles = (t) => ({
   card: { backgroundColor: t.surface, borderRadius: radius.card, borderWidth: 1.5, borderColor: 'transparent', padding: 14, gap: 10, ...cardShadow },
@@ -32,16 +35,18 @@ const makeStyles = (t) => ({
   errorText: { flex: 1, fontFamily: font.inter, fontSize: 13, lineHeight: 18, color: t.danger },
 })
 
-const DetailCard = ({ code, warehouse, status, item, errors = [], onPress, onRemove }) => {
+const DetailCard = ({ code, warehouse, status, item, errors = [], category, check, onPress, onRemove }) => {
   const styles = useStyles(makeStyles)
   const { theme } = useTheme()
   const units = plural(sum(item.quantities), 'unidad', 'unidades')
   return (
     <PressableScale scaleTo={0.985} style={[styles.card, errors.length > 0 && styles.invalid]} onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? 'button' : undefined}>
       <View style={styles.head}>
+        {check ? <Check label={`Marcar ${code}`} {...check} /> : null}
         <View style={styles.body}>
           <Text style={styles.code}>{code}</Text>
           <Text style={styles.text}>{[units, warehouse].filter(Boolean).join(' · ')}</Text>
+          {category ? <Text style={styles.text}>{category}</Text> : null}
         </View>
         {status ? <StatusPill label={status} tone={STATUS_TONES[status]} /> : null}
         {onRemove ? (
@@ -52,7 +57,7 @@ const DetailCard = ({ code, warehouse, status, item, errors = [], onPress, onRem
           <MoreDots />
         ) : null}
       </View>
-      <SizeTable sizes={usedSizes([item])} rows={[{ key: 'ordered', label: 'Pedido', values: item.quantities }]} labelWidth={72} />
+      <SizeTable sizes={item.sizes} rows={[{ key: 'ordered', label: 'Pedido', values: item.quantities }]} labelWidth={72} />
       {errors.map((message) => (
         <View key={message} style={styles.error}>
           <Feather name="alert-circle" size={15} color={theme.danger} />

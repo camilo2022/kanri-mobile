@@ -9,12 +9,12 @@ import PressableScale from './PressableScale'
 
 /**
  * Hoja de acciones desde abajo (el patrón móvil para las acciones de una fila: Editar, Desactivar, Visualizar…).
- * Cada acción lleva su ícono en un cuadrado tintado (azul; verde si es `success`, rojo si es `danger`).
+ * Cada acción lleva su ícono en un cuadrado tintado (azul; verde si es `success`, rojo si es `danger`, o el de `tint`).
  *
  * @param {boolean} visible
  * @param {string} title - Nombre del registro
  * @param {string} [subtitle]
- * @param {Array<{ icon: string, label: string, onPress: Function, danger?: boolean, success?: boolean, disabled?: boolean }>} actions
+ * @param {Array<{ icon: string, label: string, onPress: Function, danger?: boolean, success?: boolean, tint?: string, disabled?: boolean }>} actions
  */
 const makeStyles = (t) => ({
   backdrop: { flex: 1, backgroundColor: t.overlay, justifyContent: 'flex-end' },
@@ -62,7 +62,7 @@ const ActionSheet = ({ visible, onClose, title, subtitle, actions = [] }) => {
                   pressedStyle={styles.itemPressed}
                   accessibilityRole="button"
                 >
-                  <IconBadge icon={action.icon} tint={action.danger ? 'red' : action.success ? 'green' : 'blue'} size={42} />
+                  <IconBadge icon={action.icon} tint={action.tint ? action.tint : action.danger ? 'red' : action.success ? 'green' : 'blue'} size={42} />
                   <Text style={[styles.label, (action.danger || action.success) && { color }]}>{action.label}</Text>
                   <Feather name="chevron-right" size={18} color={theme.gray400} />
                 </PressableScale>

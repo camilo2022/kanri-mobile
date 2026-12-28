@@ -24,7 +24,6 @@ import VisitsService from '../../services/visits.service'
 import { useStyles } from '../../theme/ThemeContext'
 import { font } from '../../theme/fonts'
 import { errorReason } from '../../utils/errorReason'
-import useReferences from '../inventories/useReferences'
 import useWarehouses from '../inventories/useWarehouses'
 import AlertBox from './AlertBox'
 import DetailCard from './DetailCard'
@@ -74,7 +73,6 @@ const CreateForm = ({ customers, visit, headquarter }) => {
   const toast = useToast()
   const confirm = useConfirm()
   const warehouses = useWarehouses(headquarter.id)
-  const references = useReferences()
   const [client, setClient] = useState(() => {
     const target = visitTarget(visit) ?? { customer_id: only(customers), company_id: null, branch_id: null }
     const companies = byId(customers, target.customer_id)?.companies ?? NONE
@@ -265,7 +263,6 @@ const CreateForm = ({ customers, visit, headquarter }) => {
         <DetailSheet
           headquarterId={headquarter.id}
           warehouses={warehouses}
-          references={references}
           detail={asked.detail}
           warehouseId={warehouseId}
           taken={details.map((detail) => detail.product_id)}

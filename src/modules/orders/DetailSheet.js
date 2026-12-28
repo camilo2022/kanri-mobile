@@ -14,6 +14,7 @@ import { errorReason } from '../../utils/errorReason'
 import { canAny } from '../../utils/listPermissions'
 import { digits } from '../../utils/numberText'
 import { PRODUCT_LISTS } from '../inventories/Reference'
+import useReferences from '../inventories/useReferences'
 import WarehouseField from '../inventories/WarehouseField'
 import AlertBox from './AlertBox'
 import Sheet from './Sheet'
@@ -24,7 +25,6 @@ import Sheet from './Sheet'
  *
  * @param {number} headquarterId - sede del pedido
  * @param {Object} warehouses - de `useWarehouses(headquarterId)`
- * @param {Object} references - de `useReferences()`
  * @param {Object} [detail] - la que se cambia: { product_id, code, warehouse_id, quantities, reserved } (`reserved`: sus
  *   unidades ya están descontadas de lo disponible)
  * @param {number} [warehouseId] - bodega con la que abre al agregar
@@ -38,7 +38,6 @@ const makeStyles = (t) => ({
   center: { alignItems: 'center', paddingVertical: 24 },
   input: { width: '100%', minHeight: sizes.touch, borderRadius: radius.xs, borderWidth: 1.5, borderColor: t.border, backgroundColor: t.surfaceAlt, paddingVertical: 4, textAlign: 'center', fontFamily: font.montserratBold, fontSize: 16, color: t.textEmphasis },
   over: { borderColor: t.danger, color: t.danger },
-  text: { fontFamily: font.inter, fontSize: 13, lineHeight: 19, color: t.textMuted, marginTop: 10 },
   error: { fontFamily: font.inter, fontSize: 13, lineHeight: 19, color: t.danger, marginTop: 10 },
   name: { fontFamily: font.montserratBold, fontSize: 17, color: t.textEmphasis, marginBottom: 10 },
   added: { fontFamily: font.interSemi, fontSize: 13, color: t.successDark, marginBottom: 12 },
@@ -46,7 +45,7 @@ const makeStyles = (t) => ({
 
 const NONE = []
 
-const DetailSheet = ({ headquarterId, warehouses, references, detail, warehouseId: initialWarehouse, taken = NONE, summary, initialErrors = NONE, onSubmit, onClose }) => {
+const DetailSheet = ({ headquarterId, warehouses, detail, warehouseId: initialWarehouse, taken = NONE, summary, initialErrors = NONE, onSubmit, onClose }) => {
   const styles = useStyles(makeStyles)
   const { can } = useAuth()
   const canProducts = canAny(can, PRODUCT_LISTS)
@@ -62,6 +61,7 @@ const DetailSheet = ({ headquarterId, warehouses, references, detail, warehouseI
 
   const warehouseId = chosenWarehouse ?? (warehouses.options.length === 1 ? warehouses.options[0].value : null)
   const productId = product?.value ?? null
+  const references = useReferences(warehouseId)
   const repeated = !detail && taken.includes(productId)
   // La respuesta guarda a qué consulta pertenece: si ya se pidió otra, no se muestra
   const key = productId && warehouseId && !repeated ? [warehouseId, productId, attempt].join('-') : null
@@ -81,11 +81,8 @@ const DetailSheet = ({ headquarterId, warehouses, references, detail, warehouseI
   const available = Object.fromEntries((current.data?.sizes ?? []).map((size) => [size.size_id, size.quantity]))
   if (detail?.reserved) Object.entries(detail.reserved).forEach(([id, quantity]) => (available[id] = (available[id] ?? 0) + quantity))
   const all = (current.data?.product?.product?.trademark?.sizes ?? []).map(({ id, name }) => ({ id, name })).sort((a, b) => a.id - b.id)
-  // Solo se puede pedir donde hay unidades; las demás tallas de la marca se envían en 0
-  const shown = all.filter((size) => available[size.id] > 0 || Number(quantities[size.id]) > 0)
-  const empty = all.filter((size) => !shown.includes(size))
-  const over = shown.filter((size) => (Number(quantities[size.id]) || 0) > (available[size.id] ?? 0))
-  const total = shown.reduce((units, size) => units + (Number(quantities[size.id]) || 0), 0)
+  const over = all.filter((size) => (Number(quantities[size.id]) || 0) > (available[size.id] ?? 0))
+  const total = all.reduce((units, size) => units + (Number(quantities[size.id]) || 0), 0)
 
   const change = (id, text) => {
     setQuantities((values) => ({ ...values, [id]: digits(text) }))
@@ -144,22 +141,22 @@ const DetailSheet = ({ headquarterId, warehouses, references, detail, warehouseI
         </View>
       )
     }
-    if (!shown.length) return <AlertBox message={`${product.label} no tiene unidades disponibles en esta bodega.`} />
+    if (!all.some((size) => available[size.id] > 0 || Number(quantities[size.id]) > 0)) return <AlertBox message={`${product.label} no tiene unidades disponibles en esta bodega.`} />
     return (
       <>
         <SizeTable
-          sizes={shown}
+          sizes={all}
           labelWidth={84}
           cellWidth={58}
           rows={[
-            { key: 'available', label: 'Disponible', values: available, total: shown.reduce((units, size) => units + (available[size.id] ?? 0), 0) },
+            { key: 'available', label: 'Disponible', values: available, total: all.reduce((units, size) => units + (available[size.id] ?? 0), 0) },
             {
               key: 'ordered',
               label: 'Pedido',
               strong: true,
               total,
               cell: (size) => {
-                const next = shown[shown.indexOf(size) + 1]
+                const next = all[all.indexOf(size) + 1]
                 return (
                   <TextInput
                     ref={(node) => {
@@ -183,7 +180,6 @@ const DetailSheet = ({ headquarterId, warehouses, references, detail, warehouseI
           ]}
         />
         {over.length ? <Text style={styles.error}>{`Pides más de lo disponible en: ${over.map((size) => size.name).join(', ')}.`}</Text> : null}
-        {empty.length ? <Text style={styles.text}>{`Sin unidades: ${empty.map((size) => size.name).join(', ')}.`}</Text> : null}
       </>
     )
   }
@@ -205,8 +201,14 @@ const DetailSheet = ({ headquarterId, warehouses, references, detail, warehouseI
         <Text style={styles.name}>{detail.code}</Text>
       ) : (
         <>
-          <WarehouseField warehouses={warehouses} required value={warehouseId} onChange={(id) => reset(() => setChosenWarehouse(id))} placeholder="Seleccione una bodega" />
+          <WarehouseField warehouses={warehouses} required value={warehouseId} onChange={(id) =>
+              reset(() => {
+                setChosenWarehouse(id)
+                setProduct(null)
+              })
+            } placeholder="Seleccione una bodega" />
           <SearchSelectField
+            key={warehouseId ?? 'none'}
             icon="hash"
             label="Referencia"
             required
@@ -214,7 +216,7 @@ const DetailSheet = ({ headquarterId, warehouses, references, detail, warehouseI
             current={product}
             search={references.search}
             onChange={(id) => reset(() => setProduct(references.find(id)))}
-            placeholder="Busca la referencia"
+            placeholder={warehouseId ? 'Busca la referencia' : 'Primero elige la bodega'}
             disabled={!canProducts || !warehouseId || saving}
           />
           {canProducts ? null : <FieldHint>Necesitas el permiso de listar productos para buscar referencias.</FieldHint>}

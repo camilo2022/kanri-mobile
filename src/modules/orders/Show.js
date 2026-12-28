@@ -1,12 +1,14 @@
 import { useCallback, useState } from 'react'
-import { FlatList, RefreshControl, ScrollView, Text, View } from 'react-native'
+import { RefreshControl, ScrollView, SectionList, Text, View } from 'react-native'
 import { useFocusEffect } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import ActionSheet from '../../components/ActionSheet'
 import Button from '../../components/Button'
 import ErrorState from '../../components/ErrorState'
+import IconBadge from '../../components/IconBadge'
 import InfoLine from '../../components/InfoLine'
 import PageCard from '../../components/PageCard'
+import PressableScale from '../../components/PressableScale'
 import SizeTable from '../../components/SizeTable'
 import Spinner from '../../components/Spinner'
 import StatusPill from '../../components/StatusPill'
@@ -21,13 +23,14 @@ import { NAV_SPACE, navInsetOf } from '../../theme/layout'
 import { errorReason } from '../../utils/errorReason'
 import { nameWithCode } from '../../utils/nameWithCode'
 import { personName } from '../../utils/personName'
-import useReferences from '../inventories/useReferences'
 import useWarehouses from '../inventories/useWarehouses'
 import { formatDateTime } from '../visits/visit'
+import AlertBox from './AlertBox'
+import Check from './Check'
 import DetailCard from './DetailCard'
 import DetailSheet from './DetailSheet'
 import useOrderFlow from './useOrderFlow'
-import { STATUS_TONES, branchName, canOrder, dispatchText, isDetailEditable, isEditable, plural, sizesOf, sum, toQuantities, totalsOf, usedSizes } from './order'
+import { STATUS_TONES, addressOf, branchName, byTrademark, canOrder, dispatchText, isDetailEditable, isEditable, isSelectable, plural, sizesOf, sum, toQuantities, totalsOf, usedSizes } from './order'
 
 /**
  * Ficha de un pedido: en qué va, lo que se puede hacer con él y sus referencias por talla. Tocar una referencia abre sus
@@ -47,6 +50,13 @@ const makeStyles = (t) => ({
   actions: { gap: 10 },
   row: { flexDirection: 'row', gap: 10 },
   title: { fontFamily: font.montserratBold, fontSize: 17, color: t.textEmphasis },
+  brand: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  bulk: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  bulkActions: { flexDirection: 'row', justifyContent: 'space-around', gap: 10, marginTop: 8 },
+  bulkAction: { alignItems: 'center', gap: 4, minWidth: 64 },
+  bulkLabel: { fontFamily: font.poppinsSemi, fontSize: 12, color: t.text },
+  off: { opacity: 0.4 },
+  marked: { fontFamily: font.interSemi, fontSize: 14, color: t.textEmphasis },
 })
 
 const card = { marginBottom: 0 }
@@ -66,8 +76,9 @@ const OrderShow = ({ id }) => {
   const [selected, setSelected] = useState(null) // la referencia cuyas acciones se muestran
   const [asked, setAsked] = useState(null) // { detail } abre la hoja de cantidades: con una referencia o vacía para agregar
   const [warehouseId, setWarehouseId] = useState(null)
+  const [marked, setMarked] = useState([]) // ids de las referencias marcadas
+  const [failed, setFailed] = useState([])
   const warehouses = useWarehouses(order?.headquarter_id)
-  const references = useReferences()
 
   usePageAction('Detalle del pedido')
 
@@ -116,6 +127,28 @@ const OrderShow = ({ id }) => {
   const canAdd = isEditable(order) && canOrder(session, 'details.store', order)
   const canChange = (detail) => isDetailEditable(order, detail) && canOrder(session, 'details.update', order)
   const warehouseOf = (detail) => nameWithCode(detail.warehouse)
+
+  const selectable = details.filter(isSelectable).map((detail) => detail.id)
+  const ids = marked.filter((detail) => selectable.includes(detail))
+  // Las que el servidor no aceptó quedan marcadas con su motivo
+  const bulk = flow.bulkOf(order, ids, (rejected) => {
+    setMarked(rejected.map((item) => item.id))
+    setFailed(rejected)
+  })
+  const checkOf = (group) => {
+    const own = group.filter((detail) => selectable.includes(detail))
+    const on = own.length > 0 && own.every((detail) => ids.includes(detail))
+    return {
+      on,
+      some: !on && own.some((detail) => ids.includes(detail)),
+      disabled: !own.length || flow.moving,
+      onPress: () => {
+        setFailed([])
+        setMarked([...ids.filter((detail) => !own.includes(detail)), ...(on ? [] : own)])
+      },
+    }
+  }
+  const reasonOf = (detail) => failed.filter((item) => item.id === detail.id).map((item) => item.reason)
 
   const actions = flow.actionsOf(order)
   const main = actions.filter((action) => action.main)
@@ -180,25 +213,42 @@ const OrderShow = ({ id }) => {
       </View>
 
       <PageCard title="Datos del pedido" style={card}>
-        <InfoLine first icon="truck" label="Despacho" value={dispatchText(order)} />
+        <InfoLine first icon="map-pin" label="Dirección" value={addressOf(order.branch)} />
+        <InfoLine icon="calendar" label="Fecha del pedido" value={formatDateTime(order.created_at)} />
+        <InfoLine icon="truck" label="Despacho" value={dispatchText(order)} />
         <InfoLine icon="user" label="Vendedor" value={userName(order.creator)} />
-        <InfoLine icon="calendar" label="Creado" value={formatDateTime(order.created_at)} />
-        {order.observation_seller ? <InfoLine icon="message-square" label="Observación del vendedor" value={order.observation_seller} /> : null}
-        {order.status_managed === 'Pendiente' ? null : (
-          <InfoLine icon="credit-card" label={`Cartera: ${order.status_managed}`} value={[userName(order.status_managed_by), formatDateTime(order.status_managed_at)].filter(Boolean).join(' · ')} />
-        )}
-        {order.observation_managed ? <InfoLine icon="message-square" label="Observación de cartera" value={order.observation_managed} /> : null}
+        <InfoLine icon="user-check" label="Gestionado por" value={order.status_managed === 'Pendiente' ? null : userName(order.status_managed_by)} />
+        <InfoLine icon="message-square" label="Observación del vendedor" value={order.observation_seller} />
+        <InfoLine icon="message-square" label="Observación de cartera" value={order.observation_managed} />
       </PageCard>
 
       <Text style={styles.title}>{summary}</Text>
       {canAdd ? <Button variant="add" icon="plus" title="Agregar referencia" onPress={() => setAsked({})} disabled={warehouses.loading || !warehouses.options.length} /> : null}
+      {bulk.length ? (
+        <PageCard style={card}>
+          <View style={styles.bulk}>
+            <Check label="Marcar todas las referencias" {...checkOf(selectable)} />
+            <Text style={styles.marked}>{ids.length ? plural(ids.length, 'marcada', 'marcadas') : 'Marcar todas'}</Text>
+          </View>
+          <View style={styles.bulkActions}>
+            {bulk.map((action) => (
+              <PressableScale key={action.label} style={[styles.bulkAction, (!ids.length || flow.moving) && styles.off]} onPress={action.onPress} disabled={!ids.length || flow.moving} accessibilityRole="button">
+                <IconBadge icon={action.icon} tint={action.tint ?? (action.danger ? 'red' : 'green')} size={42} />
+                <Text style={styles.bulkLabel}>{action.label}</Text>
+              </PressableScale>
+            ))}
+          </View>
+        </PageCard>
+      ) : null}
+      {failed.length ? <AlertBox message={`${plural(failed.length, 'referencia no se pudo', 'referencias no se pudieron')} cambiar: abajo está el motivo.`} /> : null}
     </View>
   )
 
   return (
     <View style={{ flex: 1 }}>
-      <FlatList
-        data={details}
+      <SectionList
+        sections={byTrademark(details)}
+        stickySectionHeadersEnabled={false}
         keyExtractor={(detail) => String(detail.id)}
         ListHeaderComponent={header}
         contentContainerStyle={[styles.scroll, bottom]}
@@ -212,8 +262,23 @@ const OrderShow = ({ id }) => {
             }}
           />
         }
-        renderItem={({ item: detail, index }) => (
-          <DetailCard code={detail.product?.code} warehouse={warehouseOf(detail)} status={detail.status} item={items[index]} onPress={detailActions(detail).length ? () => setSelected(detail) : undefined} />
+        renderSectionHeader={({ section }) => (
+          <View style={styles.brand}>
+            {bulk.length ? <Check label={`Marcar las referencias de ${section.title}`} {...checkOf(section.data.map((detail) => detail.id))} /> : null}
+            <Text style={styles.title}>{section.title}</Text>
+          </View>
+        )}
+        renderItem={({ item: detail }) => (
+          <DetailCard
+            code={detail.product?.code}
+            warehouse={detail.warehouse?.settings?.code}
+            category={[detail.product?.subcategory?.category?.[0]?.name, detail.product?.subcategory?.name].filter(Boolean).join(' · ')}
+            status={detail.status}
+            item={sizesOf(detail)}
+            errors={reasonOf(detail)}
+            check={bulk.length ? checkOf([detail.id]) : undefined}
+            onPress={detailActions(detail).length ? () => setSelected(detail) : undefined}
+          />
         )}
       />
 
@@ -230,7 +295,6 @@ const OrderShow = ({ id }) => {
         <DetailSheet
           headquarterId={order.headquarter_id}
           warehouses={warehouses}
-          references={references}
           detail={asked.detail}
           warehouseId={warehouseId}
           taken={details.map((detail) => detail.product_id)}

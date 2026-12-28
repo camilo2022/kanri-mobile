@@ -7,9 +7,9 @@ import { font } from '../../theme/fonts'
 import { cardShadow, radius } from '../../theme/layout'
 import { personName } from '../../utils/personName'
 import { formatDateTime } from '../visits/visit'
-import { STATUS_TONES, branchName, dispatchText, plural } from './order'
+import { STATUS_TONES, addressOf, branchName, plural } from './order'
 
-/** Tarjeta de un pedido: consecutivo, para quién es, en qué estado va y cuándo se despacha. */
+/** Tarjeta de un pedido: consecutivo, para quién es, quién lo gestiona, cuántas unidades lleva y en qué estado va. */
 const makeStyles = (t) => ({
   card: { backgroundColor: t.surface, borderRadius: radius.card, padding: 14, gap: 6, ...cardShadow },
   off: { opacity: 0.6 },
@@ -22,13 +22,17 @@ const makeStyles = (t) => ({
   pills: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 2 },
 })
 
+const nameOf = (user) => personName(user?.employee?.person) || user?.username
+
 const OrderCard = ({ order, onPress }) => {
   const styles = useStyles(makeStyles)
   const { theme } = useTheme()
   const lines = [
-    { icon: 'map-pin', text: branchName(order.branch) },
-    { icon: 'user', text: personName(order.creator?.employee?.person) || order.creator?.username },
-    { icon: 'truck', text: [dispatchText(order), plural(order.details_count ?? 0, 'referencia', 'referencias')].join(' · ') },
+    { icon: 'home', text: branchName(order.branch) },
+    { icon: 'map-pin', text: [addressOf(order.branch), order.branch?.location?.name].filter(Boolean).join(' · ') },
+    { icon: 'user', text: nameOf(order.creator) },
+    { icon: 'user-check', text: order.status_managed === 'Pendiente' ? null : nameOf(order.status_managed_by) },
+    { icon: 'package', text: plural(order.units ?? 0, 'unidad', 'unidades') },
   ].filter((line) => line.text)
 
   return (

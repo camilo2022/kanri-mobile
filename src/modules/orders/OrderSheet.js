@@ -17,7 +17,7 @@ import { plural, sizesOf, sum } from './order'
  * Hoja de las acciones del pedido que piden un dato; es también su confirmación: aprobar el vendedor (con las que da por
  * agotadas), lo que decide cartera (con su observación) y despachar el autorizado con sus facturas.
  *
- * @param {'approve'|'managedApprove'|'managedPartial'|'managedAuthorize'|'managedReject'|'managedCancel'|'dispatch'} kind
+ * @param {'approve'|'managedApprove'|'managedPartial'|'managedAuthorize'|'managedSuspend'|'managedObservation'|'managedReject'|'managedCancel'|'dispatch'} kind
  * @param {Object} order
  * @param {Function} onDone - (pedido actualizado) => void
  * @param {Function} onRejected - () => void: el backend la rechazó y el pedido pudo haber cambiado
@@ -34,15 +34,15 @@ const KINDS = {
     send: (id, { picked }) => OrdersService.sellerApprove(id, picked.length ? { sold_out: picked } : {}),
   },
   managedApprove: {
-    title: 'Aprobar por cartera',
-    text: 'Quedan aprobadas todas las referencias pendientes.',
+    title: 'Aprobar pedido',
+    text: 'Quedan aprobadas las referencias pendientes y, si el pedido estaba suspendido, rechazado o cancelado, las que quedaron así con él.',
     button: 'Aprobar',
     icon: 'check',
     done: 'Pedido aprobado por cartera',
     send: (id, { observation }) => OrdersService.managedApprove(id, { partial: false, ...observation }),
   },
   managedPartial: {
-    title: 'Aprobar parcialmente',
+    title: 'Aprobar parcial',
     text: 'Solo queda aprobado el pedido: después apruebas, una a una, las referencias que sí van.',
     button: 'Aprobar parcial',
     icon: 'check',
@@ -50,16 +50,32 @@ const KINDS = {
     send: (id, { observation }) => OrdersService.managedApprove(id, { partial: true, ...observation }),
   },
   managedAuthorize: {
-    title: 'Autorizar despacho directo',
-    text: 'Quedan aprobadas las referencias pendientes y el pedido se despacha directo con sus facturas, sin pasar por el filtro.',
+    title: 'Autorizar despacho',
+    text: 'Quedan aprobadas las referencias pendientes y las que se cerraron con el pedido. Se despacha directo con sus facturas, sin pasar por el filtro.',
     button: 'Autorizar',
     icon: 'check-circle',
     done: 'Pedido autorizado',
     send: (id, { observation }) => OrdersService.managedAuthorize(id, { ...observation }),
   },
+  managedSuspend: {
+    title: 'Suspender pedido',
+    text: 'Se suspenden las referencias pendientes, aprobadas y comprometidas. Lo comprometido se cancela en su orden de despacho.',
+    button: 'Suspender',
+    icon: 'pause-circle',
+    done: 'Pedido suspendido',
+    send: (id, { observation }) => OrdersService.managedSuspend(id, { ...observation }),
+  },
+  managedObservation: {
+    title: 'Observación de cartera',
+    text: 'Se cambia solo la observación de cartera del pedido.',
+    button: 'Guardar',
+    icon: 'save',
+    done: 'Observación guardada',
+    send: (id, { text }) => OrdersService.update(id, { observation_managed: text || null }),
+  },
   managedReject: {
-    title: 'Rechazar por cartera',
-    text: 'Las referencias pendientes quedan rechazadas. No se puede deshacer.',
+    title: 'Rechazar pedido',
+    text: 'Se rechazan todas las referencias que no se han despachado. Lo comprometido se cancela en su orden de despacho.',
     button: 'Rechazar',
     icon: 'x-circle',
     danger: true,
@@ -67,8 +83,8 @@ const KINDS = {
     send: (id, { observation }) => OrdersService.managedReject(id, { ...observation }),
   },
   managedCancel: {
-    title: 'Cancelar por cartera',
-    text: 'Las referencias pendientes quedan canceladas. No se puede deshacer.',
+    title: 'Cancelar pedido',
+    text: 'Se cancelan todas las referencias que no se han despachado. Lo comprometido se cancela en su orden de despacho.',
     button: 'Cancelar pedido',
     icon: 'x-circle',
     danger: true,
@@ -138,6 +154,7 @@ const OrderSheet = ({ kind, order, onDone, onRejected, onClose }) => {
       const response = await config.send(order.id, {
         picked,
         whole,
+        text: observation.trim(),
         observation: observation.trim() ? { observation_managed: observation.trim() } : {},
         invoices: invoices.map(({ system, number }) => ({ system, number: number.trim() })),
       })
@@ -155,6 +172,7 @@ const OrderSheet = ({ kind, order, onDone, onRejected, onClose }) => {
   }
 
   const missing = kind === 'dispatch' && (!picked.length || invoices.some((invoice) => !invoice.number.trim()))
+  const unchanged = kind === 'managedObservation' && observation.trim() === (order.observation_managed ?? '').trim()
 
   return (
     <Sheet
@@ -164,7 +182,7 @@ const OrderSheet = ({ kind, order, onDone, onRejected, onClose }) => {
       buttons={
         <>
           <Button title="Cerrar" variant="light" style={{ flex: 1 }} onPress={close} disabled={saving} />
-          <Button title={config.button} icon={config.icon} variant={config.danger ? 'danger' : 'save'} style={{ flex: 2 }} loading={saving} disabled={missing} onPress={submit} />
+          <Button title={config.button} icon={config.icon} variant={config.danger ? 'danger' : 'save'} style={{ flex: 2 }} loading={saving} disabled={missing || unchanged} onPress={submit} />
         </>
       }
     >

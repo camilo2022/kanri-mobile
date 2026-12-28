@@ -5,6 +5,7 @@ import Feather from '@expo/vector-icons/Feather'
 import { useAuth } from '../../../context/AuthContext'
 import { useToast } from '../../../context/ToastContext'
 import { useRouteParams } from '../../../navigation/params'
+import { isSingleOption, moduleOptions, optionsCount } from '../../../navigation/entries'
 import { resolveRoute } from '../../../navigation/routes'
 import { useStyles, useTheme } from '../../../theme/ThemeContext'
 import { font } from '../../../theme/fonts'
@@ -66,23 +67,18 @@ const Modules = () => {
   const groups = useMemo(
     () =>
       navegation
-        .map((module, index) => {
-          // Página directa (sin submódulos): el módulo mismo es el enlace, con su propia URL
-          const direct = module.has_submodules === false
-          const items = direct ? [{ id: module.id, name: module.name, icon: module.icon, url: module.url }] : (module.submodules ?? [])
-          return {
-            ...module,
-            index, // posición original: el tinte coincide con el del acceso rápido del Inicio
-            single: direct,
-            submodules: items.filter(
-              (item) => !text || norm(item.name).includes(text) || norm(module.name).includes(text),
-            ),
-          }
-        })
+        .map((module, index) => ({
+          ...module,
+          index, // posición original: el tinte coincide con el del acceso rápido del Inicio
+          single: isSingleOption(module), // una sola opción: enlace directo, como el menú de la web
+          submodules: moduleOptions(module).filter(
+            (item) => !text || norm(item.name).includes(text) || norm(module.name).includes(text),
+          ),
+        }))
         .filter((module) => module.submodules.length > 0),
     [navegation, text],
   )
-  const totalOptions = navegation.reduce((sum, module) => sum + (module.has_submodules === false ? 1 : (module.submodules ?? []).length), 0)
+  const totalOptions = optionsCount(navegation)
 
   const isOpen = (id) => !!text || (opened[id] ?? String(id) === openParam)
 

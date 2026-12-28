@@ -1,3 +1,4 @@
+import { isDirectModule } from './entries'
 import { resolveRoute } from './routes'
 
 /**
@@ -8,7 +9,7 @@ export const moduleTrail = (pathname, navegation = []) => {
   if (pathname === '/profile') return ['Perfil']
   if (pathname === '/audits') return ['Auditoría']
   for (const module of navegation) {
-    if (module.has_submodules === false) {
+    if (isDirectModule(module)) {
       const direct = resolveRoute(module.url)
       if (direct && direct !== '/' && (pathname === direct || pathname.startsWith(`${direct}/`))) return [module.name]
       continue

@@ -16,6 +16,7 @@ import Reveal from '../../../components/Reveal'
 import SectionTitle from '../../../components/SectionTitle'
 import TabHeader from '../../../components/TabHeader'
 import { fileUrl } from '../../../modules/trademarks/fileUrl'
+import { moduleOptions, optionsCount } from '../../../navigation/entries'
 import { open } from '../../../navigation/params'
 import { homePath } from '../../../utils/homePath'
 import { NAV_SPACE } from '../../../theme/layout'
@@ -62,7 +63,7 @@ const Home = () => {
   const firstName = (person?.names ?? user?.username ?? '').split(' ')[0]
   const position = user?.employee?.position?.name
   const area = user?.employee?.position?.area?.[0]?.name
-  const optionsCount = navegation.reduce((sum, module) => sum + (module.has_submodules === false ? 1 : (module.submodules ?? []).length), 0)
+  const totalOptions = optionsCount(navegation)
   const rolesCount = (user?.roles ?? []).length
 
   const refreshPermissions = async () => {
@@ -98,7 +99,7 @@ const Home = () => {
             </View>
             <View style={styles.heroChips}>
               <HeroChip icon={chipIcon('grid')} value={navegation.length} label={navegation.length === 1 ? 'módulo' : 'módulos'} />
-              <HeroChip icon={chipIcon('layers')} value={optionsCount} label={optionsCount === 1 ? 'opción' : 'opciones'} />
+              <HeroChip icon={chipIcon('layers')} value={totalOptions} label={totalOptions === 1 ? 'opción' : 'opciones'} />
               <HeroChip icon={chipIcon('shield')} value={rolesCount} label={rolesCount === 1 ? 'rol' : 'roles'} />
             </View>
           </HeroCard>
@@ -126,7 +127,7 @@ const Home = () => {
           ) : (
             <View style={styles.grid}>
               {navegation.map((module, index) => {
-                const count = module.has_submodules === false ? 1 : (module.submodules ?? []).length
+                const count = moduleOptions(module).length
                 return (
                   <Reveal key={module.id} index={index + 1} from="scale" style={{ width: '48%' }}>
                     <QuickTile

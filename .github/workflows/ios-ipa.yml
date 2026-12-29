@@ -5,14 +5,27 @@ name: iOS IPA sin firmar
 on:
   workflow_dispatch:
 
-env:
-  # La app no trae dirección por defecto: sin esto abre diciendo "Falta configurar la dirección de la API".
-  # Es la misma que usa el perfil preview de eas.json.
-  EXPO_PUBLIC_API_URL: https://kanri-backend.orgbless.com/api
-
 jobs:
   build:
     runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # QA: apunta a orgbless.com y se instala junto a la otra (otro nombre y otro identificador)
+          - variant: qa
+            app_name: KANRI QA
+            bundle_id: com.orgbless.kanri.qa
+            api_url: https://kanri-backend.orgbless.com/api
+            file: KANRI-QA.ipa
+          - variant: kanri
+            app_name: KANRI
+            bundle_id: com.orgbless.kanri
+            api_url: https://kanri-backend.zarethpremium.com/api
+            file: KANRI.ipa
+    env:
+      # La app no trae dirección por defecto: sin esto abre diciendo "Falta configurar la dirección de la API".
+      EXPO_PUBLIC_API_URL: ${{ matrix.api_url }}
     steps:
       - uses: actions/checkout@v4
 
@@ -24,6 +37,19 @@ jobs:
 
       - name: Instalar dependencias
         run: npm ci
+
+      - name: Nombre e identificador de la variante
+        run: |
+          node -e "
+          const fs = require('fs');
+          const app = JSON.parse(fs.readFileSync('app.json', 'utf8'));
+          app.expo.name = process.env.APP_NAME;
+          app.expo.ios.bundleIdentifier = process.env.BUNDLE_ID;
+          fs.writeFileSync('app.json', JSON.stringify(app, null, 2));
+          "
+        env:
+          APP_NAME: ${{ matrix.app_name }}
+          BUNDLE_ID: ${{ matrix.bundle_id }}
 
       # El repo no trae la carpeta ios/ (se genera con Expo): se crea aquí
       - name: Expo prebuild
@@ -53,9 +79,9 @@ jobs:
         run: |
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/*.app Payload/
-          zip -qr app-unsigned.ipa Payload
+          zip -qr "${{ matrix.file }}" Payload
 
       - uses: actions/upload-artifact@v4
         with:
-          name: ipa
-          path: app-unsigned.ipa
+          name: ipa-${{ matrix.variant }}
+          path: ${{ matrix.file }}

@@ -13,11 +13,12 @@ on:
 
 jobs:
   build:
-    if: ${{ inputs.variant == 'all' || inputs.variant == matrix.variant }}
     runs-on: macos-latest
     strategy:
       fail-fast: false
       matrix:
+        # all (o sin elegir) compila las dos; qa o kanri, solo esa. Los datos de cada una van en include.
+        variant: ${{ fromJSON(inputs.variant == 'qa' && '["qa"]' || inputs.variant == 'kanri' && '["kanri"]' || '["qa","kanri"]') }}
         include:
           # QA: apunta a orgbless.com y se instala junto a la otra (otro nombre y otro identificador)
           - variant: qa

@@ -13,6 +13,27 @@ export const CANCELLED = 'Cancelado'
 // ProductivityDetail con ['model', 'productivity' => ['model']])
 const PRODUCTIVITY_DETAIL = 'App\\Models\\ProductivityDetail'
 
+/**
+ * ¿El ingreso se puede rechazar? El que viene de productividad no: son unidades que el proceso ya trabajó, así que solo se
+ * aprueba (completo o con menos unidades).
+ */
+export const canDecline = (detail) => detail.model_type !== PRODUCTIVITY_DETAIL
+
+/**
+ * Aviso de que el traslado ya no estaba pendiente (lo resolvieron en otro lado), o null si el fallo es otro. Llega bajo
+ * `movement_detail_id` (o `status` en el backend anterior), como otros motivos: se distingue por el texto.
+ */
+export const notPendingMessage = (error) =>
+  [error?.errors?.movement_detail_id, error?.errors?.status].flat().find((message) => /pendiente/i.test(String(message ?? ''))) ?? null
+
+/** Motivos que dio el servidor al fallar una acción: todos los del 422 o, si no hay, su mensaje general. */
+export const failureMessages = (error, fallback) => {
+  const messages = Object.values(error?.errors ?? {})
+    .flat()
+    .filter((message) => typeof message === 'string')
+  return messages.length ? messages : [error?.error?.message ?? error?.message ?? fallback]
+}
+
 /** 'AAAA-MM-DD...' → 'dd/mm/aaaa' (vacío si no hay fecha) */
 export const formatDate = (value) => {
   const day = String(value ?? '').slice(0, 10)

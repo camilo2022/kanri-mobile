@@ -6,7 +6,7 @@ import { radius } from '../theme/layout'
 /**
  * Tablita de tallas, como la curva de Gestión de Producción: una columna por talla y TOTAL al final, una fila por concepto
  * (Curva, Ingreso, Salida, Saldo…). Las tallas sin unidades en ninguna fila no se muestran (se pasan ya filtradas en `sizes`).
- * Si no cabe en el ancho, se desliza hacia los lados.
+ * Ocupa todo el ancho disponible (las tallas se reparten lo que sobra); si no cabe, se desliza hacia los lados. La primera celda del encabezado dice «Tallas».
  *
  * @param {Array<{id: string|number, name: string}>} sizes - columnas
  * @param {Array<{key: string, label: string, values?: Object, total?: number, strong?: boolean, cell?: (size) => node}>} rows
@@ -16,7 +16,7 @@ import { radius } from '../theme/layout'
  * @param {number} [cellWidth] - ancho de cada talla
  */
 const makeStyles = (t) => ({
-  table: { borderRadius: radius.input, borderWidth: 1, borderColor: t.border, overflow: 'hidden', backgroundColor: t.surface, alignSelf: 'flex-start' },
+  table: { borderRadius: radius.input, borderWidth: 1, borderColor: t.border, overflow: 'hidden', backgroundColor: t.surface, flexGrow: 1 },
   row: { flexDirection: 'row', alignItems: 'stretch' },
   head: { backgroundColor: t.tertiaryBg },
   strong: { backgroundColor: t.tertiaryBg },
@@ -34,16 +34,18 @@ const SizeTable = ({ sizes, rows, labelWidth = 84, cellWidth = 46 }) => {
   const styles = useStyles(makeStyles)
   const totalWidth = cellWidth + 8
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} nestedScrollEnabled>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} nestedScrollEnabled contentContainerStyle={{ flexGrow: 1 }}>
       <View style={styles.table}>
         <View style={[styles.row, styles.head]}>
-          <View style={[styles.cell, { width: labelWidth }]} />
+          <View style={[styles.cell, { width: labelWidth }]}>
+            <Text style={styles.headText}>Tallas</Text>
+          </View>
           {sizes.map((size) => (
-            <View key={size.id} style={[styles.cell, { width: cellWidth }]}>
+            <View key={size.id} style={[styles.cell, { flex: 1, minWidth: cellWidth }]}>
               <Text style={styles.headText}>{size.name}</Text>
             </View>
           ))}
-          <View style={[styles.cell, styles.last, { width: totalWidth }]}>
+          <View style={[styles.cell, styles.last, { flex: 1, minWidth: totalWidth }]}>
             <Text style={styles.headText}>Total</Text>
           </View>
         </View>
@@ -59,12 +61,12 @@ const SizeTable = ({ sizes, rows, labelWidth = 84, cellWidth = 46 }) => {
               {sizes.map((size) => {
                 const value = Number(row.values?.[size.id] ?? 0)
                 return (
-                  <View key={size.id} style={[styles.cell, { width: cellWidth }]}>
+                  <View key={size.id} style={[styles.cell, { flex: 1, minWidth: cellWidth }]}>
                     {row.cell ? row.cell(size) : <Text style={[row.strong ? styles.bold : styles.text, value === 0 && styles.zero]}>{value === 0 ? '-' : value.toLocaleString('es-CO')}</Text>}
                   </View>
                 )
               })}
-              <View style={[styles.cell, styles.last, { width: totalWidth }]}>
+              <View style={[styles.cell, styles.last, { flex: 1, minWidth: totalWidth }]}>
                 <Text style={styles.bold}>{Number(total).toLocaleString('es-CO')}</Text>
               </View>
             </View>

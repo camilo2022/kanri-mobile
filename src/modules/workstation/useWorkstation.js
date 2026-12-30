@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { AppState } from 'react-native'
+import useWorkstationSocket from '../../hooks/useWorkstationSocket'
 import WorkstationService from '../../services/workstation.service'
 import { referenceLabel } from '../dashboards/shiftDashboard'
-import { errorMessage, replacesPayload, stationOf, stopCatalog, workingEmployees } from './workstationModel'
+import { errorMessage, replacesPayload, stationOf, stopCatalog, withTaps, workingEmployees } from './workstationModel'
 
 // Respuesta de una acción en español: { ok, message } para que la pantalla muestre el aviso (toast o error)
 const outcome = (response, success, fallback) =>
@@ -30,13 +32,25 @@ const buildStation = (data, catalog) => {
   return { station: { ...found, stops: catalog, unprogrammed_stops: catalog.unprogrammed } }
 }
 
+// Clase del modelo del puesto, como llega en los avisos en tiempo real
+const MODEL_TYPES = { operation: 'App\\Models\\Operation', subprocess: 'App\\Models\\Subprocess', process: 'App\\Models\\Process' }
+
+const SYNC_DELAY = 400
+const POLL_MS = 15000
+
 /**
  * Estado y acciones del registro de trabajo de un puesto (QR del puesto = token). Replica el flujo de la web
  * (views/pages/productivity/productivityDetails/Create.js): el puesto crudo y el catálogo de paradas vienen de la
  * API y aquí se arma el turno; la referencia escaneada se guarda hasta que se inicia el trabajo; el trabajo en curso
  * (productivity_detail) siempre viene de la respuesta del servidor.
+ *
+ * El puesto se mantiene al día con los avisos en tiempo real del proceso (useWorkstationSocket) y al volver a la app; sin
+ * tiempo real, el trabajo con +1 se consulta cada 15 s.
+ *
+ * @param {string} token - uuid del QR del puesto
+ * @param {Function} [onFinishedElsewhere] - El trabajo abierto se finalizó en otra pantalla
  */
-const useWorkstation = (token) => {
+const useWorkstation = (token, onFinishedElsewhere) => {
   // Puesto, proceso, turno y catálogo de paradas
   const [station, setStation] = useState(null)
   // Trabajo en curso (null si el puesto no tiene uno)
@@ -65,7 +79,13 @@ const useWorkstation = (token) => {
 
   // Resultado del último trabajo finalizado
   const [result, setResult] = useState(null)
-  const [busy, setBusy] = useState(false)
+  // `acting`: una acción en curso; `tapping`: toques de +1 / −1 enviándose (se puede seguir tocando mientras tanto)
+  const [acting, setActing] = useState(false)
+  const [tapping, setTapping] = useState(false)
+  const [tapError, setTapError] = useState(null)
+  const taps = useRef([])
+  const draining = useRef(false)
+  const busy = acting || tapping
 
   // Aplica la respuesta de GET del puesto (puesto crudo + registro en curso)
   const applyStation = useCallback((data) => {
@@ -128,22 +148,104 @@ const useWorkstation = (token) => {
     return () => clearInterval(timer)
   }, [nextStart, token, handleStation])
 
-  // Con +1 se vuelve a pedir el trabajo cada 15 s: otros pueden sumar unidades al mismo lote (como la web)
+  // Lo que hay en pantalla ahora, para los avisos y las respuestas que llegan después
+  const live = useRef({})
+  useEffect(() => {
+    live.current = {
+      detailId: work?.id ?? null,
+      orderId: (work ?? scanned)?.production_order?.id ?? null,
+      acting,
+      idle: !work && !scanned && !referenceLoading && !busy,
+    }
+  })
+
+  const syncRef = useRef(null)
+  // Varios avisos seguidos se juntan en una sola consulta
+  const syncTimer = useRef(null)
+  const queueSync = useCallback(() => {
+    clearTimeout(syncTimer.current)
+    syncTimer.current = setTimeout(() => syncRef.current?.(), SYNC_DELAY)
+  }, [])
+  useEffect(() => () => clearTimeout(syncTimer.current), [])
+
+  // Vuelve a pedir el puesto sin la lista de referencias (syncStation de la web). Con toques pendientes no se consulta: al
+  // terminar de enviarlos se pide otra vez. Con una acción en curso (finalizar, una parada) espera a que termine
+  const syncStation = async () => {
+    if (!token || draining.current) return
+    if (live.current.acting) {
+      queueSync()
+      return
+    }
+    const viewed = live.current.detailId
+    const response = await WorkstationService.workstation(token, viewed, false)
+    if (!response.success || live.current.detailId !== viewed || draining.current) return
+    if (live.current.acting) {
+      queueSync()
+      return
+    }
+    const detail = response.data?.productivity_detail ?? null
+    setWorks(response.data?.productivity_details ?? [])
+    if (!viewed) {
+      if (detail) {
+        setWork(detail)
+        setScanned(null)
+        setResult(null)
+      }
+      return
+    }
+    if (detail?.id === viewed) {
+      setWork(detail)
+      return
+    }
+    setWork(null)
+    onFinishedElsewhere?.()
+    const fresh = await WorkstationService.workstation(token, null, false)
+    if (!fresh.success || live.current.detailId) return
+    setWorks(fresh.data?.productivity_details ?? [])
+    if (fresh.data?.productivity_detail) setWork(fresh.data.productivity_detail)
+  }
+
+  useEffect(() => {
+    syncRef.current = syncStation
+  })
+
+  const place = station ?? closed
+  const workstationKey = place ? `${MODEL_TYPES[place.workstation?.type]}:${place.workstation?.id}` : null
+  const onUpdated = (event) => {
+    // Sin puesto es un cambio de todo el proceso (programación, turnos): si no hay nada en pantalla se recarga completo
+    if (!event.model_id) {
+      if (live.current.idle) fetchStation().then(handleStation)
+      else queueSync()
+      return
+    }
+    const sameOrder = !!event.production_order_id && event.production_order_id === live.current.orderId
+    if (`${event.model_type}:${event.model_id}` === workstationKey || sameOrder) queueSync()
+  }
+  const isRealtime = useWorkstationSocket(place?.process?.id ?? null, onUpdated, queueSync)
+
+  // Al volver a la app pudo perderse algún aviso
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') queueSync()
+    })
+    return () => subscription.remove()
+  }, [queueSync])
+
+  // Sin tiempo real, con +1 se vuelve a pedir el trabajo cada 15 s: otros pueden sumar unidades al mismo lote
   const countingId = work?.counters ? work.id : null
   useEffect(() => {
-    if (!countingId || !token) return
-    const timer = setInterval(async () => {
-      const response = await WorkstationService.workstation(token, countingId)
-      if (response.success && response.data?.productivity_detail?.id === countingId) setWork(response.data.productivity_detail)
-    }, 15000)
+    if (!countingId) return undefined
+    const timer = setInterval(() => {
+      if (!isRealtime()) syncRef.current?.()
+    }, POLL_MS)
     return () => clearInterval(timer)
-  }, [countingId, token])
+  }, [countingId, isRealtime])
 
   // Abre uno de los trabajos en curso del puesto (puestos programados con varios grupos)
   const openWork = async (id) => {
-    setBusy(true)
+    setActing(true)
     const response = await WorkstationService.workstation(token, id)
-    setBusy(false)
+    setActing(false)
     if (!response.success) return { ok: false, message: errorMessage(response.error, 'No se pudo abrir el trabajo.') }
     setWorks(response.data?.productivity_details ?? [])
     setReferenceOptions(optionsOf(response.data?.references))
@@ -199,10 +301,11 @@ const useWorkstation = (token) => {
 
   // Ejecuta una acción del trabajo y deja el trabajo que devuelve la API ({ productivity_detail })
   const runWork = async (request, success, fallback) => {
-    setBusy(true)
+    setActing(true)
     const response = await request()
-    setBusy(false)
+    setActing(false)
     if (response.success) setWork(response.data?.productivity_detail ?? null)
+    else queueSync()
     return outcome(response, success, fallback)
   }
 
@@ -229,38 +332,76 @@ const useWorkstation = (token) => {
   const stopEnd = () =>
     runWork(() => WorkstationService.endStop(token, work?.id), 'Parada terminada', 'No se pudo terminar la parada.')
 
-  // +1 / −1 en procesos medidos por unidades (sin aviso de éxito: el contador ya cambia en pantalla)
-  const plusUnit = () => runWork(() => WorkstationService.plus(token, work?.id), null, 'No se pudo sumar la unidad.')
-  const minusUnit = () => runWork(() => WorkstationService.minus(token, work?.id), null, 'No se pudo quitar la unidad.')
+  // Envía los toques pendientes de a uno y en orden; cada respuesta corrige el contador, con lo que aún falta por enviar
+  const drainTaps = async () => {
+    if (draining.current) return
+    draining.current = true
+    setTapping(true)
+    const id = work?.id
+    while (taps.current.length) {
+      const send = taps.current.shift() > 0 ? WorkstationService.plus : WorkstationService.minus
+      const response = await send(token, id)
+      if (!response.success) {
+        taps.current = []
+        setTapError(errorMessage(response.error, 'No se pudo completar la acción.'))
+        break
+      }
+      if (live.current.detailId !== id) {
+        taps.current = []
+        break
+      }
+      setWork(withTaps(response.data?.productivity_detail ?? null, taps.current.reduce((sum, tap) => sum + tap, 0)))
+    }
+    draining.current = false
+    setTapping(false)
+    queueSync()
+  }
+
+  // +1 / −1 en procesos medidos por unidades: el contador cambia al instante y el toque queda en la cola. Un toque
+  // contrario al último sin enviar lo anula
+  const tap = (unit) => {
+    setTapError(null)
+    if (taps.current.length && taps.current[taps.current.length - 1] === -unit) taps.current.pop()
+    else taps.current.push(unit)
+    setWork((current) => withTaps(current, unit))
+    drainTaps()
+  }
+  const plusUnit = () => tap(1)
+  const minusUnit = () => tap(-1)
 
   // Antes de abrir Finalizar se pide el trabajo otra vez: trae la hora de fin y el resumen al momento
   const refreshForFinish = async () => {
-    setBusy(true)
-    const response = await WorkstationService.workstation(token, work?.id)
-    setBusy(false)
+    setActing(true)
+    const response = await WorkstationService.workstation(token, work?.id, false)
+    setActing(false)
     if (!response.success) {
       return { ok: false, message: errorMessage(response.error, 'No se pudo cargar el trabajo.') }
     }
-    applyStation(response.data)
-    if (!response.data.productivity_detail) {
+    setWork(response.data?.productivity_detail ?? null)
+    setWorks(response.data?.productivity_details ?? [])
+    if (!response.data?.productivity_detail) {
       return { ok: false, info: true, message: 'Este puesto ya no tiene un trabajo en curso.' }
     }
     return { ok: true }
   }
 
   // Finaliza el trabajo: con unidades por destino y talla (puesto que crea ingresos), con el total hecho (puestos
-  // que digitan el total al finalizar) o sin nada (los demás)
-  const finishWork = async (quantities = null, units = null, rolls = null) => {
-    setBusy(true)
-    const response = await WorkstationService.finish(token, quantities, units, work?.id, rolls)
-    setBusy(false)
+  // que digitan el total al finalizar) o sin nada (los demás). `lotComplete`: si el lote quedó completo, cuando se
+  // registran menos unidades de las que le faltan. Si falla, `errors` trae los mensajes por campo
+  const finishWork = async (quantities = null, units = null, rolls = null, lotComplete = null) => {
+    setActing(true)
+    const response = await WorkstationService.finish(token, quantities, units, work?.id, rolls, lotComplete)
+    setActing(false)
     if (!response.success) {
-      return { ok: false, message: errorMessage(response.error, 'No se pudo finalizar el trabajo.') }
+      queueSync()
+      return { ok: false, message: errorMessage(response.error, 'No se pudo finalizar el trabajo.'), errors: response.error?.errors ?? {} }
     }
+    // Cerrar el lote sin unidades no crea ingreso: no hay nada que aprobar en Movimientos
+    const ingress = !!work?.creates_ingress && !!response.data?.movement_details?.length
     setResult({
       ...response.data,
       reference: [work?.reference?.code, work?.production_order?.lot].filter(Boolean).join('-'),
-      creates_ingress: !!work?.creates_ingress,
+      creates_ingress: ingress,
     })
     setWork(null)
     setWorks((list) => list.filter((row) => row.id !== work?.id))
@@ -275,7 +416,7 @@ const useWorkstation = (token) => {
     const reference = [work?.reference?.code, work?.production_order?.lot].filter(Boolean).join('-')
     return {
       ok: true,
-      message: work?.creates_ingress
+      message: ingress
         ? `Acción realizada: trabajo en la referencia ${reference} finalizado. El ingreso quedó pendiente de aprobación en Movimientos.`
         : `Acción realizada: trabajo de la referencia ${reference} finalizado en ${
             [station?.workstation?.name, ...(work?.companions ?? []).map((row) => row.name)].filter(Boolean).join(' + ') || 'el puesto'
@@ -310,6 +451,8 @@ const useWorkstation = (token) => {
     result,
     clearResult: () => setResult(null),
     busy,
+    acting,
+    tapError,
     startWork,
     stopStart,
     stopEnd,

@@ -25,6 +25,7 @@ const makeStyles = (t) => ({
   station: { gap: 6, backgroundColor: t.surfaceAlt, borderRadius: radius.input, padding: 12 },
   stationHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   stationName: { flex: 1, fontFamily: font.montserratBold, fontSize: 14, color: t.textEmphasis },
+  step: { gap: 6 },
   record: { gap: 8, backgroundColor: t.surface, borderRadius: radius.card, padding: 12, borderWidth: 1, borderColor: t.border, ...cardShadow },
   recordHead: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 },
   recordTitle: { flex: 1, fontFamily: font.montserratBold, fontSize: 14, color: t.textEmphasis },
@@ -71,7 +72,9 @@ const peopleOf = (details) => new Set(details.flatMap((detail) => (detail.employ
 /**
  * Productividad en el proceso de un movimiento (components/MovementProductivity.js de la web, en el detalle del
  * movimiento): cuánto se trabajó de esta referencia en el proceso al que entra el movimiento. Indicadores (unidades,
- * eficiencia ponderada, tiempo, personas), avance del destino, resumen por puesto y cada registro de trabajo.
+ * eficiencia ponderada, tiempo, personas), avance del destino y de cada paso, resumen por puesto y cada registro de
+ * trabajo. Por unidades, lo producido es lo del paso que menos lleva: las unidades se suman dentro de un paso y no entre
+ * pasos (son las mismas prendas). Se vuelve a pedir cuando cambia el estado de algún ingreso.
  * GET /productivity/details/movement/{id} trae los registros en crudo; las métricas se calculan aquí.
  *
  * @param {Object} movement - Movimiento (con `id`, `model` y `production_order_detail`)
@@ -82,16 +85,22 @@ const MovementProductivity = ({ movement }) => {
   const [data, setData] = useState(null)
   const [error, setError] = useState(null)
 
+  const inputs = (movement?.movement_details_input ?? []).map((detail) => `${detail.id}:${detail.status}`).join(',')
+
   useEffect(() => {
     if (!movement?.id) return
     let active = true
     ProductivityService.movementProductivity(movement.id)
-      .then((response) => active && setData(response.data))
+      .then((response) => {
+        if (!active) return
+        setData(response.data)
+        setError(null)
+      })
       .catch((failure) => active && setError(failure?.error?.message ?? failure?.message ?? 'No se pudo consultar la productividad del proceso.'))
     return () => {
       active = false
     }
-  }, [movement?.id])
+  }, [movement?.id, inputs])
 
   const destination = movement?.production_order_detail?.destination
   const details = (data?.productivity_details ?? []).map((detail) => ({
@@ -101,7 +110,15 @@ const MovementProductivity = ({ movement }) => {
     employees: employeesOf(detail),
   }))
   const byUnits = data?.measurement === 'units'
-  const units = details.reduce((total, detail) => total + Number(detail.units ?? 0), 0)
+  const stepKey = (step) => `${step?.model_type}:${step?.model_id}`
+  const steps = (data?.steps ?? []).map((step) => ({
+    ...step,
+    units: details.filter((detail) => stepKey(detail.step) === stepKey(step)).reduce((total, detail) => total + Number(detail.units ?? 0), 0),
+  }))
+  const units =
+    byUnits && steps.length
+      ? Math.min(...steps.map((step) => step.units), Number(data?.received ?? 0))
+      : details.reduce((total, detail) => total + Number(detail.units ?? 0), 0)
   const efficiency = weighted(details)
   const duration = details.reduce((total, detail) => total + Number(detail.duration_minutes ?? 0), 0)
   const borrowed = new Set(details.flatMap((detail) => (detail.employees ?? []).filter((employee) => employee.borrowed_from).map((employee) => employee.id))).size
@@ -167,6 +184,27 @@ const MovementProductivity = ({ movement }) => {
               <Text style={styles.text}>
                 <Text style={styles.strong}>{formatNumber(units)}</Text> producidas · {formatNumber(Math.max(data.received - units, 0))} por hacer ({progress} %)
               </Text>
+            </View>
+          ) : null}
+
+          {byUnits && data.received > 0 && steps.length > 1 ? (
+            <View style={{ gap: 10 }}>
+              <Text style={styles.label}>AVANCE POR PASO</Text>
+              {steps.map((step) => (
+                <View key={stepKey(step)} style={styles.step}>
+                  <View style={styles.stationHead}>
+                    <Text style={styles.stationName} numberOfLines={1}>
+                      {step.name}
+                    </Text>
+                    <Text style={styles.text}>
+                      {formatNumber(step.units)} de {formatNumber(data.received)}
+                    </Text>
+                  </View>
+                  <View style={styles.track}>
+                    <View style={[styles.fill, { width: `${Math.min((step.units / data.received) * 100, 100)}%` }]} />
+                  </View>
+                </View>
+              ))}
             </View>
           ) : null}
 

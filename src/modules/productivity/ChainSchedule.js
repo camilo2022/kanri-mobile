@@ -197,7 +197,8 @@ const capitalize = (text) =>
   text ? text.charAt(0).toUpperCase() + text.slice(1) : text;
 
 // Un lote por cada referencia programada, en el orden en que entra a Corte, con los puestos que se le quitaron
-// (desde el primero quitado no sigue a los siguientes) y los empleados de los puestos que todavía no se inician
+// (desde el primero quitado no sigue a los siguientes) y los empleados de los puestos que todavía no se inician. Si el lote
+// se cerró incompleto (settings.lot_complete false) solo cuentan los registros de la vuelta nueva, posteriores a ese cierre
 const lotsOf = (list, stations) =>
   [...list]
     .sort(
@@ -213,7 +214,20 @@ const lotsOf = (list, stations) =>
       [],
     )
     .map((lotId) => {
-      const own = list.filter((row) => row.production_order_id === lotId);
+      const all = list.filter((row) => row.production_order_id === lotId);
+      const closed = Math.max(
+        0,
+        ...all
+          .filter((row) => row.end && row.settings?.lot_complete === false)
+          .map((row) => row.id),
+      );
+      const own = all.filter((row) => row.id > closed);
+      if (!own.length)
+        return {
+          id: lotId,
+          removed: stations.slice(0, 1).map(keyOf),
+          employees: {},
+        };
       const positions = own.map((row) =>
         stations.findIndex((station) => keyOf(station) === keyOf(row)),
       );
@@ -265,6 +279,7 @@ const ChainSchedule = ({ id, shift, processName }) => {
   const [details, setDetails] = useState([]);
   const [options, setOptions] = useState(null);
   const [available, setAvailable] = useState([]);
+  const [referencesError, setReferencesError] = useState(null);
   const [preview, setPreview] = useState(null);
   const [busy, setBusy] = useState(false);
   const [staffing, setStaffing] = useState(null);
@@ -303,10 +318,13 @@ const ChainSchedule = ({ id, shift, processName }) => {
       setLots(next);
       setSaved(JSON.stringify(next));
       if (editable && stations[0]) {
+        setReferencesError(null);
         ProductivityService.scheduleReferences(
           shift.model_id,
           stations[0].model_type,
           stations[0].model_id,
+          null,
+          true,
         )
           .then((response) =>
             setAvailable(
@@ -319,11 +337,8 @@ const ChainSchedule = ({ id, shift, processName }) => {
           )
           .catch((error) => {
             setAvailable([]);
-            toast.error(
-              errorMessage(
-                error,
-                "No se pudieron consultar las referencias para Corte",
-              ),
+            setReferencesError(
+              errorMessage(error, "No se pudieron consultar las referencias."),
             );
           });
       }
@@ -988,6 +1003,7 @@ const ChainSchedule = ({ id, shift, processName }) => {
               options={referenceOptions}
               value={lots.map((lot) => lot.id)}
               onChange={changeReferences}
+              errors={referencesError}
               placeholder="Elige las referencias de Corte"
             />
             {lots.length > 1 ? (

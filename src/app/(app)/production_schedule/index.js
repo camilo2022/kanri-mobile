@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { FlatList, RefreshControl, Text, View } from 'react-native'
 import Spinner from '../../../components/Spinner'
 import Feather from '@expo/vector-icons/Feather'
@@ -46,6 +46,9 @@ const ScheduleScreen = () => {
   // Tipologías elegidas ("procesoId_tipologiaId"): se aplican con Consultar, como los demás filtros. La agrupación es al instante
   const [typologyKeys, setTypologyKeys] = useState([])
   const [grouped, setGrouped] = useState(false)
+  // Buscador por referencia: filtra al instante lo consultado, sin volver al servidor
+  const [reference, setReference] = useState('')
+  const searchedReference = useDeferredValue(reference)
   const [errors, setErrors] = useState({})
 
   const [processes, setProcesses] = useState([])
@@ -115,8 +118,8 @@ const ScheduleScreen = () => {
 
   // Filtra por fecha y proceso detalle por detalle (el backend devuelve la orden completa) y agrupa por día
   const days = useMemo(
-    () => (applied && orders ? buildSchedule(orders, applied, processes) : []),
-    [orders, applied, processes],
+    () => (applied && orders ? buildSchedule(orders, { ...applied, reference: searchedReference }, processes) : []),
+    [orders, applied, processes, searchedReference],
   )
 
   // Lo que va debajo de los filtros cuando no hay días que listar
@@ -185,6 +188,8 @@ const ScheduleScreen = () => {
             onProcessIds={setProcessIds}
             typologyKeys={typologyKeys}
             onTypologyKeys={setTypologyKeys}
+            reference={reference}
+            onReference={setReference}
             grouped={grouped}
             onGrouped={setGrouped}
             errors={errors}

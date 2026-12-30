@@ -96,7 +96,7 @@ const ScheduleEmployeesSheet = ({ staffing, context, onToggle, onBorrow, onClose
       employees: module.employees.filter(
         (employee) =>
           !selected.includes(employee.id) &&
-          (!text || text.split(' ').every((word) => `${employee.name} ${employee.document ?? ''} ${module.name}`.toLowerCase().includes(word))),
+          (!text || text.split(' ').every((word) => `${employee.name} ${module.name}`.toLowerCase().includes(word))),
       ),
     }))
     .filter((module) => module.employees.length)
@@ -134,7 +134,7 @@ const ScheduleEmployeesSheet = ({ staffing, context, onToggle, onBorrow, onClose
             {employee.name}
           </Text>
           <Text style={styles.personSub} numberOfLines={1}>
-            {[employee.document, active && origin ? String(origin).toUpperCase() : null].filter(Boolean).join(' · ') || ' '}
+            {active && origin ? String(origin).toUpperCase() : ' '}
           </Text>
           {reason ? <Text style={styles.personBusy}>{reason}</Text> : null}
         </View>
@@ -238,7 +238,6 @@ const ScheduleEmployeesSheet = ({ staffing, context, onToggle, onBorrow, onClose
                         <Text style={styles.personName} numberOfLines={1}>
                           {employee.name}
                         </Text>
-                        {employee.document ? <Text style={styles.personSub}>{employee.document}</Text> : null}
                         {employee.busy ? <Text style={styles.personBusy}>{employee.busy}</Text> : null}
                       </View>
                       <Feather name={employee.busy ? 'lock' : 'user-plus'} size={18} color={employee.busy ? theme.gray400 : theme.blue} />

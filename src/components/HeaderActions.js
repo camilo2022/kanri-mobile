@@ -14,7 +14,7 @@ import PressableScale from './PressableScale'
 
 /**
  * Acciones de la esquina del encabezado de las pestañas, como en la web: tema (claro/oscuro/automático) y el avatar
- * (foto real si la tiene) con su menú (Perfil, Actualizar permisos, Cerrar sesión).
+ * (foto real si la tiene) con su menú (Perfil, Guías, Actualizar permisos, Cerrar sesión).
  */
 const THEME_OPTIONS = [
   { mode: 'light', label: 'Claro', icon: 'sunny-outline' },
@@ -95,6 +95,14 @@ const HeaderActions = () => {
           onPress={() => {
             close()
             router.navigate('/profile')
+          }}
+        />
+        <MenuItem
+          icon="videocam-outline"
+          label="Guías"
+          onPress={() => {
+            close()
+            router.navigate('/guides')
           }}
         />
         <MenuHeader title="Ajustes" />

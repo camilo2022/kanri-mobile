@@ -27,10 +27,12 @@
 
 import {
   byLots as isByLots,
+  closesLot,
   deadPersonMinutes,
   factorOf,
   ingressUnits,
   lotUnits,
+  partRatio,
   producedUnits,
   shiftBreakOf,
   standardCapacity,
@@ -113,7 +115,7 @@ const record = (detail, process, hours, now, shiftEnd, rest) => {
     )
 
   const byLots = isByLots(detail)
-  const lot = lotUnits(productionOrder)
+  const lot = detail.settings?.standard?.part?.units ?? lotUnits(productionOrder)
   const sequence = programsChain(process)
   const produced = sequence
     ? ingressUnits(detail) + producedUnits(detail)
@@ -128,7 +130,8 @@ const record = (detail, process, hours, now, shiftEnd, rest) => {
     ? inProgress
       ? 0
       : (capacity?.time_unit === 'seg' ? capacity.time / 60 : Number(capacity?.time || 0)) *
-        Number(capacity?.people || people)
+        Number(capacity?.people || people) *
+        partRatio(detail)
     : unitStandard * produced
 
   const unitsAt = (detail.settings?.units_at ?? []).map((value) => toDate(value).getTime())
@@ -156,7 +159,7 @@ const record = (detail, process, hours, now, shiftEnd, rest) => {
         to,
         goal,
         clock,
-        worked: goal === null ? clock * people : goal,
+        worked: closesLot(detail) ? 0 : goal === null ? clock * people : goal,
         units,
         earned: goal !== null ? units : unitsAt.length ? units * unitStandard : standard * share,
         stops: hourStops,

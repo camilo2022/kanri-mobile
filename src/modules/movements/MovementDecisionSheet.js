@@ -6,7 +6,7 @@ import { useStyles, useTheme } from '../../theme/ThemeContext'
 import { font } from '../../theme/fonts'
 import Button from '../../components/Button'
 import MovementsService from '../../services/movements.service'
-import { decisionPayload, quantityForSize } from './movementModel'
+import { decisionPayload, failureMessages, notPendingMessage, quantityForSize } from './movementModel'
 import FormScreen, { FormScroll } from '../../components/FormScreen'
 import SizeTable from '../../components/SizeTable'
 import useKeyboard from '../../hooks/useKeyboard'
@@ -16,6 +16,8 @@ import { navInsetOf } from '../../theme/layout'
  * Confirmación de aprobar, rechazar o cancelar un detalle: es el paso de confirmación, como las ventanas de la web
  * (Swal). Aprobar deja bajar las cantidades, nunca subirlas (máximo lo registrado, como en la web). Rechazar y cancelar
  * llevan una observación opcional en mayúsculas, máximo 255 caracteres.
+ *
+ * Si el servidor no la acepta, `onFailed(mensajes)` deja el motivo en la tarjeta del traslado (sin mensajes, solo se recarga).
  *
  * Se monta solo cuando hay una acción elegida (la pantalla le pone una `key`), así el formulario empieza limpio.
  */
@@ -29,6 +31,7 @@ const KINDS = {
     variant: 'success',
     status: 'Aprobado',
     done: 'Traslado aprobado correctamente',
+    fail: 'No fue posible aprobar el traslado.',
   },
   decline: {
     title: 'Rechazar traslado',
@@ -39,6 +42,7 @@ const KINDS = {
     variant: 'danger',
     status: 'Rechazado',
     done: 'Traslado rechazado correctamente',
+    fail: 'No fue posible rechazar el traslado.',
   },
   cancel: {
     title: 'Cancelar traslado',
@@ -49,6 +53,7 @@ const KINDS = {
     variant: 'danger',
     status: 'Cancelado',
     done: 'Traslado cancelado correctamente',
+    fail: 'No fue posible cancelar el traslado.',
   },
 }
 
@@ -78,6 +83,7 @@ const makeStyles = (t) => ({
   },
   tableInput: { width: 46, height: 36, borderWidth: 1, borderColor: t.border, borderRadius: 8, textAlign: 'center', padding: 0, fontFamily: font.montserratBold, fontSize: 14, color: t.textEmphasis, backgroundColor: t.surface },
   total: { fontFamily: font.interSemi, fontSize: 13, color: t.gray700, marginTop: 10 },
+  difference: { color: t.danger },
   textarea: {
     minHeight: 90,
     borderWidth: 1,
@@ -165,20 +171,17 @@ const MovementDecisionSheet = ({ kind, detail, movement, sizes, onDone, onFailed
       toast.success(response?.message || config.done)
       onDone()
     } catch (error) {
-      // «Ya no está pendiente» (lo resolvieron en otro lado): llega bajo movement_detail_id (backend nuevo) o status
-      // (viejo); se muestra como aviso, no como error, y abajo se recarga el movimiento
-      const notPending = error?.errors?.movement_detail_id?.[0] ?? error?.errors?.status?.[0]
+      // «Ya no está pendiente» (lo resolvieron en otro lado): se muestra como aviso, no como error, y se recarga el movimiento
+      const notPending = notPendingMessage(error)
       if (notPending) {
         toast.warning(notPending)
         onFailed?.()
         return
       }
-      // Con 422 el backend manda el primer error de un campo; si no, su mensaje general
-      const fieldError = error?.errors ? Object.values(error.errors).flat()[0] : null
-      toast.error(fieldError ?? error?.error?.message ?? error?.message ?? 'No fue posible completar la acción')
+      // El motivo del servidor queda en la tarjeta del traslado, como en la fila de la web.
       // Igual que la web (Movements.js): tras un error se vuelve a pedir el movimiento, porque el backend recalcula el
       // estado del movimiento de origen y el saldo por talla, y el detalle puede haber cambiado de estado
-      onFailed?.()
+      onFailed?.(failureMessages(error, config.fail))
     } finally {
       setSaving(false)
     }
@@ -238,7 +241,12 @@ const MovementDecisionSheet = ({ kind, detail, movement, sizes, onDone, onFailed
                   />
                 ) : null}
                 <Text style={styles.total}>
-                  Total a aprobar: {approvedTotal} de {registeredTotal}
+                  {approvedTotal === registeredTotal
+                    ? `Unidades: ${registeredTotal.toLocaleString('es-CO')}`
+                    : `Enviadas: ${registeredTotal.toLocaleString('es-CO')} · Se reciben: ${approvedTotal.toLocaleString('es-CO')} · `}
+                  {approvedTotal === registeredTotal ? null : (
+                    <Text style={styles.difference}>Diferencia: {(registeredTotal - approvedTotal).toLocaleString('es-CO')}</Text>
+                  )}
                 </Text>
               </>
             ) : (

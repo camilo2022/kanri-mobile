@@ -6,6 +6,7 @@ import Feather from '@expo/vector-icons/Feather'
 import { useAuth } from '../../context/AuthContext'
 import { usePageAction } from '../../context/ChromeContext'
 import useCrudList from '../../hooks/useCrudList'
+import useListFilters from '../../hooks/useListFilters'
 import ProductsService from '../../services/products.service'
 import useOpenPdf from '../../hooks/useOpenPdf'
 import { useStyles, useTheme } from '../../theme/ThemeContext'
@@ -14,6 +15,8 @@ import { cardShadow, radius, NAV_SPACE } from '../../theme/layout'
 import ActionSheet from '../../components/ActionSheet'
 import DropdownMenu, { MenuItem } from '../../components/DropdownMenu'
 import Fab from '../../components/Fab'
+import FilterSheet from '../../components/FilterSheet'
+import { ActiveFilters, FilterButton } from '../../components/ListFilters'
 import Pagination from '../../components/Pagination'
 import SearchInput from '../../components/SearchInput'
 import StatusPill from '../../components/StatusPill'
@@ -21,6 +24,7 @@ import { fileUrl } from '../trademarks/fileUrl'
 import { open } from '../../navigation/params'
 import { processesService } from '../../services/processes.service'
 import PhotoViewer from './PhotoViewer'
+import { PRODUCT_FILTER_FIELDS, fetchProductFilterOptions } from './filters'
 import PickerSheet from '../collectionManagement/PickerSheet'
 import TechnicalSheetsService from '../../services/technicalSheets.service'
 import { nextSheetStatuses } from '../technicalSheets/sheetModel'
@@ -29,8 +33,8 @@ import ErrorState from '../../components/ErrorState'
 import MoreDots from '../../components/MoreDots'
 
 /**
- * Listado de productos (Products > List.js de la web) con el patrón móvil: buscador y orden arriba, fichas de
- * filtro, una tarjeta por producto (foto de la ficha técnica, referencia, marca, categoría y estado de la ficha)
+ * Listado de productos (Products > List.js de la web) con el patrón móvil: buscador, filtros por columna y orden
+ * arriba, una tarjeta por producto (foto de la ficha técnica, referencia, marca, categoría y estado de la ficha)
  * que al tocarla abre la hoja de acciones (Ver, Editar) y botón flotante "+" para crear. Los permisos y las
  * condiciones de cada botón son los de la web.
  */
@@ -108,6 +112,7 @@ const ProductList = () => {
   const [preview, setPreview] = useState(null)
   const list = useCrudList(ProductsService.all, 'products')
   const { params, rows, pagination, loading, refreshing } = list
+  const filters = useListFilters({ list, fields: PRODUCT_FILTER_FIELDS, fetchOptions: fetchProductFilterOptions })
 
   usePageAction('Listar Productos')
 
@@ -280,10 +285,12 @@ const ProductList = () => {
             {/* La web escribe la búsqueda en mayúsculas (las referencias se guardan así) */}
             <SearchInput placeholder="Buscar productos..." onSearch={(text) => list.setSearch((text ?? '').toUpperCase())} />
           </View>
+          <FilterButton filters={filters} style={styles.sortButton} />
           <Pressable style={styles.sortButton} onPress={() => setSortMenu(true)} accessibilityLabel="Ordenar">
             <Feather name="sliders" size={20} color={theme.gray700} />
           </Pressable>
         </View>
+        <ActiveFilters filters={filters} />
 
         {!loading ? (
           <Text style={styles.count}>
@@ -446,6 +453,8 @@ const ProductList = () => {
         subtitle={submenu ? `${submenu.row.code} · ${submenu.type === 'processes' ? 'Elige el proceso' : 'Elige el lote'}` : ''}
         actions={submenuActions()}
       />
+
+      <FilterSheet title="Filtrar Productos" filters={filters} />
 
       <PhotoViewer photo={preview} onClose={() => setPreview(null)} />
       {statusRow ? (

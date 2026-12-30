@@ -507,9 +507,10 @@ const ProductionOrderForm = ({ productId, orderId = null }) => {
           reassignedOrigins: reassignment ? reassignedOriginsPayload(reassignment.origins) : null,
         })
       : null
-    // Una fila sin pieza o con cantidad vacía no se puede tomar por «quitada»: se pide corregirla antes de enviar
-    if (editing && (pieces.some((item) => !item.piece || !(Number(item.quantity) > 0)) || rolls.some((item) => !(Number(item.utilized) > 0)))) {
-      toast.error('Cada pieza necesita su nombre y una cantidad mayor que cero, y cada rollo una cantidad mayor que cero. Para quitarlos usa el botón de eliminar.')
+    // Una fila sin pieza no se puede comparar con lo guardado: se pide corregirla antes de enviar. Las cantidades en cero sí
+    // se envían y el servidor marca cada fila
+    if (editing && pieces.some((item) => !item.piece)) {
+      toast.error('Cada fila de pieza necesita su nombre. Para quitarla usa el botón de eliminar.')
       return
     }
     if (edit?.isEmpty) {
@@ -612,14 +613,18 @@ const ProductionOrderForm = ({ productId, orderId = null }) => {
   }
 
   // Errores de cada fila de pieza o rollo: se muestran en la fila, no en el aviso de arriba
-  const pieceErrorsOf = (index) => rowErrorsOf(errors, positions.pieces[index])
-  const rollErrorsOf = (index) => rowErrorsOf(errors, positions.rolls[index])
-  const rowKeys = new Set(
-    [...positions.pieces, ...positions.rolls].flatMap((index) => [
+  const pieceKeyOf = (item) => `pieces.${item?.piece}`
+  const rollKeyOf = (item) => `rolls.${item?.id}`
+  const pieceErrorsOf = (index) => rowErrorsOf(errors, positions.pieces[index], pieceKeyOf(pieces[index]))
+  const rollErrorsOf = (index) => rowErrorsOf(errors, positions.rolls[index], rollKeyOf(rolls[index]))
+  const rowKeys = new Set([
+    ...pieces.map(pieceKeyOf),
+    ...rolls.map(rollKeyOf),
+    ...[...positions.pieces, ...positions.rolls].flatMap((index) => [
       `production_order_details.${index}.settings.quantity`,
       `production_order_details.${index}.model_id`,
     ]),
-  )
+  ])
   const bannerMessages = Object.entries(errors)
     .filter(([key]) => !isShownKey(key) && !rowKeys.has(key))
     .flatMap(([, messages]) => messages)

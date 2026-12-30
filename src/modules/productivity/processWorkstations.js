@@ -28,7 +28,6 @@ const employeesOf = (workstation) =>
     .map((employee) => ({
       id: employee.id,
       name: [employee.person?.names, employee.person?.last_names].filter(Boolean).join(' ').trim(),
-      document: employee.person?.document,
     }))
     .sort((a, b) => a.name.localeCompare(b.name))
 

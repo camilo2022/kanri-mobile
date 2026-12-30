@@ -2,6 +2,8 @@
 // kanri-frontend/src/views/pages/productivity/productivityDetails/Create.js). Lógica pura, sin React.
 // Si cambian allá, cámbialos aquí.
 
+import { deadPersonMinutes } from '../productivity/productivityMetrics'
+
 const toDate = (value) => (value ? new Date(String(value).replace(' ', 'T')) : null)
 
 export const personas = (count) => `${count} ${Number(count) === 1 ? 'persona' : 'personas'}`
@@ -123,44 +125,38 @@ export const levelOf = (value) => {
 }
 
 /**
- * Bloques de una hora desde el inicio oficial del trabajo (no desde el escaneo): la meta de cada bloque es fija,
- * 60 min × personas ÷ minutos por unidad, menos lo que duren las paradas registradas dentro del bloque. Devuelve la
- * hora en curso y la anterior, o null si el trabajo no trae `hour` (solo los procesos con +1).
+ * Meta por horas en punto (7:00 a 8:00, 8:00 a 9:00…): minutos de la hora que caen dentro del trabajo y del turno ×
+ * personas ÷ minutos por unidad, menos lo que duren las paradas (una parada puede ser de parte de las personas, `people`).
+ * Devuelve la hora en curso y la anterior, o null si el trabajo no trae `hour` (solo los procesos con +1).
  */
 export const hourStatus = (work, stops, now) => {
   const hour = work?.hour
   if (!hour) return null
-  const start = toDate(work.start)
-  const shiftEnd = toDate(work.shift_end)
+  const start = toDate(work.start).getTime()
+  const shiftEnd = toDate(work.shift_end)?.getTime() ?? Infinity
   const standard = Number(hour.standard_minutes) || 0
   const people = Number(hour.people) || 1
   const unitsAt = (hour.units_at ?? []).map((at) => toDate(at).getTime())
-  const block = (index) => {
-    const from = start.getTime() + index * HOUR_MS
-    const to = Math.min(from + HOUR_MS, shiftEnd ? shiftEnd.getTime() : Infinity)
-    const ranges = (stops ?? [])
-      .map((stop) => [Math.max(toDate(stop.start).getTime(), from), Math.min(stop.end ? toDate(stop.end).getTime() : now.getTime(), to)])
-      .filter(([begin, end]) => end > begin)
-      .sort((x, y) => x[0] - y[0])
-    let stopped = 0
-    let cursor = from
-    ranges.forEach(([begin, end]) => {
-      const at = Math.max(begin, cursor)
-      if (end > at) {
-        stopped += end - at
-        cursor = end
-      }
-    })
-    const minutes = Math.max(to - from - stopped, 0) / 60000
+  const ranges = (stops ?? [])
+    .filter((stop) => stop.start)
+    .map((stop) => ({
+      from: toDate(stop.start).getTime(),
+      to: stop.end ? toDate(stop.end).getTime() : now.getTime(),
+      people: Number(stop.people) || null,
+    }))
+  const block = (hourFrom) => {
+    const from = Math.max(hourFrom, start)
+    const to = Math.min(hourFrom + HOUR_MS, shiftEnd)
+    const minutes = Math.max(0, (to - from) / 60000 - deadPersonMinutes(ranges, people, from, to) / people)
     return {
-      from: new Date(from),
-      to: new Date(to),
-      goal: standard > 0 ? Math.floor((minutes * people) / standard) : 0,
-      units: unitsAt.filter((at) => at >= from && at < to).length,
+      from: new Date(hourFrom),
+      to: new Date(hourFrom + HOUR_MS),
+      goal: standard > 0 ? Math.round((minutes * people) / standard) : 0,
+      units: unitsAt.filter((at) => at >= hourFrom && at < hourFrom + HOUR_MS).length,
     }
   }
-  const index = Math.max(Math.floor((now - start) / HOUR_MS), 0)
-  const current = block(index)
+  const hourFrom = new Date(now).setMinutes(0, 0, 0)
+  const current = block(hourFrom)
   const progress = current.goal > 0 ? Math.round((current.units / current.goal) * 100) : 0
   return {
     ...current,
@@ -168,6 +164,6 @@ export const hourStatus = (work, stops, now) => {
     missing: Math.max(current.goal - current.units, 0),
     level: levelOf(progress),
     message: HOUR_MESSAGES[progress >= 100 ? 'done' : levelOf(progress)],
-    previous: index > 0 ? block(index - 1) : null,
+    previous: hourFrom > start ? block(hourFrom - HOUR_MS) : null,
   }
 }

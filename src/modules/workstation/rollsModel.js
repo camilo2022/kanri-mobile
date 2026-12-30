@@ -16,46 +16,39 @@ export const metersText = (text) => {
   return /^\d*\.?\d{0,2}$/.test(value) ? value : null
 }
 
-/** Metros con los que nace el formulario: lo ya registrado o, si no, lo asignado. */
+/** ¿El rollo ya tiene metros registrados en un cierre anterior del lote? */
+export const hasUsed = (roll) => roll.settings?.used !== null && roll.settings?.used !== undefined
+
+/** Metros registrados en los cierres anteriores: los que se digitan ahora se suman a estos en el servidor. */
+export const alreadyUsed = (roll) => Number(roll.settings?.used ?? 0)
+
+/** Metros con los que nace el formulario: lo asignado o, si ya hay un cierre anterior, 0 (solo se digita lo de este cierre). */
 export const initialUsed = (rolls) =>
-  Object.fromEntries((rolls ?? []).map((roll) => [roll.id, String(roll.settings?.used ?? roll.settings?.quantity ?? 0)]))
+  Object.fromEntries((rolls ?? []).map((roll) => [roll.id, hasUsed(roll) ? '0' : String(roll.settings?.quantity ?? 0)]))
 
 export const assignedOf = (roll) => Number(roll.settings?.quantity ?? 0)
 
 export const usedOf = (used, roll) => Number(used[roll.id]) || 0
 
-/** Tope de metros: lo que el rollo tiene libre para esta orden; lo asignado siempre se acepta. */
+/** Tope de metros de este cierre: lo que el rollo tiene libre para esta orden (lo asignado siempre se acepta) menos lo ya utilizado. */
 export const rollLimit = (roll) => {
   const committed = rollCommitted(roll.model?.production_order_details, roll.production_order_id)
-  return Math.max(assignedOf(roll), twoDecimals(Number(roll.model?.settings?.values?.meters ?? 0) - committed))
+  const free = twoDecimals(Number(roll.model?.settings?.values?.meters ?? 0) - committed)
+  return Math.max(0, twoDecimals(Math.max(assignedOf(roll), free) - alreadyUsed(roll)))
 }
 
 /** Lo que sobra de lo asignado (lo que se puede pasar a otra referencia). */
-export const leftoverOf = (used, roll) => Math.max(0, twoDecimals(assignedOf(roll) - usedOf(used, roll)))
+export const leftoverOf = (used, roll) => Math.max(0, twoDecimals(assignedOf(roll) - alreadyUsed(roll) - usedOf(used, roll)))
 
-export const givenOf = (entries) => twoDecimals((entries ?? []).reduce((total, entry) => total + (Number(entry.quantity) || 0), 0))
-
-/** ¿Están todos los rollos digitados, sin pasar su tope, y lo que se pasa a otras referencias completo y sin exceder? */
-export const rollsReady = (rolls, used, redistributed) =>
-  rolls.every((roll) => {
-    const entries = redistributed[roll.id] ?? []
-    return (
-      used[roll.id] !== '' &&
-      usedOf(used, roll) <= rollLimit(roll) &&
-      givenOf(entries) <= leftoverOf(used, roll) &&
-      entries.every((entry) => entry.production_order_id && Number(entry.quantity) > 0)
-    )
-  })
-
-/** Cuerpo de `rolls` para POST .../finish. */
-export const rollsPayload = (rolls, used, redistributed) =>
+/** Cuerpo de `rolls` para POST .../finish. Con el lote incompleto (`complete` false) lo que sobra no se redistribuye. */
+export const rollsPayload = (rolls, used, redistributed, complete = true) =>
   rolls.map((roll) => {
-    const entries = redistributed[roll.id] ?? []
+    const entries = complete ? (redistributed[roll.id] ?? []) : []
     return {
       production_order_detail_id: roll.id,
       used: usedOf(used, roll),
       ...(entries.length
-        ? { redistribute: entries.map((entry) => ({ production_order_id: entry.production_order_id, quantity: Number(entry.quantity) || 0 })) }
+        ? { redistribute: entries.map((entry) => ({ production_order_id: entry.production_order_id || null, quantity: Number(entry.quantity) || 0 })) }
         : {}),
     }
   })

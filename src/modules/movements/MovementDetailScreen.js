@@ -20,13 +20,16 @@ import MovementProductivity from '../productivity/MovementProductivity'
 import MovementDecisionSheet from './MovementDecisionSheet'
 import MovementTransfer from './MovementTransfer'
 import {
+  canDecline,
   curveBySize,
   decisionPayload,
   detailTone,
+  failureMessages,
   formatDate,
   formatDateTime,
   groupTotals,
   movementTone,
+  notPendingMessage,
   personName,
   quantityForSize,
   quantityOf,
@@ -46,14 +49,16 @@ import SizeTable from '../../components/SizeTable'
  * - una a una: aprobar o rechazar un ingreso pendiente, cancelar una salida pendiente (hoja de confirmación);
  * - masivas, en la cabecera del grupo "Pendiente": "Aprobar todo", "Rechazar todo" y "Cancelar todo". Se confirman
  *   como en la web y se envían una por una; al final se avisa cuántas salieron bien y cuántas fallaron, y se recarga.
+ *   Los ingresos de productividad no se rechazan (ya se trabajaron): solo se aprueban.
  *   Mientras corre una masiva, el resto de acciones queda bloqueado (`bulkActionLoading` de la web).
+ * - si el servidor no acepta una acción, el motivo queda en la tarjeta de ese traslado y el grupo dice cuántos fallaron.
  */
 
 // Textos de las confirmaciones masivas (SummaryMovementSection.js: handleConfirmAllApprove / Decline / Cancel)
 const BULK = {
-  approve: { title: 'Aprobar Traslados', verb: 'aprobar', status: 'APROBADO', noun: 'aprobado', confirm: 'Sí, aprobar', done: 'aprobados', one: 'traslado aprobado', many: 'traslados aprobados', fail: 'No fue posible aprobar los traslados' },
-  decline: { title: 'Rechazar Traslados', verb: 'rechazar', status: 'RECHAZADO', noun: 'rechazo', confirm: 'Sí, rechazar', done: 'rechazados', one: 'traslado rechazado', many: 'traslados rechazados', fail: 'No fue posible rechazar los traslados' },
-  cancel: { title: 'Cancelar Traslados', verb: 'cancelar', status: 'CANCELADO', noun: 'cancelado', confirm: 'Sí, cancelar', done: 'cancelados', one: 'traslado cancelado', many: 'traslados cancelados', fail: 'No fue posible cancelar los traslados' },
+  approve: { title: 'Aprobar Traslados', verb: 'aprobar', status: 'APROBADO', noun: 'aprobado', confirm: 'Sí, aprobar', done: 'aprobados', one: 'traslado aprobado', many: 'traslados aprobados', fail: 'No fue posible aprobar el traslado.' },
+  decline: { title: 'Rechazar Traslados', verb: 'rechazar', status: 'RECHAZADO', noun: 'rechazo', confirm: 'Sí, rechazar', done: 'rechazados', one: 'traslado rechazado', many: 'traslados rechazados', fail: 'No fue posible rechazar el traslado.' },
+  cancel: { title: 'Cancelar Traslados', verb: 'cancelar', status: 'CANCELADO', noun: 'cancelado', confirm: 'Sí, cancelar', done: 'cancelados', one: 'traslado cancelado', many: 'traslados cancelados', fail: 'No fue posible cancelar el traslado.' },
 }
 const makeStyles = (t) => ({
   scroll: { paddingHorizontal: 12, paddingBottom: 40 + NAV_SPACE, gap: 16 },
@@ -90,6 +95,9 @@ const makeStyles = (t) => ({
   detail: { backgroundColor: t.tertiaryBg, borderRadius: 12, padding: 12, gap: 6, marginTop: 8 },
   actions: { flexDirection: 'row', gap: 8, marginTop: 6 },
   action: { flex: 1, minHeight: 44 },
+  detailFailed: { backgroundColor: t.dangerSoft, borderWidth: 1, borderColor: t.danger },
+  failure: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  failureText: { flex: 1, fontFamily: font.interSemi, fontSize: 12, lineHeight: 18, color: t.dangerDark },
   detailTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   detailKind: { flex: 1, fontFamily: font.interBold, fontSize: 10, letterSpacing: 0.8, color: t.gray500 },
   detailName: { fontFamily: font.montserratBold, fontSize: 15, color: t.textEmphasis },
@@ -152,8 +160,9 @@ const CurveGrid = ({ sizes, curve }) => {
 // Un ingreso o una salida: origen/destino, cantidades por talla, redistribuciones y quién lo registró.
 // Ingreso: el otro proceso es `model` (el origen). Salida: el otro proceso es `movement` (el destino), porque la salida
 // es un detalle del movimiento destino que apunta a este movimiento como origen.
-const DetailCard = ({ detail, kind, sizeNames, actions = [], onAction, actionsDisabled = false }) => {
+const DetailCard = ({ detail, kind, sizeNames, actions = [], onAction, actionsDisabled = false, failure = null }) => {
   const styles = useStyles(makeStyles)
+  const { theme } = useTheme()
   const target = kind === 'input' ? detail.model : detail.movement
   const order = target?.production_order_detail
   // Marca y colección: la web las toma siempre del origen del detalle (`model`), en ingresos y en salidas
@@ -166,7 +175,13 @@ const DetailCard = ({ detail, kind, sizeNames, actions = [], onAction, actionsDi
   const updater = personName(detail.updated_by)
 
   return (
-    <View style={styles.detail}>
+    <View style={[styles.detail, failure && styles.detailFailed]}>
+      {failure ? (
+        <View style={styles.failure}>
+          <Feather name="alert-circle" size={15} color={theme.dangerDark} style={{ marginTop: 1 }} />
+          <Text style={styles.failureText}>No se pudo completar: {failure.join(' ')}</Text>
+        </View>
+      ) : null}
       <View style={styles.detailTop}>
         <Text style={styles.detailKind}>{kind === 'input' ? 'INGRESO · DESDE' : 'SALIDA · HACIA'}</Text>
         <StatusPill label={detail.status ?? PENDING} tone={detailTone(detail.status)} />
@@ -232,11 +247,12 @@ const DetailCard = ({ detail, kind, sizeNames, actions = [], onAction, actionsDi
 
 // Grupo de detalles de un mismo estado; empieza plegado, como en la web. La cabecera trae el total del grupo y, al
 // abrirlo, las unidades por talla (la fila "TOTAL <ESTADO>" de la web). En "Pendiente" van las acciones masivas.
-const StatusGroup = ({ status, items, kind, sizes, sizeNames, actionsFor, onAction, bulkActions = [], onBulk, bulkLoading }) => {
+const StatusGroup = ({ status, items, kind, sizes, sizeNames, actionsFor, onAction, bulkActions = [], onBulk, bulkLoading, failures }) => {
   const styles = useStyles(makeStyles)
   const { theme } = useTheme()
   const [open, setOpen] = useState(false)
   const totals = groupTotals(items, sizes)
+  const failed = items.filter((item) => failures[item.id]).length
   return (
     <View style={styles.group}>
       <Pressable style={styles.groupHead} onPress={() => setOpen((value) => !value)} accessibilityRole="button">
@@ -244,6 +260,7 @@ const StatusGroup = ({ status, items, kind, sizes, sizeNames, actionsFor, onActi
         <Text style={styles.groupCount}>
           {items.length} {items.length === 1 ? 'detalle' : 'detalles'}
         </Text>
+        {failed > 0 ? <StatusPill label={`${failed} con error`} tone="danger" /> : null}
         <Text style={styles.groupTotal}>{totals.total.toLocaleString('es-CO')} und</Text>
         <Feather name={open ? 'chevron-down' : 'chevron-right'} size={18} color={theme.gray500} />
       </Pressable>
@@ -279,6 +296,7 @@ const StatusGroup = ({ status, items, kind, sizes, sizeNames, actionsFor, onActi
               actions={actionsFor(kind, detail)}
               actionsDisabled={bulkLoading !== null}
               onAction={onAction}
+              failure={failures[detail.id]}
             />
           ))}
         </Appear>
@@ -287,7 +305,7 @@ const StatusGroup = ({ status, items, kind, sizes, sizeNames, actionsFor, onActi
 }
 
 // Los detalles de un tipo (ingresos o salidas) agrupados por los estados que devuelve el backend
-const DetailGroups = ({ details, statuses, kind, sizes, sizeNames, actionsFor, bulkActionsFor, onAction, onBulk, bulkLoading }) => {
+const DetailGroups = ({ details, statuses, kind, sizes, sizeNames, actionsFor, bulkActionsFor, onAction, onBulk, bulkLoading, failures }) => {
   const styles = useStyles(makeStyles)
   const groups = statuses
     .map((status) => ({ status, items: details.filter((item) => (item.status ?? PENDING) === status) }))
@@ -309,10 +327,11 @@ const DetailGroups = ({ details, statuses, kind, sizes, sizeNames, actionsFor, b
       sizes={sizes}
       sizeNames={sizeNames}
       actionsFor={actionsFor}
-      bulkActions={group.status === PENDING ? bulkActionsFor(kind) : []}
+      bulkActions={group.status === PENDING ? bulkActionsFor(kind, group.items) : []}
       onAction={onAction}
       onBulk={onBulk}
       bulkLoading={bulkLoading}
+      failures={failures}
     />
   ))
 }
@@ -336,6 +355,9 @@ const MovementDetailScreen = () => {
   const [decision, setDecision] = useState(null)
   // Acción masiva en curso ('approve' | 'decline' | 'cancel'); mientras corre se bloquean las demás acciones
   const [bulkLoading, setBulkLoading] = useState(null)
+  // Motivo del servidor por traslado que falló: { [id del detalle]: mensajes }; se quita al volver a intentarlo
+  const [failures, setFailures] = useState({})
+  const setFailure = (detailId, messages) => setFailures((current) => ({ ...current, [detailId]: messages }))
 
   usePageAction('Visualizar Movimiento')
 
@@ -436,33 +458,38 @@ const MovementDetailScreen = () => {
       return can('movements.cancel') ? [{ key: 'cancel', label: 'Cancelar', icon: 'slash', variant: 'danger' }] : []
     }
     return [
-      can('movements.decline') ? { key: 'decline', label: 'Rechazar', icon: 'x', variant: 'danger' } : null,
+      can('movements.decline') && canDecline(item) ? { key: 'decline', label: 'Rechazar', icon: 'x', variant: 'danger' } : null,
       can('movements.approve') ? { key: 'approve', label: 'Aprobar', icon: 'check', variant: 'success' } : null,
     ].filter(Boolean)
   }
-  const onAction = (key, item) => setDecision({ kind: key, detail: item })
+  const onAction = (key, item) => {
+    setFailure(item.id, undefined)
+    setDecision({ kind: key, detail: item })
+  }
 
   // Acciones masivas del grupo "Pendiente" (mismos permisos que las de una en una): ingresos → rechazar y aprobar
   // todo; salidas → cancelar todo
-  const bulkActionsFor = (kind) => {
+  const bulkActionsFor = (kind, items) => {
     if (!processOk) return []
     if (kind === 'output') {
       return can('movements.cancel') ? [{ key: 'cancel', label: 'Cancelar todo', icon: 'slash', variant: 'danger' }] : []
     }
     return [
-      can('movements.decline') ? { key: 'decline', label: 'Rechazar todo', icon: 'x', variant: 'danger' } : null,
+      can('movements.decline') && items.some(canDecline) ? { key: 'decline', label: 'Rechazar todo', icon: 'x', variant: 'danger' } : null,
       can('movements.approve') ? { key: 'approve', label: 'Aprobar todo', icon: 'check', variant: 'success' } : null,
     ].filter(Boolean)
   }
 
   // Igual que la web: se confirma una vez, se envía cada traslado por separado (aprobar con las cantidades
   // registradas) y al final se informa cuántos salieron bien y cuántos fallaron; luego se recarga el movimiento
-  const onBulk = async (kind, items) => {
+  const onBulk = async (kind, group) => {
     const texts = BULK[kind]
+    const items = kind === 'decline' ? group.filter(canDecline) : group
+    const units = items.reduce((total, item) => total + quantityOf(item), 0)
     const ok = await confirm({
       icon: 'warning',
       title: texts.title,
-      message: `Estás a punto de ${texts.verb} ${items.length} ${items.length === 1 ? 'TRASLADO' : 'TRASLADOS'} pendientes. Esta acción cambiará el estado de los traslados seleccionados a ${texts.status}.`,
+      message: `Estás a punto de ${texts.verb} ${items.length} ${items.length === 1 ? 'TRASLADO' : 'TRASLADOS'} pendientes. Esta acción cambiará el estado de los traslados seleccionados a ${texts.status}.${kind === 'approve' ? ` Unidades: ${units.toLocaleString('es-CO')}.` : ''}`,
       question: `¿Deseas continuar con el ${texts.noun} masivo?`,
       confirmText: texts.confirm,
       cancelText: 'Cancelar',
@@ -477,17 +504,20 @@ const MovementDetailScreen = () => {
     setBulkLoading(kind)
     let successful = 0
     const failed = []
-    // Los que ya no estaban pendientes (resueltos en otro lado): 422 bajo movement_detail_id (backend nuevo) o status
-    // (viejo); se avisan aparte, no como error
+    // Los que ya no estaban pendientes (resueltos en otro lado) se avisan aparte, no como error
     const notPending = []
     for (const item of items) {
+      setFailure(item.id, undefined)
       try {
         await MovementsService[kind](decisionPayload({ kind, detail: item, movement }))
         successful += 1
       } catch (error) {
-        const message = error?.errors?.movement_detail_id?.[0] ?? error?.errors?.status?.[0]
+        const message = notPendingMessage(error)
         if (message) notPending.push(message)
-        else failed.push(item.id)
+        else {
+          failed.push(item.id)
+          setFailure(item.id, failureMessages(error, texts.fail))
+        }
       }
     }
     setBulkLoading(null)
@@ -502,9 +532,9 @@ const MovementDetailScreen = () => {
     } else if (successful > 0 && failed.length === 0) {
       toast.success(`${successful} ${successful === 1 ? texts.one : texts.many} correctamente`)
     } else if (successful > 0) {
-      toast.warning(`${successful} ${texts.done} y ${failed.length} con error`)
+      toast.warning(`${successful} ${texts.done} y ${failed.length} con error: el motivo está en cada tarjeta`)
     } else {
-      toast.error(texts.fail)
+      toast.error(`${failed.length} con error: el motivo está en cada tarjeta`)
     }
     reload()
   }
@@ -606,6 +636,7 @@ const MovementDetailScreen = () => {
           onAction={onAction}
           onBulk={onBulk}
           bulkLoading={bulkLoading}
+          failures={failures}
         />
 
         <Text style={styles.sectionTitle}>Salidas</Text>
@@ -620,6 +651,7 @@ const MovementDetailScreen = () => {
           onAction={onAction}
           onBulk={onBulk}
           bulkLoading={bulkLoading}
+          failures={failures}
         />
       </PageCard>
 
@@ -637,7 +669,8 @@ const MovementDetailScreen = () => {
             setDecision(null)
             reloadAfterChange()
           }}
-          onFailed={() => {
+          onFailed={(messages) => {
+            if (messages) setFailure(decision.detail.id, messages)
             setDecision(null)
             reload()
           }}

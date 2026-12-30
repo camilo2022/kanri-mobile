@@ -9,6 +9,7 @@ import { useConfirm } from '../../../context/ConfirmContext'
 import { useToast } from '../../../context/ToastContext'
 import { usePageAction } from '../../../context/ChromeContext'
 import useCrudList from '../../../hooks/useCrudList'
+import useListFilters from '../../../hooks/useListFilters'
 import { suppliesService, supplyTypesService } from '../../../services/supplyTypes.service'
 import { useStyles, useTheme } from '../../../theme/ThemeContext'
 import { font } from '../../../theme/fonts'
@@ -16,10 +17,13 @@ import { cardShadow, radius, NAV_SPACE } from '../../../theme/layout'
 import ActionSheet from '../../../components/ActionSheet'
 import DropdownMenu, { MenuItem } from '../../../components/DropdownMenu'
 import Fab from '../../../components/Fab'
+import FilterSheet from '../../../components/FilterSheet'
+import { ActiveFilters, FilterButton } from '../../../components/ListFilters'
 import Pagination from '../../../components/Pagination'
 import SearchInput from '../../../components/SearchInput'
 import StatusPill from '../../../components/StatusPill'
 import { listFields, supplyValue } from '../helpers'
+import { fetchSupplyFilterOptions, supplyFilterFields } from './filters'
 import { BusyOverlay, ImportReportModal } from '../ExcelTransfer'
 import useExcelTransfer from '../useExcelTransfer'
 import ErrorState from '../../../components/ErrorState'
@@ -47,6 +51,9 @@ const makeStyles = (t) => ({
   parentText: { flex: 1, fontFamily: font.poppinsSemi, fontSize: 13, color: t.navyText },
   toolbar: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' }, // arriba: el aviso del buscador no baja los botones
   sortButton: { width: 50, height: 50, borderRadius: radius.input, alignItems: 'center', justifyContent: 'center', backgroundColor: t.surface, borderWidth: 1, borderColor: t.border },
+  // Con filtros y Excel son tres botones: se angostan para que el buscador conserve su espacio
+  toolbarTight: { gap: 6 },
+  buttonTight: { width: 44 },
   count: { fontFamily: font.inter, fontSize: 12, color: t.textMuted },
   row: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, backgroundColor: t.surface, borderRadius: radius.card, padding: 14, ...cardShadow },
   rowInactive: { opacity: 0.6 },
@@ -76,11 +83,14 @@ const SupplyList = ({ supplyTypeId, typeName }) => {
   const [sortMenu, setSortMenu] = useState(false)
   const [selected, setSelected] = useState(null)
   const [supplyType, setSupplyType] = useState(null)
+  const [models, setModels] = useState({})
   const [excelSheet, setExcelSheet] = useState(false)
 
   const fetcher = useCallback((params) => suppliesService.all(params, supplyTypeId), [supplyTypeId])
   const list = useCrudList(fetcher, 'supplies')
   const { params, rows, pagination, loading, refreshing } = list
+  const filterFields = supplyFilterFields(supplyType)
+  const filters = useListFilters({ list, fields: filterFields, fetchOptions: (key) => fetchSupplyFilterOptions(key, supplyType, models) })
   const excel = useExcelTransfer(list.reload)
 
   usePageAction('Listar Insumos')
@@ -90,7 +100,11 @@ const SupplyList = ({ supplyTypeId, typeName }) => {
     let active = true
     supplyTypesService
       .find(supplyTypeId)
-      .then((response) => active && setSupplyType(response.data?.supply_type ?? null))
+      .then((response) => {
+        if (!active) return
+        setSupplyType(response.data?.supply_type ?? null)
+        setModels(response.data?.model_types ?? {})
+      })
       .catch((error) => active && toast.error(error?.error?.message ?? error?.message ?? 'No se pudo cargar el tipo de insumo'))
     return () => {
       active = false
@@ -157,6 +171,8 @@ const SupplyList = ({ supplyTypeId, typeName }) => {
   const parentName = typeName ?? supplyType?.name
   const excelType = { id: supplyTypeId, name: parentName ?? 'Tipo de insumo' }
   const canExcel = can(`${PERM}export`) || can(`${PERM}import`)
+  const canFilter = filterFields.length > 0
+  const buttonStyle = [styles.sortButton, canFilter && canExcel && styles.buttonTight]
 
   return (
     <View style={{ flex: 1 }}>
@@ -175,19 +191,21 @@ const SupplyList = ({ supplyTypeId, typeName }) => {
           </View>
         ) : null}
 
-        <View style={styles.toolbar}>
+        <View style={[styles.toolbar, canFilter && canExcel && styles.toolbarTight]}>
           <View style={{ flex: 1, minWidth: 0 }}>
             <SearchInput placeholder="Buscar insumo..." onSearch={list.setSearch} />
           </View>
-          <Pressable style={styles.sortButton} onPress={() => setSortMenu(true)} accessibilityLabel="Ordenar">
+          {canFilter ? <FilterButton filters={filters} style={buttonStyle} /> : null}
+          <Pressable style={buttonStyle} onPress={() => setSortMenu(true)} accessibilityLabel="Ordenar">
             <Feather name="sliders" size={20} color={theme.gray700} />
           </Pressable>
           {canExcel ? (
-            <Pressable style={styles.sortButton} onPress={() => setExcelSheet(true)} accessibilityLabel="Excel de insumos">
+            <Pressable style={buttonStyle} onPress={() => setExcelSheet(true)} accessibilityLabel="Excel de insumos">
               <Feather name="file-text" size={20} color={theme.gray700} />
             </Pressable>
           ) : null}
         </View>
+        <ActiveFilters filters={filters} />
 
         {!loading ? (
           <Text style={styles.count}>
@@ -264,6 +282,8 @@ const SupplyList = ({ supplyTypeId, typeName }) => {
           { icon: 'upload', label: 'Cargar información (Excel)', disabled: !can(`${PERM}import`), onPress: () => excel.upload(excelType) },
         ]}
       />
+
+      <FilterSheet title="Filtrar Insumos" filters={filters} />
 
       <BusyOverlay busy={excel.busy} />
       <ImportReportModal report={excel.report} onClose={excel.closeReport} onDownload={excel.downloadReport} />

@@ -82,6 +82,28 @@ export const buildFields = (selectedFields = []) =>
     })
 
 /**
+ * Columnas con que abre el reporte (`settings.default_fields` de la web): cada entrada es "grupo.campo" o solo "grupo"
+ * (todos sus campos), en el orden en que deben salir.
+ * @param {string[]} paths
+ * @param {Object} groups - grupos de columnas con los dinámicos ya resueltos
+ */
+export const defaultFields = (paths, groups) =>
+  (paths ?? [])
+    .flatMap((path) => {
+      const [groupKey, fieldKey] = path.split('.')
+      const group = groups[groupKey]
+      const fields = fieldKey ? [group?.fields?.[fieldKey]] : Object.values(group?.fields ?? {})
+      return fields.filter(Boolean).map((field) => ({
+        ...field,
+        groupKey,
+        groupLabel: group.label,
+        displayValue: field.display?.default ?? field.display?.styles ?? null,
+        relations: field.relations ?? false,
+      }))
+    })
+    .map((field, index) => ({ ...field, order: index + 1 }))
+
+/**
  * Cuerpo de generate y export. Con contexto (origen de la información) se manda el modelo elegido en cada nivel.
  * @param {Object} settings - report.settings
  * @param {Object|null} contextSelection - selección del último nivel de contexto

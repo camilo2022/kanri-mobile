@@ -6,6 +6,7 @@ import { useConfirm } from '../context/ConfirmContext'
 import { useToast } from '../context/ToastContext'
 import { usePageAction } from '../context/ChromeContext'
 import useCrudList from '../hooks/useCrudList'
+import useListFilters from '../hooks/useListFilters'
 import { useStyles, useTheme } from '../theme/ThemeContext'
 import { font } from '../theme/fonts'
 import { cardShadow, radius, size, NAV_SPACE } from '../theme/layout'
@@ -14,6 +15,8 @@ import DropdownMenu, { MenuItem } from './DropdownMenu'
 import ErrorState from './ErrorState'
 import EmptyState from './EmptyState'
 import Fab from './Fab'
+import FilterSheet from './FilterSheet'
+import { ActiveFilters, FilterButton } from './ListFilters'
 import Pagination from './Pagination'
 import PressableScale from './PressableScale'
 import Reveal from './Reveal'
@@ -142,6 +145,7 @@ export const useToggleActive = ({ service, singular, feminine = false, offNote =
  * @param {Function} actionsFor - (row, { reload }) => acciones de la hoja (ver ActionSheet)
  * @param {Function} sheetTitle - (row) => título de la hoja
  * @param {Function} [sheetSubtitle] - (row) => subtítulo de la hoja
+ * @param {{ title: string, fields: Array, fetchOptions: Function }} [filters] - filtros por columna (ver useListFilters)
  * @param {boolean} [canAdd] - muestra el botón flotante
  * @param {Function} [onAdd]
  * @param {string} [addLabel] - texto de accesibilidad del botón flotante
@@ -156,6 +160,7 @@ const RecordList = ({
   actionsFor,
   sheetTitle,
   sheetSubtitle,
+  filters,
   canAdd = false,
   onAdd,
   addLabel = 'Agregar',
@@ -166,6 +171,7 @@ const RecordList = ({
   const [selected, setSelected] = useState(null)
   const list = useCrudList(fetcher, listKey, undefined, { column: sorts[0].column })
   const { params, rows, pagination, loading, refreshing } = list
+  const columnFilters = useListFilters({ list, fields: filters?.fields, fetchOptions: filters?.fetchOptions })
 
   usePageAction(action)
 
@@ -196,10 +202,12 @@ const RecordList = ({
           <View style={{ flex: 1, minWidth: 0 }}>
             <SearchInput placeholder={searchPlaceholder} onSearch={list.setSearch} />
           </View>
+          {filters ? <FilterButton filters={columnFilters} style={styles.sortButton} /> : null}
           <Pressable style={styles.sortButton} onPress={() => setSortMenu(true)} accessibilityLabel="Ordenar">
             <Feather name="sliders" size={20} color={theme.gray700} />
           </Pressable>
         </View>
+        {filters ? <ActiveFilters filters={columnFilters} /> : null}
 
         {!loading ? (
           <Text style={styles.count}>
@@ -245,6 +253,8 @@ const RecordList = ({
         subtitle={selected && sheetSubtitle ? sheetSubtitle(selected) : undefined}
         actions={selected ? actionsFor(selected, { reload: list.reload }) : []}
       />
+
+      {filters ? <FilterSheet title={filters.title} filters={columnFilters} /> : null}
 
       <DropdownMenu visible={sortMenu} onClose={() => setSortMenu(false)}>
         {sorts.map((item) => {

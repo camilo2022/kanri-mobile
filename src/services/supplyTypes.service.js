@@ -33,6 +33,8 @@ export const EXCEL_MIMES = [XLSX_MIME, 'application/vnd.ms-excel']
 export const supplyTypesService = {
   ...createCrudService(SUPPLY_TYPES),
   setting: (id, data) => call(() => api.put(`${SUPPLY_TYPES}/setting/${id}`, data)),
+  // Lista de un campo del formulario, con la url que trae `model_types`
+  catalog: (url) => call(() => api.get(url)),
 }
 
 // La descarga nativa no pasa por axios: el error trae el código HTTP dentro del mensaje

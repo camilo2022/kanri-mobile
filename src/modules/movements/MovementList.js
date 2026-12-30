@@ -9,13 +9,16 @@ import { useStyles, useTheme } from '../../theme/ThemeContext'
 import { font } from '../../theme/fonts'
 import { cardShadow, radius, NAV_SPACE } from '../../theme/layout'
 import ActionSheet from '../../components/ActionSheet'
-import DropdownMenu, { MenuHeader, MenuItem } from '../../components/DropdownMenu'
+import FilterSheet from '../../components/FilterSheet'
+import { ActiveFilters, FilterButton } from '../../components/ListFilters'
 import Pagination from '../../components/Pagination'
 import SearchInput from '../../components/SearchInput'
 import StatusPill from '../../components/StatusPill'
 import useCrudList from '../../hooks/useCrudList'
+import useListFilters from '../../hooks/useListFilters'
 import { open } from '../../navigation/params'
 import MovementsService from '../../services/movements.service'
+import { MOVEMENT_FILTER_FIELDS, MOVEMENT_FILTER_TOGGLES, fetchMovementFilterOptions } from './filters'
 import { DESTINATION_COLORS, movementRow, movementTone } from './movementModel'
 import ErrorState from '../../components/ErrorState'
 import MoreDots from '../../components/MoreDots'
@@ -25,14 +28,9 @@ import MoreDots from '../../components/MoreDots'
  * servidor y tarjetas. La web muestra 15 columnas en una tabla; aquí cada movimiento es una tarjeta con su
  * referencia, sus datos y las cantidades (lote, aprobado, inventario, pendiente). Al tocarla se abre /movements/{id}.
  *
- * Filtro: el único que tiene la web es "Solo con inventario" / "Todos los movimientos"; va en el icono de filtro
- * junto al buscador, como en los demás módulos. No hay orden: la web no lo ofrece y el listado llega del más
- * reciente al más antiguo.
+ * Filtros: los de la web por columna más "Solo con inventario" (encendido al entrar), en el embudo junto al buscador.
+ * No hay orden: el listado llega del más reciente al más antiguo.
  */
-const STOCK_FILTERS = [
-  { value: true, label: 'Solo con inventario', icon: 'cube-outline' },
-  { value: false, label: 'Todos los movimientos', icon: 'layers-outline' },
-]
 
 const makeStyles = (t) => ({
   scroll: { paddingHorizontal: 12, paddingBottom: 40 + NAV_SPACE, gap: 12 },
@@ -133,7 +131,7 @@ const MovementList = () => {
   const router = useRouter()
   const styles = useStyles(makeStyles)
   const { theme } = useTheme()
-  const { can } = useAuth()
+  const { can, user } = useAuth()
   const allowed = can('movements.all')
 
   usePageAction('Listar Movimientos')
@@ -145,7 +143,12 @@ const MovementList = () => {
   )
   const list = useCrudList(fetcher, 'movements', undefined, { column: 'created_at', dir: 'desc', with_stock: true })
   const { rows, pagination, params, loading, refreshing } = list
-  const [filterMenu, setFilterMenu] = useState(false)
+  const filters = useListFilters({
+    list,
+    fields: MOVEMENT_FILTER_FIELDS,
+    toggles: MOVEMENT_FILTER_TOGGLES,
+    fetchOptions: (key) => fetchMovementFilterOptions(key, user?.processes),
+  })
   const [selected, setSelected] = useState(null)
 
   const actionsFor = (movement) => [
@@ -173,10 +176,9 @@ const MovementList = () => {
         <View style={{ flex: 1 }}>
           <SearchInput placeholder="Buscar por referencia, marca, colección..." onSearch={list.setSearch} />
         </View>
-        <Pressable style={styles.filterButton} onPress={() => setFilterMenu(true)} accessibilityLabel="Filtrar">
-          <Feather name="sliders" size={20} color={theme.gray700} />
-        </Pressable>
+        <FilterButton filters={filters} style={styles.filterButton} />
       </View>
+      <ActiveFilters filters={filters} />
 
       {!loading ? (
         <Text style={styles.count}>
@@ -225,21 +227,7 @@ const MovementList = () => {
       actions={selected ? actionsFor(selected) : []}
     />
 
-    <DropdownMenu visible={filterMenu} onClose={() => setFilterMenu(false)}>
-      <MenuHeader title="Filtrar" />
-      {STOCK_FILTERS.map((item) => (
-        <MenuItem
-          key={String(item.value)}
-          icon={item.icon}
-          label={item.label}
-          active={params.with_stock === item.value}
-          onPress={() => {
-            setFilterMenu(false)
-            list.setFilter({ with_stock: item.value })
-          }}
-        />
-      ))}
-    </DropdownMenu>
+    <FilterSheet title="Filtrar Movimientos" filters={filters} />
     </>
   )
 }

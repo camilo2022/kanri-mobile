@@ -120,15 +120,18 @@ const byName = (a, b) => String(a.name).localeCompare(String(b.name), 'es')
  * sola vez, aunque ese día esté en varios procesos (como la web).
  *
  * @param {Array} orders - órdenes del backend
- * @param {{ processIds?: number[], startDate?: string, endDate?: string }} filters
+ * @param {{ processIds?: number[], startDate?: string, endDate?: string, typologyKeys?: string[], reference?: string }} filters -
+ *   `reference`: texto que debe traer la referencia (código-lote), sin distinguir mayúsculas
  * @param {Array<{id: number, name: string}>} processes - en el orden en que se muestran los procesos
  */
-export const buildSchedule = (orders = [], { processIds = [], startDate = '', endDate = '', typologyKeys = [] } = {}, processes = []) => {
+export const buildSchedule = (orders = [], { processIds = [], startDate = '', endDate = '', typologyKeys = [], reference = '' } = {}, processes = []) => {
+  const searched = reference.trim().toUpperCase()
   const ids = processIds.map(Number)
   const processOrder = processes.map((process) => Number(process.id))
   const days = new Map()
 
   for (const productionOrder of orders) {
+    if (searched && !referenceOf(productionOrder).toUpperCase().includes(searched)) continue
     const units = unitsOf(productionOrder)
     for (const detail of productionOrder.production_order_details ?? []) {
       const date = detail.settings?.date ? String(detail.settings.date).slice(0, 10) : null

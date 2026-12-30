@@ -89,8 +89,6 @@ const WorkstationView = ({ token }) => {
   const operator = isOperator(permissions)
 
   usePageAction('Registrar Trabajo')
-  const ws = useWorkstation(token)
-  const { station, work, scanned, result, busy } = ws
 
   // Qué se está escaneando ahora: el puesto ('station') o la ficha técnica ('reference'); null = la pantalla
   const [scanMode, setScanMode] = useState(null)
@@ -98,6 +96,14 @@ const WorkstationView = ({ token }) => {
   const [faceBump, setFaceBump] = useState(0)
   const [finishOpen, setFinishOpen] = useState(false)
   const [finishError, setFinishError] = useState(null)
+  const [finishErrors, setFinishErrors] = useState({})
+
+  const ws = useWorkstation(token, () => {
+    setStopOpen(false)
+    setFinishOpen(false)
+    toast.info('Este trabajo ya se finalizó en otra pantalla.')
+  })
+  const { station, work, scanned, result, busy } = ws
 
   // Hora actual: cada segundo con un trabajo en curso (cronómetro); si no, cada minuto (avance del turno)
   const [now, setNow] = useState(() => new Date())
@@ -179,18 +185,13 @@ const WorkstationView = ({ token }) => {
       return
     }
     setFinishError(null)
+    setFinishErrors({})
     setFinishOpen(true)
   }
 
-  const handlePlus = async () => {
-    const outcome = await ws.plusUnit()
-    if (!outcome.ok) notify(outcome)
-    else setFaceBump((current) => current + 1)
-  }
-
-  const handleMinus = async () => {
-    const outcome = await ws.minusUnit()
-    if (!outcome.ok) notify(outcome)
+  const handlePlus = () => {
+    ws.plusUnit()
+    setFaceBump((current) => current + 1)
   }
 
   // Operario: al terminar, la web lo lleva a su siguiente puesto o lo deja elegir entre varios (después de 2,5 s)
@@ -220,14 +221,19 @@ const WorkstationView = ({ token }) => {
     ws.scanReference(uuid)
   }
 
-  const handleFinish = async (quantities, units, rolls) => {
-    const outcome = await ws.finishWork(quantities, units, rolls)
+  const handleFinish = async (quantities, units, rolls, lotComplete) => {
+    setFinishError(null)
+    setFinishErrors({})
+    const outcome = await ws.finishWork(quantities, units, rolls, lotComplete)
     if (outcome.ok) {
       setFinishOpen(false)
       toast.success(outcome.message)
       goToNextWorkstation()
     } else {
-      setFinishError(outcome.message)
+      // Lo de la pregunta y los rollos se marca en su campo; lo demás va en el aviso del final
+      const located = Object.keys(outcome.errors ?? {}).some((key) => key === 'lot_complete' || /^rolls\.\d+\./.test(key))
+      setFinishErrors(outcome.errors ?? {})
+      setFinishError(located ? null : outcome.message)
     }
   }
 
@@ -379,7 +385,7 @@ const WorkstationView = ({ token }) => {
         {hour ? <HourCard hour={hour} bump={faceBump} /> : null}
 
         {/* Procesos por unidades: contadores del lote y +1 / −1 */}
-        {work?.counters ? <UnitCounter work={work} now={now} busy={busy} onPlus={handlePlus} onMinus={handleMinus} quota={info.quota} stationName={station.workstation?.name} /> : null}
+        {work?.counters ? <UnitCounter work={work} now={now} busy={ws.acting} onPlus={handlePlus} onMinus={ws.minusUnit} tapError={ws.tapError} quota={info.quota} stationName={station.workstation?.name} /> : null}
       </ScrollView>
 
       <View style={[styles.footer, footerPadding]}>
@@ -432,6 +438,7 @@ const WorkstationView = ({ token }) => {
           work={work}
           busy={busy}
           error={finishError}
+          errors={finishErrors}
           onConfirm={handleFinish}
         />
       ) : null}

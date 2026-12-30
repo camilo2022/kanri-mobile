@@ -43,6 +43,7 @@ const makeStyles = (t) => ({
   notice: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, backgroundColor: t.warningSoft, borderRadius: radius.card, padding: 12 },
   alertBox: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, backgroundColor: t.dangerSoft, borderRadius: radius.card, padding: 12 },
   alertText: { flex: 1, fontFamily: font.interSemi, fontSize: 13, color: t.dangerDark, lineHeight: 19 },
+  tapError: { fontFamily: font.interSemi, fontSize: 13, color: t.danger, lineHeight: 19, textAlign: 'center' },
   noticeText: { flex: 1, fontFamily: font.inter, fontSize: 13, color: t.warningDark, lineHeight: 19 },
   companionsTitle: { fontFamily: font.poppinsSemi, fontSize: 11, letterSpacing: 0.8, color: t.textMuted },
   companion: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
@@ -52,12 +53,12 @@ const makeStyles = (t) => ({
  * Contador de unidades del trabajo en curso en procesos medidos por unidades (panel de +1 de la web): +1 suma en el
  * contador del lote y en el registro; −1 quita la última unidad de este registro. Los puestos que digitan el total al
  * finalizar (total_at_finish) solo ven el aviso. Abajo, el avance de cada destino del lote (el que se está llenando
- * va marcado).
+ * va marcado). Se puede tocar +1 varias veces seguidas: los toques se envían en cola; si uno falla, `tapError` lo dice.
  */
 // Un puesto del +1 todavía suma si su lote no está completo y el puesto anterior le ha soltado unidades
 const canPlusRow = (row) => !!row.counters?.current && !(row.units_limit?.available < 1)
 
-const UnitCounter = ({ work, now, busy, onPlus, onMinus, quota: quotaProp, stationName }) => {
+const UnitCounter = ({ work, now, busy, onPlus, onMinus, tapError, quota: quotaProp, stationName }) => {
   const styles = useStyles(makeStyles)
   const { theme } = useTheme()
   const counters = work.counters
@@ -150,6 +151,8 @@ const UnitCounter = ({ work, now, busy, onPlus, onMinus, quota: quotaProp, stati
           </PressableScale>
         </View>
       )}
+
+      {tapError ? <Text style={styles.tapError}>No se pudo contar: {tapError}</Text> : null}
 
       {counters?.details?.length ? (
         <View style={styles.details}>

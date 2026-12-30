@@ -336,7 +336,9 @@ export const RuleCard = ({ current, info, capacity, work, now, stopSeconds = 0 }
   // Con el trabajo en curso, el cuadro de tiempo solo sale si la regla lo da
   const showTotal = !!shown?.people
   const estimateMinutes = quotaMinutes ?? (shown?.time ? unitMinutes(shown.time, shown.time_unit) : null)
-  const finishAt = work && estimateMinutes !== null ? new Date(toDate(work.start).getTime() + (estimateMinutes * 60 + stopSeconds) * 1000) : null
+  // Por unidades y sin meta, el tiempo es el de una sola unidad: no dice a qué hora terminan
+  const perUnit = !!info?.byUnits && (quotaMinutes === null || quotaMinutes === undefined)
+  const finishAt = work && estimateMinutes !== null && !perUnit ? new Date(toDate(work.start).getTime() + (estimateMinutes * 60 + stopSeconds) * 1000) : null
   const parts = quotaMinutes !== null && quotaMinutes !== undefined ? durationParts(quotaMinutes) : null
 
   return (
@@ -373,7 +375,7 @@ export const RuleCard = ({ current, info, capacity, work, now, stopSeconds = 0 }
           ) : null}
           {showTotal ? (
             <View style={styles.stat}>
-              <Text style={styles.label}>{info.byUnits ? 'TIEMPO TOTAL' : 'TIEMPO ESTIMADO'}</Text>
+              <Text style={styles.label}>{perUnit ? 'TIEMPO POR UNIDAD' : info.byUnits ? 'TIEMPO TOTAL' : 'TIEMPO ESTIMADO'}</Text>
               {parts ? (
                 <Text style={styles.bigValue}>
                   {parts.hours > 0 ? (
@@ -497,10 +499,7 @@ export const WorkCard = ({ work, shift, now, busy, onEndStop, stationName }) => 
           <Text style={[styles.label, { marginBottom: 4 }]}>GRUPO DE TRABAJO</Text>
           {work.employees.map((employee) => (
             <View key={employee.id} style={styles.stopRow}>
-              <Text style={styles.stopName}>
-                {employee.name}
-                {employee.document ? ` · ${employee.document}` : ''}
-              </Text>
+              <Text style={styles.stopName}>{employee.name}</Text>
               <Text style={styles.small}>
                 {employee.borrowed_from ? `Refuerzo de ${String(employee.borrowed_from).toUpperCase()}` : String(stationName ?? '').toUpperCase()}
               </Text>

@@ -11,6 +11,7 @@ import { useStyles, useTheme } from '../../theme/ThemeContext'
 import { font } from '../../theme/fonts'
 import { cardShadow, radius, NAV_SPACE } from '../../theme/layout'
 import Button from '../../components/Button'
+import Pagination from '../../components/Pagination'
 import PageCard from '../../components/PageCard'
 import StatusPill from '../../components/StatusPill'
 import { formatDuration, formatMinutes, formatNumber, formatPercent, formatTime, percentTone, shiftTone, workLogTone } from './format'
@@ -143,7 +144,7 @@ const producedText = (log, group = [log]) => {
  * Lo trabajado en un turno (la pantalla que la web abre con el ojito del turno). Una tarjeta por trabajo: referencia
  * y lote, tipo de prenda, inicio, fin, tiempo, lo producido y la eficiencia. Al tocarla se despliegan las unidades
  * por destino y talla (con el estado del ingreso) y las paradas. El turno sale de GET /productivity/find/{id} y los
- * registros de GET /productivity/details/all/{id} (clave productivity_details).
+ * registros de GET /productivity/details/all/{id} (clave productivity_details), paginados por el backend.
  *
  * @param {string} id - Turno (productivity.id)
  */
@@ -156,39 +157,68 @@ const ShiftWorkLogs = ({ id }) => {
   const [version, setVersion] = useState(0)
   const [reprocess, setReprocess] = useState(null)
   const [shift, setShift] = useState(null)
-  const [logs, setLogs] = useState([])
-  const [loading, setLoading] = useState(true)
+  const [details, setDetails] = useState(null)
+  const [pagination, setPagination] = useState(null)
+  const [page, setPage] = useState(1)
+  const [perPage, setPerPage] = useState(10)
+  const [loadingShift, setLoadingShift] = useState(true)
   const [expanded, setExpanded] = useState(null)
   const [view, setView] = useState('records')
 
   usePageAction('Registros de Trabajo')
 
+  const showError = (error) =>
+    toast.error(error?.errors ? Object.values(error.errors)[0]?.[0] : (error?.error?.message ?? error?.message ?? 'No se pudo consultar el trabajo del turno'))
+
   useEffect(() => {
     let active = true
-    Promise.all([ProductivityService.find(id), ProductivityService.workLogs(id)])
-      .then(async ([found, response]) => {
-        if (!active) return
+    ProductivityService.find(id)
+      .then(async (found) => {
         // find tampoco trae el estado del turno: se calcula como utils/shiftStatus.js
         const current = found.data?.productivity ? { ...found.data.productivity, status: shiftStatus(found.data.productivity) } : null
         // El proceso da el multiplicador (botones) de la eficiencia y si permite reprocesos; sin él se muestra igual
-        const found_process = current?.model_id
+        const foundProcess = current?.model_id
           ? await processesService
               .find(current.model_id)
               .then((result) => result.data?.process ?? null)
               .catch(() => null)
           : null
         if (!active) return
-        setProcess(found_process)
+        setProcess(foundProcess)
         setShift(current)
-        setLogs((response.data?.productivity_details ?? []).map((detail) => toLog(detail, current, found_process)))
       })
-      .catch((error) => toast.error(error?.errors ? Object.values(error.errors)[0]?.[0] : (error?.error?.message ?? error?.message ?? 'No se pudo consultar el trabajo del turno')))
-      .finally(() => active && setLoading(false))
+      .catch((error) => active && showError(error))
+      .finally(() => active && setLoadingShift(false))
     return () => {
       active = false
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, version])
+  }, [id])
+
+  // Una página de registros; al cambiar de página se sigue viendo la anterior hasta que llega la nueva
+  useEffect(() => {
+    let active = true
+    ProductivityService.workLogs(id, { page, per_page: perPage })
+      .then((response) => {
+        if (!active) return
+        setDetails(response.data?.productivity_details ?? [])
+        setPagination(response.data?.meta?.pagination ?? null)
+        setExpanded(null)
+      })
+      .catch((error) => {
+        if (!active) return
+        setDetails((current) => current ?? [])
+        showError(error)
+      })
+    return () => {
+      active = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, version, page, perPage])
+
+  const loading = loadingShift || details === null
+  const logs = loading ? [] : details.map((detail) => toLog(detail, shift, process))
+  const total = Number(pagination?.total ?? logs.length)
 
   if (loading) {
     return (
@@ -222,7 +252,6 @@ const ShiftWorkLogs = ({ id }) => {
           {log.employees.map((employee) => (
             <Text key={employee.id} style={styles.stopText}>
               {[employee.person?.names, employee.person?.last_names].filter(Boolean).join(' ') || '—'}
-              {employee.person?.document ? ` · ${employee.person.document}` : ''}
               {' · '}
               {employee.borrowed_from ? `REFUERZO DE ${String(employee.borrowed_from).toUpperCase()}` : String(log.workstation ?? '').toUpperCase()}
               {employee.replaces ? ` · reemplazó a ${replacedName(employee)}` : ''}
@@ -341,7 +370,7 @@ const ShiftWorkLogs = ({ id }) => {
 
       <Text style={styles.sectionTitle}>TRABAJOS</Text>
       <Text style={styles.count}>
-        {logs.length} {logs.length === 1 ? 'trabajo' : 'trabajos'}
+        {total} {total === 1 ? 'trabajo' : 'trabajos'}
       </Text>
 
       {logs.length === 0 ? (
@@ -413,6 +442,19 @@ const ShiftWorkLogs = ({ id }) => {
           )
         })
       )}
+      {total > 10 ? (
+        <Pagination
+          current={page}
+          last={Number(pagination?.total_pages ?? 1)}
+          perPage={perPage}
+          total={total}
+          onPage={setPage}
+          onPerPage={(value) => {
+            setPerPage(value)
+            setPage(1)
+          }}
+        />
+      ) : null}
       {reprocess ? <ReprocessSheet detail={reprocess} onClose={() => setReprocess(null)} onChanged={() => setVersion((value) => value + 1)} /> : null}
     </ScrollView>
   )

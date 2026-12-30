@@ -8,6 +8,7 @@ import { resolveRoute } from './routes'
 export const moduleTrail = (pathname, navegation = []) => {
   if (pathname === '/profile') return ['Perfil']
   if (pathname === '/audits') return ['Auditoría']
+  if (pathname === '/guides' || pathname.startsWith('/guides/')) return ['Guías']
   for (const module of navegation) {
     if (isDirectModule(module)) {
       const direct = resolveRoute(module.url)

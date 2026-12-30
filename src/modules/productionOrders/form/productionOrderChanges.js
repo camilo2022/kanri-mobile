@@ -46,8 +46,9 @@ const savedProducts = (details) =>
       ]),
   )
 
+// Una pieza o un rollo en 0 viaja en 0 (el servidor dice en su fila que falta la cantidad); quitarlos es con el botón de eliminar
 const quantities = (items, key, quantity) =>
-  Object.fromEntries(items.filter((item) => number(quantity(item)) > 0).map((item) => [key(item), number(quantity(item))]))
+  Object.fromEntries(items.map((item) => [key(item), number(quantity(item))]))
 
 /** Elementos de production_order_details que cambiaron y los que se quitaron (removed_details) */
 export const detailElements = ({ curves, rows, pieces, rolls, order, fabricId, fabricChanged }) => {

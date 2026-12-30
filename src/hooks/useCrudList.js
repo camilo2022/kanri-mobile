@@ -19,6 +19,8 @@ const useCrudList = (fetcher, listKey, extraParams, initial) => {
   const [pagination, setPagination] = useState({ total: 0, current_page: 1, total_pages: 1, per_page: 10 })
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
+  // Errores del 422 en los filtros por columna (`filters.color`…): los muestra la hoja de filtros (useListFilters)
+  const [filterErrors, setFilterErrors] = useState({})
   const hasRows = useRef(false)
   const [refreshing, setRefreshing] = useState(false)
   const request = useRef(0)
@@ -41,14 +43,17 @@ const useCrudList = (fetcher, listKey, extraParams, initial) => {
         hasRows.current = list.length > 0
         setRows(list)
         setError(null)
+        setFilterErrors({})
         setPagination(response.data?.meta?.pagination ?? { total: 0, current_page: 1, total_pages: 1, per_page: 10 })
       } catch (error) {
         if (id !== request.current) return
         // Un 422 del buscador (p. ej. "No se permiten etiquetas HTML ni scripts.") trae el motivo en errors.search
-        const message = [].concat(error?.errors?.search ?? [])[0] ?? error?.error?.message ?? error?.message ?? 'No se pudieron cargar los datos'
+        const rejected = Object.entries(error?.errors ?? {}).filter(([key]) => key.startsWith('filters'))
+        const message = [].concat(error?.errors?.search ?? rejected[0]?.[1] ?? [])[0] ?? error?.error?.message ?? error?.message ?? 'No se pudieron cargar los datos'
         // Sin datos que mostrar, el error ocupa la pantalla (con la mascota); si ya había lista, solo se avisa
         setError(message)
-        if (hasRows.current) toast.error(message)
+        setFilterErrors(Object.fromEntries(rejected))
+        if (hasRows.current && rejected.length === 0) toast.error(message)
       } finally {
         if (id === request.current) {
           setLoading(false)
@@ -78,6 +83,7 @@ const useCrudList = (fetcher, listKey, extraParams, initial) => {
     loading,
     refreshing,
     error,
+    filterErrors,
     setSearch: (search) => update({ search, page: 1 }),
     setPage: (page) => update({ page }),
     setPerPage: (per_page) => update({ per_page, page: 1 }),

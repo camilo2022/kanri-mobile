@@ -5,7 +5,7 @@ import { font } from '../../theme/fonts'
 import { cardShadow, radius } from '../../theme/layout'
 import { SelectField } from '../../components/forms'
 import CardHead from './CardHead'
-import { assignedOf, givenOf, leftoverOf, metersText, rollLimit, targetLabel, usedOf } from './rollsModel'
+import { alreadyUsed, assignedOf, hasUsed, leftoverOf, metersText, rollLimit, targetLabel, usedOf } from './rollsModel'
 import { formatNumber } from './workstationModel'
 
 const makeStyles = (t) => ({
@@ -48,34 +48,42 @@ const makeStyles = (t) => ({
  * @param {Array} rolls - Rollos de la orden
  * @param {Object} targets - { [id del rollo]: órdenes que pueden recibir lo que sobra }
  * @param {Object} used - { [id]: texto de los metros } · onUsed: (id, texto)
+ * @param {boolean} complete - El lote quedó completo: solo así se puede pasar lo que sobra a otras referencias
+ * @param {Object} errors - Errores del servidor por campo (`rolls.0.used`, `rolls.0.redistribute.1.quantity`…)
  * @param {Object} redistributed - { [id]: [{ production_order_id, quantity }] } · onRedistributed: (id, lista)
  */
-const RollsCard = ({ rolls, targets, used, onUsed, redistributed, onRedistributed, busy }) => {
+const ErrorText = ({ messages }) => {
+  const styles = useStyles(makeStyles)
+  return messages?.length ? <Text style={styles.error}>{[messages].flat().join(' ')}</Text> : null
+}
+
+const RollsCard = ({ rolls, targets, used, onUsed, redistributed, onRedistributed, complete = true, errors = {}, busy }) => {
   const styles = useStyles(makeStyles)
   const { theme } = useTheme()
-  const total = rolls.reduce((sum, roll) => sum + usedOf(used, roll), 0)
+  const total = rolls.reduce((sum, roll) => sum + alreadyUsed(roll) + usedOf(used, roll), 0)
   return (
     <View style={styles.card}>
       <CardHead
         icon="disc"
         tint="teal"
         title="Tela utilizada"
-        subtitle="Escribe cuántos metros se gastaron de cada rollo."
+        subtitle={rolls.some(hasUsed) ? 'Escribe solo los metros que se gastaron ahora: se suman a los ya utilizados.' : 'Escribe cuántos metros se gastaron de cada rollo.'}
         aside={<Text style={styles.total}>{formatNumber(total)} m</Text>}
       />
-      {rolls.map((roll) => {
+      {rolls.map((roll, position) => {
         const limit = rollLimit(roll)
-        const over = usedOf(used, roll) > limit
+        const errorOf = (field) => errors[`rolls.${position}.${field}`]
         const leftover = leftoverOf(used, roll)
-        const entries = redistributed[roll.id] ?? []
+        const entries = complete ? (redistributed[roll.id] ?? []) : []
         const options = targets?.[roll.id] ?? []
-        const change = (position, values) => onRedistributed(roll.id, entries.map((entry, index) => (index === position ? { ...entry, ...values } : entry)))
+        const change = (target, values) => onRedistributed(roll.id, entries.map((entry, index) => (index === target ? { ...entry, ...values } : entry)))
         return (
           <View key={roll.id} style={styles.roll}>
             <Text style={styles.name}>{roll.model?.name ?? '—'}</Text>
             <View style={styles.facts}>
               {[
                 ['ASIGNADO', assignedOf(roll)],
+                ...(hasUsed(roll) ? [['YA UTILIZADO', alreadyUsed(roll)]] : []),
                 ['MÁXIMO', limit],
                 ['SOBRA', leftover],
               ].map(([label, value]) => (
@@ -88,7 +96,7 @@ const RollsCard = ({ rolls, targets, used, onUsed, redistributed, onRedistribute
             <Text style={styles.label}>Metros utilizados</Text>
             <View style={styles.inputRow}>
               <TextInput
-                style={[styles.input, over && styles.invalid]}
+                style={[styles.input, errorOf('used') && styles.invalid]}
                 keyboardType="decimal-pad"
                 maxLength={9}
                 value={used[roll.id] ?? ''}
@@ -105,16 +113,17 @@ const RollsCard = ({ rolls, targets, used, onUsed, redistributed, onRedistribute
               />
               <Text style={styles.unit}>m</Text>
             </View>
-            {over ? <Text style={styles.error}>De este rollo solo hay {formatNumber(limit)} m disponibles para esta orden.</Text> : null}
+            <ErrorText messages={errorOf('used')} />
 
-            {entries.map((entry, position) => (
-              <View key={position} style={styles.pass}>
+            {entries.map((entry, index) => (
+              <View key={index} style={styles.pass}>
                 <SelectField
                   icon="shuffle"
                   label="Pasar a la referencia"
                   required
                   value={entry.production_order_id}
-                  onChange={(value) => change(position, { production_order_id: value })}
+                  errors={errorOf(`redistribute.${index}.production_order_id`)}
+                  onChange={(value) => change(index, { production_order_id: value })}
                   options={options
                     .filter((order) => order.id === entry.production_order_id || !entries.some((other) => other.production_order_id === order.id))
                     .map((order) => ({ label: targetLabel(order), value: order.id }))}
@@ -122,7 +131,7 @@ const RollsCard = ({ rolls, targets, used, onUsed, redistributed, onRedistribute
                 />
                 <View style={styles.inputRow}>
                   <TextInput
-                    style={styles.input}
+                    style={[styles.input, errorOf(`redistribute.${index}.quantity`) && styles.invalid]}
                     keyboardType="decimal-pad"
                     maxLength={9}
                     value={entry.quantity}
@@ -131,25 +140,26 @@ const RollsCard = ({ rolls, targets, used, onUsed, redistributed, onRedistribute
                     placeholderTextColor={theme.gray400}
                     onChangeText={(text) => {
                       const value = metersText(text)
-                      if (value !== null) change(position, { quantity: value })
+                      if (value !== null) change(index, { quantity: value })
                     }}
                     accessibilityLabel="Metros que se pasan"
                   />
                   <Text style={styles.unit}>m</Text>
                   <Pressable
                     style={styles.remove}
-                    onPress={() => onRedistributed(roll.id, entries.filter((_, index) => index !== position))}
+                    onPress={() => onRedistributed(roll.id, entries.filter((_, other) => other !== index))}
                     accessibilityRole="button"
                     accessibilityLabel="Quitar esta redistribución"
                   >
                     <Feather name="trash-2" size={18} color={theme.dangerDark} />
                   </Pressable>
                 </View>
+                <ErrorText messages={errorOf(`redistribute.${index}.quantity`)} />
               </View>
             ))}
-            {givenOf(entries) > leftover ? <Text style={styles.error}>Solo sobran {formatNumber(leftover)} m para pasar a otras referencias.</Text> : null}
+            <ErrorText messages={errorOf('redistribute')} />
 
-            {leftover > 0 && options.length > entries.length ? (
+            {complete && leftover > 0 && options.length > entries.length ? (
               <Pressable
                 style={styles.add}
                 onPress={() => onRedistributed(roll.id, [...entries, { production_order_id: null, quantity: '' }])}

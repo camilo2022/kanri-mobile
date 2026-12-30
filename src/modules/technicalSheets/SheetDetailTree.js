@@ -141,7 +141,6 @@ const DetailBlock = ({ kind, item, modelType, detailKey, ctx, nested, hasNested 
       danger: true,
     })
     if (!ok) return
-    toast.success(`${isOperation ? 'Operación' : 'Subproceso'} removido${isOperation ? 'a' : ''} correctamente`)
     // Al retirar un subproceso también salen sus operaciones del borrador (el backend las quita con él)
     const keys = [detailKey, ...toList(item.operations).map((operation) => keyOf(OPERATION_MODEL, operation.id))]
     ctx.patch((state) => {
@@ -205,7 +204,6 @@ const DetailBlock = ({ kind, item, modelType, detailKey, ctx, nested, hasNested 
       return
     }
     updateDetail((current) => applyStructure(current, type, schema))
-    toast.success('Estructura actualizada')
   }
 
   const addRow = () => {
@@ -237,7 +235,6 @@ const DetailBlock = ({ kind, item, modelType, detailKey, ctx, nested, hasNested 
       delete next[rowId]
       return next
     })
-    toast.success('Fila eliminada correctamente')
   }
 
   const errorPrefix = `technical_sheet_details.${item.id}.settings`
@@ -387,7 +384,6 @@ const DetailBlock = ({ kind, item, modelType, detailKey, ctx, nested, hasNested 
           onSelect={(option) => {
             if (option.id === NO_TYPOLOGY) {
               updateDetail((current) => ({ ...current, typology: [] }))
-              toast.success('Tipología quitada')
               setPicker(null)
               return
             }
@@ -397,7 +393,6 @@ const DetailBlock = ({ kind, item, modelType, detailKey, ctx, nested, hasNested 
               ...current,
               typology: [chosen ? { id: chosen.id, name: chosen.name, settings: chosen.settings } : { id: option.id, name: option.name }],
             }))
-            toast.success('Tipología asignada')
             setPicker(null)
           }}
         />
@@ -448,8 +443,6 @@ const AddChild = ({ title, pickerTitle, options, onAdd, disabled, blocked, empty
  * operaciones que ya tienen detalle en la ficha.
  */
 const DetailTree = ({ processes, onlyProcessId, ctx }) => {
-  const toast = useToast()
-
   // Agrega un subproceso u operación con el esquema actual; las operaciones no tienen tabla dinámica
   const addDetail = (modelType, item, schema) => {
     const key = keyOf(modelType, item.id)
@@ -496,10 +489,7 @@ const DetailTree = ({ processes, onlyProcessId, ctx }) => {
                     disabled={!ctx.canEdit}
                     blocked={processApproved ? 'Con el proceso Aprobado no se agregan subprocesos. Cambia primero su estado.' : processLocked ? 'Con el proceso en Pendiente no se agregan subprocesos. Cambia primero su estado.' : null}
                     emptyReason="No hay más subprocesos por agregar: los automáticos entran solos a la ficha y los demás ya están en ella."
-                    onAdd={(subprocess) => {
-                      addDetail(SUBPROCESS_MODEL, subprocess, subprocess.settings?.schema)
-                      toast.success('Subproceso asociado correctamente')
-                    }}
+                    onAdd={(subprocess) => addDetail(SUBPROCESS_MODEL, subprocess, subprocess.settings?.schema)}
                   />
                   {subprocesses.map((subprocess) => {
                     const subKey = keyOf(SUBPROCESS_MODEL, subprocess.id)
@@ -528,10 +518,7 @@ const DetailTree = ({ processes, onlyProcessId, ctx }) => {
                                 disabled={!ctx.canEdit}
                                 blocked={subApproved ? 'Con el subproceso Aprobado no se agregan operaciones. Cambia primero su estado.' : null}
                                 emptyReason="No hay más operaciones por agregar: todas ya están en la ficha."
-                                onAdd={(operation) => {
-                                  addDetail(OPERATION_MODEL, operation, operation.settings?.schema)
-                                  toast.success('Operación asociada correctamente')
-                                }}
+                                onAdd={(operation) => addDetail(OPERATION_MODEL, operation, operation.settings?.schema)}
                               />
                               {operations.map((operation) => {
                                 const opKey = keyOf(OPERATION_MODEL, operation.id)

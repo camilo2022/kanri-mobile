@@ -693,7 +693,7 @@ const ShiftSchedule = ({ id, shift: initialShift, processName, readOnly = false 
   const title = processName ?? shift.model?.name ?? 'Turno'
 
   return (
-    <FormScreen>
+    <FormScreen dirty={editable && changes > 0 && !busy}>
       <FormScroll contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <View style={styles.summary}>
           <IconBadge icon="calendar" tint="blue" size={48} />

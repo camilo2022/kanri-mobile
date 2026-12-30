@@ -64,8 +64,10 @@ export const formatClock = (seconds) => {
     .join(':')
 }
 
-// Minutos → "1 h 15 min" / "45 min"
+// Minutos → "1 h 15 min" / "45 min"; menos de un minuto, en segundos: "30 s"
 export const formatMinutes = (minutes) => {
+  const seconds = Math.round((Number(minutes) || 0) * 60)
+  if (seconds > 0 && seconds < 60) return `${seconds} s`
   const value = Math.round(Number(minutes) || 0)
   if (value < 60) return `${value} min`
   return `${Math.floor(value / 60)} h${value % 60 ? ` ${value % 60} min` : ''}`
@@ -271,6 +273,34 @@ export const startBlock = (scanned, people, pending = 0, names = {}) => {
   return null
 }
 
+/**
+ * Trabajo con los toques de +1 / −1 que todavía no contesta el servidor (withTaps de la web): el contador cambia al
+ * instante y la respuesta lo corrige. `taps` es la suma de los toques pendientes (positiva o negativa).
+ */
+export const withTaps = (work, taps) => {
+  if (!work?.counters || !taps) return work
+  const total = taps > 0 ? taps : Math.min(-taps, Number(work.produced ?? 0))
+  let left = total
+  const rows = (work.counters.details ?? []).map((row) => ({ ...row }))
+  ;(taps > 0 ? rows : [...rows].reverse()).forEach((row) => {
+    const take = Math.max(0, Math.min(left, taps > 0 ? row.received - row.produced : row.produced))
+    row.produced += taps > 0 ? take : -take
+    left -= take
+  })
+  const moved = (total - left) * Math.sign(taps)
+  return {
+    ...work,
+    produced: Number(work.produced ?? 0) + moved,
+    units_limit: work.units_limit ? { ...work.units_limit, available: work.units_limit.available - moved } : work.units_limit,
+    counters: {
+      ...work.counters,
+      details: rows,
+      produced: Number(work.counters.produced ?? 0) + moved,
+      current: rows.find((row) => row.produced < row.received)?.movement_detail_id ?? null,
+    },
+  }
+}
+
 // Mensaje para mostrar: el primer error de validación (422), o el mensaje del backend (otros errores: { error: { message } })
 export const errorMessage = (error, fallback) =>
   Object.values(error?.errors ?? {})?.[0]?.[0] ||
@@ -297,6 +327,10 @@ export const allSizes = (destinations) => {
   )
   return [...sizes.values()]
 }
+
+// Unidades que le faltan al lote: la curva pendiente que llega precargada en los destinos
+export const pendingUnits = (destinations) =>
+  (destinations ?? []).reduce((total, destination) => total + (destination.sizes ?? []).reduce((sum, size) => sum + Number(size.quantity || 0), 0), 0)
 
 // Cantidad de una celda (vacía o no numérica cuenta como 0)
 export const cellQuantity = (quantities, detailId, sizeId) =>

@@ -44,14 +44,11 @@ export const referenceOf = (order) => {
   return hasStara && stara ? `${product} | ${stara}` : product
 }
 
-/**
- * Cantidad de la orden, igual que la columna "Cantidad" de la web: suma las cantidades del primer detalle de tipo
- * Supply. La web no suma las curvas de producto; se replica tal cual (ver el informe).
- */
-export const totalOf = (order) => {
-  const supply = (order?.production_order_details ?? []).find((item) => item.model_type === SUPPLY_MODEL)
-  return (supply?.production_order_detail_quantities ?? []).reduce((total, item) => total + Number(item.quantity ?? 0), 0)
-}
+/** Cantidad de la orden, igual que la columna "Cantidad" de la web: suma las curvas de producto de todos los destinos. */
+export const totalOf = (order) =>
+  (order?.production_order_details ?? [])
+    .filter((item) => item.model_type === PRODUCT_MODEL)
+    .reduce((total, item) => total + curveTotal(item), 0)
 
 /** Detalle de curva de producto para un destino (o null si la orden no tiene esa curva) */
 export const curveDetail = (order, destination) =>

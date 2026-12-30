@@ -64,7 +64,7 @@ const EmployeePicker = ({ scanned, removed, added, onToggle, replacements = {}, 
   const programmed = !!scanned?.programmed
   // Programado: se elige quién reemplaza a cada ocupado; los libres ya elegidos no se repiten
   const [replacing, setReplacing] = useState(null)
-  // Refuerzo: búsqueda por nombre, documento o puesto (como el selector de la web)
+  // Refuerzo: búsqueda por nombre o puesto (como el selector de la web)
   const [search, setSearch] = useState('')
   const busyGroup = busyMembers(scanned)
   const chosen = busyGroup.map((employee) => replacementOf(scanned, replacements, employee)).filter(Boolean)
@@ -106,7 +106,7 @@ const EmployeePicker = ({ scanned, removed, added, onToggle, replacements = {}, 
 
   // Programado: persona del grupo del líder; si está ocupada, se cambia por alguien libre del proceso
   const programmedRow = (employee) => {
-    if (!employee.busy_in) return person(employee, true, false, employee.borrowed_from ? `Refuerzo de ${employee.borrowed_from}` : employee.document, undefined, `own-${employee.id}`)
+    if (!employee.busy_in) return person(employee, true, false, employee.borrowed_from ? `Refuerzo de ${employee.borrowed_from}` : null, undefined, `own-${employee.id}`)
     const replacement = replacementOf(scanned, replacements, employee)
     return (
       <View key={`own-${employee.id}`} style={styles.list}>
@@ -144,7 +144,7 @@ const EmployeePicker = ({ scanned, removed, added, onToggle, replacements = {}, 
           {own.map((employee) =>
             programmed
               ? programmedRow(employee)
-              : person(employee, !removed.includes(employee.id), false, employee.document, () => onToggle(employee, false), `own-${employee.id}`),
+              : person(employee, !removed.includes(employee.id), false, null, () => onToggle(employee, false), `own-${employee.id}`),
           )}
           {programmed ? null : busyOnes.map((employee) => person(employee, false, true, busyText(employee), undefined, `busy-${employee.id}`))}
         </View>
@@ -155,12 +155,12 @@ const EmployeePicker = ({ scanned, removed, added, onToggle, replacements = {}, 
           <Text style={styles.label}>REFUERZO DE OTROS PUESTOS</Text>
           {borrowable.length > 5 ? <SearchInput placeholder="Buscar persona de otro puesto..." delay={150} onSearch={setSearch} /> : null}
           <View style={styles.list}>
-            {borrowable.filter((employee) => matchesWords(`${employee.name} ${employee.document ?? ''} ${employee.workstation ?? ''}`, search)).map((employee) =>
+            {borrowable.filter((employee) => matchesWords(`${employee.name} ${employee.workstation ?? ''}`, search)).map((employee) =>
               person(
                 employee,
                 added.includes(employee.id),
                 !!employee.busy,
-                employee.busy ? busyText(employee) : [employee.document, employee.workstation].filter(Boolean).join(' · '),
+                employee.busy ? busyText(employee) : employee.workstation,
                 () => onToggle(employee, true),
                 `borrow-${employee.id}`,
               ),

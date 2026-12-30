@@ -8,6 +8,7 @@ import { CATALOGS } from '../modules/catalogs'
 export const ROUTES = {
   '/dashboard': '/',
   '/profile': '/profile',
+  '/guides': '/guides', // Guías: no está en el menú del backend, se abre desde el menú del avatar
   '/audits': '/audits',
   // Módulos con pantallas propias (cada uno vive en src/app/(app)/<ruta>); hasta que existan, la app muestra "no disponible"
   '/users': '/users',

@@ -416,10 +416,14 @@ export const fieldErrorsOf = (errors, ...keys) => {
   return found ?? null
 }
 
-/** Errores de una fila de pieza o rollo, según su posición en production_order_details */
-export const rowErrorsOf = (errors, position) =>
+/**
+ * Errores de una fila de pieza o rollo: la cantidad llega con la clave de la fila (`pieces.{id}` o `rolls.{id}`) y lo demás,
+ * con su posición en production_order_details
+ */
+export const rowErrorsOf = (errors, position, rowKey) =>
   fieldErrorsOf(
     errors,
+    rowKey,
     `production_order_details.${position}.settings.quantity`,
     `production_order_details.${position}.model_id`,
   )

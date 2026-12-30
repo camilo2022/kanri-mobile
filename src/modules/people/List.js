@@ -9,6 +9,7 @@ import RecordList, {
 } from "../../components/RecordList";
 import { open } from "../../navigation/params";
 import { fileUrl } from "../trademarks/fileUrl";
+import { personFilters } from "./filters";
 
 /**
  * Listado de personas (People.js + people/List.js de la web): foto, documento, nombre, nacimiento, teléfono,
@@ -100,6 +101,7 @@ const PersonList = () => {
       fetcher={fetcher}
       listKey="people"
       sorts={SORTS}
+      filters={personFilters}
       renderItem={renderItem}
       actionsFor={actionsFor}
       sheetTitle={(person) => personFullName(person)}

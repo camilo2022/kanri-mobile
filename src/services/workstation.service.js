@@ -29,10 +29,14 @@ const WorkstationService = {
    * Puesto crudo (con sus padres y los turnos de su proceso), el registro en curso si lo tiene y, en los puestos
    * programados, la lista de trabajos en curso y los lotes que se pueden trabajar
    * (GET /productivity/details/workstation/{token} → { workstation, productivity_detail, productivity_details,
-   * references }). Con `productivityDetailId` abre ese trabajo en curso.
+   * references }). Con `productivityDetailId` abre ese trabajo en curso. `references: false` no trae los lotes para
+   * elegir (más rápido): se usa al refrescar el trabajo y al abrir Finalizar.
    */
-  workstation: (token, productivityDetailId = null) =>
-    request('get', `${BASE}/workstation/${token}`, null, productivityDetailId ? { productivity_detail_id: productivityDetailId } : null),
+  workstation: (token, productivityDetailId = null, references = true) =>
+    request('get', `${BASE}/workstation/${token}`, null, {
+      ...(productivityDetailId ? { productivity_detail_id: productivityDetailId } : {}),
+      ...(references ? {} : { references: 0 }),
+    }),
 
   /** Puestos del usuario (por su programación o su puesto asignado): { workstations: [{ token, name, path, start }] }. */
   mine: () => request('get', `${BASE}/workstation/mine`),
@@ -67,9 +71,10 @@ const WorkstationService = {
 
   /**
    * Finaliza el trabajo. `quantities` (unidades por destino y talla) solo en el puesto que crea ingresos; `units`
-   * (total hecho) solo en los puestos que digitan el total al finalizar. Los demás no envían nada.
+   * (total hecho) solo en los puestos que digitan el total al finalizar. Los demás no envían nada. `lotComplete` (true o
+   * false) dice si el lote quedó completo cuando se registran menos unidades de las que le faltan.
    */
-  finish: (token, quantities = null, units = null, productivityDetailId = null, rolls = null) =>
+  finish: (token, quantities = null, units = null, productivityDetailId = null, rolls = null, lotComplete = null) =>
     request(
       'post',
       `${BASE}/workstation/${token}/finish`,
@@ -78,6 +83,7 @@ const WorkstationService = {
         ...(units !== null && units !== undefined ? { units } : {}),
         // Tela utilizada de cada rollo: el backend la exige en el puesto que registra la curva si la orden tiene rollos
         ...(rolls?.length ? { rolls } : {}),
+        ...(lotComplete !== null ? { lot_complete: lotComplete } : {}),
       }),
     ),
 

@@ -10,6 +10,7 @@ import RecordList, {
 import { open } from "../../navigation/params";
 import { personFullName } from "../people/List";
 import { fileUrl } from "../trademarks/fileUrl";
+import { employeeFilters } from "./filters";
 
 /**
  * Listado de empleados (Employees.js + employees/List.js de la web): foto, documento, nombre, área y cargo.
@@ -106,6 +107,7 @@ const EmployeeList = () => {
       fetcher={fetcher}
       listKey="employees"
       sorts={SORTS}
+      filters={employeeFilters}
       renderItem={renderItem}
       actionsFor={actionsFor}
       sheetTitle={(employee) => personFullName(employee.person)}

@@ -25,9 +25,11 @@ export const formatNumber = (value) => {
 // Porcentaje con coma decimal: 92.5 → "92,5 %"
 export const formatPercent = (value) => `${String(Math.round(Number(value) * 100) / 100).replace('.', ',')} %`
 
-// Minutos → "45 min" / "1 h 15 min"
+// Minutos → "45 min" / "1 h 15 min"; menos de un minuto, en segundos: "30 s"
 export const formatMinutes = (minutes) => {
   if (minutes === null || minutes === undefined) return '—'
+  const seconds = Math.round((Number(minutes) || 0) * 60)
+  if (seconds > 0 && seconds < 60) return `${seconds} s`
   const value = Math.round(Number(minutes) || 0)
   if (value < 60) return `${value} min`
   return `${Math.floor(value / 60)} h${value % 60 ? ` ${value % 60} min` : ''}`

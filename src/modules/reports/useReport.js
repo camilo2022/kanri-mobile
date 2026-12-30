@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import ReportsService, { isCanceled } from '../../services/reports.service'
-import { buildContextFields, buildPayload, dataGet } from './reportUtils'
+import { buildContextFields, buildPayload, dataGet, defaultFields } from './reportUtils'
 
 /**
  * Estado completo de un reporte, igual que la pantalla Show.js de la web (sin la parte visual):
@@ -97,16 +97,16 @@ const useReport = (reportId) => {
   }, [report])
 
   // Grupos de columnas que dependen de una consulta (por ejemplo, las secciones de la ficha técnica). Sin url, el
-  // grupo queda vacío (availableFields lo arma así mientras tanto)
+  // grupo queda vacío (availableFields lo arma así mientras tanto). Con todos resueltos se eligen las columnas por defecto
   useEffect(() => {
     if (!report) return
     let active = true
     const groups = report.settings?.fields ?? {}
-    Object.entries(groups).forEach(([groupKey, group]) => {
-      if (!group.dynamic || !group.url) return
-      ReportsService.fetchUrl(group.url, group.params || {})
+    const resolving = Object.entries(groups).map(([groupKey, group]) => {
+      if (!group.dynamic) return [groupKey, group]
+      if (!group.url) return [groupKey, { ...group, fields: {} }]
+      return ReportsService.fetchUrl(group.url, group.params || {})
         .then((body) => {
-          if (!active) return
           const items = body.data?.[groupKey] ?? body?.[groupKey] ?? []
           const fields = (Array.isArray(items) ? items : []).reduce((acc, item) => {
             const label = String(item.settings?.code || item.name).toLocaleUpperCase('es-ES')
@@ -120,9 +120,15 @@ const useReport = (reportId) => {
             }
             return acc
           }, {})
-          setDynamicGroups((prev) => ({ ...prev, [groupKey]: { ...group, fields } }))
+          if (active) setDynamicGroups((prev) => ({ ...prev, [groupKey]: { ...group, fields } }))
+          return [groupKey, { ...group, fields }]
         })
-        .catch(() => {})
+        .catch(() => [groupKey, { ...group, fields: {} }])
+    })
+    Promise.all(resolving).then((entries) => {
+      if (!active) return
+      // Si la persona ya eligió columnas mientras cargaban, se respetan
+      setSelectedFields((prev) => (prev.length ? prev : defaultFields(report.settings?.default_fields, Object.fromEntries(entries))))
     })
     return () => {
       active = false

@@ -36,13 +36,15 @@ const ProductivityService = {
   find: (id) => call(() => api.get(`/productivity/find/${id}`)),
   store: (data) => call(() => api.post('/productivity/store', data)),
   update: (id, data) => call(() => api.put(`/productivity/update/${id}`, data)),
-  // Registros de trabajo del turno (terminados, en curso y programados): { productivity_details, meta }
+  // Registros de trabajo del turno (terminados, en curso y programados): { productivity_details, meta }. Con { page, per_page }
+  // los pagina el backend (meta.pagination); sin ellos vienen todos
   workLogs: (id, params) => call(() => api.get(`/productivity/details/all/${id}`, { params })),
   // Desactivar (DELETE) y activar (PATCH) un turno
   remove: (id) => call(() => api.delete(`/productivity/delete/${id}`)),
   restore: (id) => call(() => api.patch(`/productivity/restore/${id}`, {})),
   // Productividad de un movimiento en su proceso (permiso movements.find): registros de trabajo en crudo de la
-  // referencia en los puestos del proceso, con units / other_units por destino: { measurement, received, productivity_details }
+  // referencia en los puestos del proceso, con units / other_units por destino y su paso (`step`), y los pasos que la ficha
+  // le exige al lote en el proceso (`steps`): { measurement, received, steps, productivity_details }
   movementProductivity: (movementId) => call(() => api.get(`/productivity/details/movement/${movementId}`)),
   // Productividad de una referencia (permiso products.find; botón "Ver productividad" del listado de productos): los
   // registros de trabajo iniciados de todos los lotes de la ficha, de todos los turnos y procesos, en crudo con el turno y
@@ -83,8 +85,10 @@ const ProductivityService = {
   // model_id; permiso technical_sheets.production_orders.all): cada uno trae `estimate`, `planned_date` y
   // `previous_missing` (puestos anteriores de la cadena donde al lote aún le falta estar programado). Como la web
   // (fetchReferences de Productivity.js) se pide siempre con `pending_previous` (también trae los lotes que esperan un
-  // anterior, que la pantalla maneja en vivo) y, con `productivityId`, sin contar las filas sin iniciar de ese turno
-  scheduleReferences: (processId, modelType, modelId, productivityId = null) =>
+  // anterior, que la pantalla maneja en vivo) y, con `productivityId`, sin contar las filas sin iniciar
+  // de ese turno. `chain` (programación en cadena): los lotes a los que les falta algún puesto de la cadena, solo con su
+  // referencia y su fecha planeada
+  scheduleReferences: (processId, modelType, modelId, productivityId = null, chain = false) =>
     call(() =>
       api.get('/technical_sheets/production_orders/all', {
         params: {
@@ -94,6 +98,7 @@ const ProductivityService = {
           with_trashed: false,
           pending_previous: 1,
           ...(productivityId ? { productivity_id: productivityId } : {}),
+          ...(chain ? { chain: 1 } : {}),
         },
       }),
     ),

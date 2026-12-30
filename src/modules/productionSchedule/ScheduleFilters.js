@@ -3,14 +3,14 @@ import { useStyles } from '../../theme/ThemeContext'
 import { font } from '../../theme/fonts'
 import { cardShadow, radius } from '../../theme/layout'
 import Button from '../../components/Button'
-import { DateField, SwitchField } from '../../components/forms'
+import { DateField, InputField, SwitchField } from '../../components/forms'
 import MultiSelectField from '../../components/MultiSelectField'
 import { typologyOptionsOf } from './scheduleModel'
 
 /**
  * Filtros del cronograma: rango de fechas (obligatorio, como en el backend; si van al revés se intercambian),
  * select múltiple de procesos (sin selección = todos), select múltiple de tipologías de los procesos elegidos (se
- * aplica al instante, como la web) y "Agrupar por tipología". El botón "Consultar" aplica fechas y procesos, igual
+ * aplica al instante, como la web), buscador por referencia (al instante, sobre lo ya consultado) y "Agrupar por tipología". El botón "Consultar" aplica fechas y procesos, igual
  * que el ícono de filtro de la web.
  */
 const makeStyles = (t) => ({
@@ -29,6 +29,8 @@ const ScheduleFilters = ({
   onProcessIds,
   typologyKeys = [],
   onTypologyKeys,
+  reference,
+  onReference,
   grouped,
   onGrouped,
   errors = {},
@@ -78,6 +80,16 @@ const ScheduleFilters = ({
       ) : (
         <Text style={styles.hint}>Sin tipologías para los procesos elegidos.</Text>
       )}
+
+      <InputField
+        icon="search"
+        label="Referencia"
+        value={reference}
+        onChangeText={onReference}
+        placeholder="Buscar referencia"
+        autoCapitalize="characters"
+        autoCorrect={false}
+      />
 
       <SwitchField icon="layers" label="Agrupar por tipología" value={grouped} onValueChange={onGrouped} />
 

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native'
 import Feather from '@expo/vector-icons/Feather'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -11,7 +11,7 @@ import EfficiencyFace from '../../components/EfficiencyFace'
 import { EFFICIENCY_LOOK, efficiencyLevel, efficiencyMessages } from '../dashboards/shiftDashboard'
 import CardHead from './CardHead'
 import RollsCard from './RollsCard'
-import { initialUsed, rollsPayload, rollsReady } from './rollsModel'
+import { initialUsed, rollsPayload } from './rollsModel'
 import {
   allSizes,
   cellQuantity,
@@ -20,6 +20,7 @@ import {
   formatMinutes,
   formatNumber,
   initialQuantities,
+  pendingUnits,
 } from './workstationModel'
 
 // Frase de ánimo según la eficiencia (cheerOf de la web)
@@ -105,6 +106,14 @@ const makeStyles = (t) => ({
   confirmBtn: { backgroundColor: t.navy },
   confirmText: { fontFamily: font.poppinsSemi, fontSize: 15, color: t.onBrand },
   disabled: { opacity: 0.5 },
+  question: { borderWidth: 1.5, borderColor: t.border },
+  questionError: { borderColor: t.danger },
+  questionText: { fontFamily: font.inter, fontSize: 12, color: t.danger, lineHeight: 17 },
+  answers: { flexDirection: 'row', gap: 10 },
+  answer: { flex: 1, minHeight: 48, borderRadius: radius.button, borderWidth: 1.5, borderColor: t.borderStrong, backgroundColor: t.surface, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
+  answerOn: { backgroundColor: t.navy, borderColor: t.navy },
+  answerText: { fontFamily: font.poppinsSemi, fontSize: 13, color: t.text, textAlign: 'center' },
+  answerTextOn: { color: t.onBrand },
   typedRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   typedInput: {
     flex: 1,
@@ -137,12 +146,14 @@ const makeStyles = (t) => ({
  * @param {Object} props.work - Trabajo en curso (con `destinations` y `preview`)
  * @param {boolean} props.busy - Mientras se finaliza
  * @param {string|null} props.error - Mensaje de error de la API
- * @param {Function} props.onConfirm - Recibe (quantities | null, units | null, rolls | null): las unidades por destino y talla
+ * @param {Object} props.errors - Errores de la API por campo (`lot_complete`, `rolls.0.used`…): se muestran en su sitio
+ * @param {Function} props.onConfirm - Recibe (quantities | null, units | null, rolls | null, lotComplete | null): las unidades por destino y talla
  *   [{ production_order_detail_id, size_id, quantity }] solo si el puesto crea ingresos; el total hecho solo si el
  *   puesto digita el total al finalizar (total_at_finish, tope finish_cap); los metros utilizados de
- *   cada rollo, si el puesto registra la curva y la orden tiene rollos
+ *   cada rollo, si el puesto registra la curva y la orden tiene rollos; y si el lote quedó completo, cuando se registran
+ *   menos unidades de las que le faltan (null si no se ha respondido: el servidor lo pide)
  */
-const FinishModal = ({ onClose, work, busy, error, onConfirm }) => {
+const FinishModal = ({ onClose, work, busy, error, errors = {}, onConfirm }) => {
   const styles = useStyles(makeStyles)
   const { theme } = useTheme()
   const insets = useSafeAreaInsets()
@@ -162,6 +173,26 @@ const FinishModal = ({ onClose, work, busy, error, onConfirm }) => {
   const rolls = createsIngress ? (work?.rolls ?? []) : []
   const [usedRolls, setUsedRolls] = useState(() => initialUsed(work?.rolls))
   const [redistributed, setRedistributed] = useState({})
+  // Rollos que ya se escribieron a mano: la respuesta de «¿El lote quedó completo?» no los cambia
+  const [touchedRolls, setTouchedRolls] = useState({})
+  const [lotComplete, setLotComplete] = useState(null)
+  const answerComplete = (value) => {
+    setLotComplete(value)
+    // Completo: los rollos se dan por gastados con lo asignado. Incompleto: se digita lo que se gastó
+    setUsedRolls((current) => ({
+      ...current,
+      ...Object.fromEntries(rolls.filter((roll) => !touchedRolls[roll.id]).map((roll) => [roll.id, value ? initialUsed([roll])[roll.id] : '0'])),
+    }))
+  }
+
+  // Al fallar por un campo, la pantalla se desplaza hasta la pregunta o la tela para que el error quede a la vista
+  const scrollRef = useRef(null)
+  const offsets = useRef({})
+  useEffect(() => {
+    const target = errors.lot_complete ? 'question' : Object.keys(errors).some((key) => key.startsWith('rolls')) ? 'rolls' : null
+    if (target && offsets.current[target] !== undefined) scrollRef.current?.scrollTo({ y: Math.max(0, offsets.current[target] - 12), animated: true })
+    else if (error) scrollRef.current?.scrollToEnd({ animated: true })
+  }, [error, errors])
 
   const destinations = work?.destinations ?? []
   const sizes = allSizes(destinations)
@@ -175,12 +206,17 @@ const FinishModal = ({ onClose, work, busy, error, onConfirm }) => {
   const total = destinations.reduce((sum, destination) => sum + rowTotal(destination.production_order_detail_id), 0)
   // Unidades que se mostrarán en el resumen según cómo cuenta el puesto
   const shownUnits = createsIngress ? total : totalAtFinish ? typedUnits : (work?.produced ?? preview?.units ?? null)
-  const canConfirm = !busy && (!createsIngress || (total >= 1 && rollsReady(rolls, usedRolls, redistributed))) && (!totalAtFinish || typed !== '')
+  const canConfirm = !busy && (!totalAtFinish || typed !== '')
 
   // Eficiencia en vivo (igual que la web): con unidades digitadas se recalcula con el tiempo por unidad de la regla
   const byUnits = !createsIngress && work?.measurement === 'units'
   const afterShift = !!work?.shift_end && preview?.end === work.shift_end
   const countsAtFinish = !!work?.counts_at_finish
+  // Con menos unidades de las que le faltan al lote hay que decir si quedó completo; con el lote incompleto la tela que
+  // sobra sigue reservada para él
+  const pending = pendingUnits(destinations)
+  const asksComplete = countsAtFinish && total < pending
+  const complete = !asksComplete || lotComplete === true
   const baseCapacity = work?.rule?.capacities?.[0]
   const factor = Number(work?.multiplier?.factor) || 1
   const unitMinutes = baseCapacity
@@ -223,7 +259,7 @@ const FinishModal = ({ onClose, work, busy, error, onConfirm }) => {
           </Pressable>
         </View>
 
-        <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+        <ScrollView ref={scrollRef} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
           {/* Resultado: carita, eficiencia y mensaje; tiempo trabajado y totales */}
           <View style={[styles.effCard, { backgroundColor: look.bg }]}>
             <EfficiencyFace key={level} level={level} size={84} />
@@ -233,7 +269,7 @@ const FinishModal = ({ onClose, work, busy, error, onConfirm }) => {
           </View>
           <View style={styles.card}>
             <Text style={styles.label}>TIEMPO DE TRABAJO{reference ? ` · ${reference}` : ''}</Text>
-            <Text style={styles.strong}>Trabajaron {formatMinutes(preview?.duration_minutes)}</Text>
+            <Text style={styles.strong}>Trabajaron {formatMinutes(Math.max(0, Number(preview?.duration_minutes ?? 0) - Number(preview?.stop_minutes ?? 0)))}</Text>
             <Text style={styles.small}>
               De {formatDateTime(preview?.start)} a {formatDateTime(preview?.end)}
               {estimated !== null ? ` · Estimado: ${formatMinutes(estimated)}` : ''}
@@ -422,16 +458,63 @@ const FinishModal = ({ onClose, work, busy, error, onConfirm }) => {
           </View>
           ) : null}
 
+          {/* Pregunta de lote completo: solo si se registran menos unidades de las que le faltan */}
+          {asksComplete ? (
+            <View
+              style={[styles.card, styles.question, errors.lot_complete && styles.questionError]}
+              onLayout={(event) => {
+                offsets.current.question = event.nativeEvent.layout.y
+              }}
+            >
+              <Text style={styles.strong}>¿El lote quedó completo?</Text>
+              <Text style={styles.small}>
+                Se registran {formatNumber(total)} de las {formatNumber(pending)} unidades que le faltan al lote.
+              </Text>
+              <View style={styles.answers}>
+                {[
+                  { value: true, label: 'Sí, quedó completo' },
+                  { value: false, label: 'No, faltan unidades' },
+                ].map((option) => {
+                  const active = lotComplete === option.value
+                  return (
+                    <Pressable
+                      key={option.label}
+                      style={[styles.answer, active && styles.answerOn]}
+                      onPress={() => answerComplete(option.value)}
+                      disabled={busy}
+                      accessibilityRole="radio"
+                      accessibilityState={{ checked: active }}
+                    >
+                      <Text style={[styles.answerText, active && styles.answerTextOn]}>{option.label}</Text>
+                    </Pressable>
+                  )
+                })}
+              </View>
+              {errors.lot_complete ? <Text style={styles.questionText}>{[errors.lot_complete].flat().join(' ')}</Text> : null}
+            </View>
+          ) : null}
+
           {rolls.length ? (
-            <RollsCard
-              rolls={rolls}
-              targets={work?.roll_targets}
-              used={usedRolls}
-              onUsed={(id, value) => setUsedRolls((current) => ({ ...current, [id]: value }))}
-              redistributed={redistributed}
-              onRedistributed={(id, entries) => setRedistributed((current) => ({ ...current, [id]: entries }))}
-              busy={busy}
-            />
+            <View
+              onLayout={(event) => {
+                offsets.current.rolls = event.nativeEvent.layout.y
+              }}
+            >
+              <RollsCard
+                rolls={rolls}
+                targets={work?.roll_targets}
+                used={usedRolls}
+                onUsed={(id, value) => {
+                  setTouchedRolls((current) => ({ ...current, [id]: true }))
+                  setUsedRolls((current) => ({ ...current, [id]: value }))
+                }}
+                redistributed={redistributed}
+                onRedistributed={(id, entries) => setRedistributed((current) => ({ ...current, [id]: entries }))}
+                complete={complete}
+                errors={errors}
+                busy={busy}
+              />
+            </View>
           ) : null}
 
           {error ? (
@@ -452,7 +535,8 @@ const FinishModal = ({ onClose, work, busy, error, onConfirm }) => {
               onConfirm(
                 createsIngress ? finishPayload(destinations, quantities) : null,
                 totalAtFinish ? typedUnits : null,
-                rolls.length ? rollsPayload(rolls, usedRolls, redistributed) : null,
+                rolls.length ? rollsPayload(rolls, usedRolls, redistributed, complete) : null,
+                asksComplete ? lotComplete : null,
               )
             }
             disabled={!canConfirm}

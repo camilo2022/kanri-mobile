@@ -4,9 +4,16 @@ name: iOS IPA sin firmar
 # Windows con Sideloadly o AltStore. Se lanza a mano: Actions > "iOS IPA sin firmar" > Run workflow.
 on:
   workflow_dispatch:
+    inputs:
+      variant:
+        description: 'Qué compilar: all, qa o kanri'
+        default: all
+        type: choice
+        options: [all, qa, kanri]
 
 jobs:
   build:
+    if: ${{ inputs.variant == 'all' || inputs.variant == matrix.variant }}
     runs-on: macos-latest
     strategy:
       fail-fast: false

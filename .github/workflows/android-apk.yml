@@ -1,0 +1,89 @@
+name: Android APK
+
+# Compila la app en un equipo Linux de GitHub y deja un .apk (artefactos "apk-qa" y "apk-kanri").
+# Se lanza a mano: Actions > "Android APK" > Run workflow.
+on:
+  workflow_dispatch:
+    inputs:
+      variant:
+        description: 'Qué compilar: all, qa o kanri'
+        default: all
+        type: choice
+        options: [all, qa, kanri]
+
+jobs:
+  # Decide qué variantes se compilan (así "qa" no arranca también "kanri")
+  matriz:
+    runs-on: ubuntu-latest
+    outputs:
+      variants: ${{ steps.v.outputs.variants }}
+    steps:
+      - id: v
+        run: |
+          case "${{ inputs.variant }}" in
+            qa)    echo 'variants=["qa"]' >> "$GITHUB_OUTPUT" ;;
+            kanri) echo 'variants=["kanri"]' >> "$GITHUB_OUTPUT" ;;
+            *)     echo 'variants=["qa","kanri"]' >> "$GITHUB_OUTPUT" ;;
+          esac
+
+  build:
+    needs: matriz
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: ${{ fromJSON(needs.matriz.outputs.variants) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Datos de la variante
+        run: |
+          if [ "${{ matrix.variant }}" = "qa" ]; then
+            echo "APP_NAME=KANRI QA" >> "$GITHUB_ENV"
+            echo "APP_ID=com.orgbless.kanri.qa" >> "$GITHUB_ENV"
+            echo "EXPO_PUBLIC_API_URL=https://kanri-backend.orgbless.com/api" >> "$GITHUB_ENV"
+            echo "APK_FILE=KANRI-QA.apk" >> "$GITHUB_ENV"
+          else
+            echo "APP_NAME=KANRI" >> "$GITHUB_ENV"
+            echo "APP_ID=com.orgbless.kanri" >> "$GITHUB_ENV"
+            echo "EXPO_PUBLIC_API_URL=https://kanri-backend.zarethpremium.com/api" >> "$GITHUB_ENV"
+            echo "APK_FILE=KANRI.apk" >> "$GITHUB_ENV"
+          fi
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Nombre e identificador de la variante
+        run: |
+          node -e "
+          const fs = require('fs');
+          const app = JSON.parse(fs.readFileSync('app.json', 'utf8'));
+          app.expo.name = process.env.APP_NAME;
+          app.expo.android.package = process.env.APP_ID;
+          fs.writeFileSync('app.json', JSON.stringify(app, null, 2));
+          "
+
+      # El repo no trae la carpeta android/ (se genera con Expo): se crea aquí
+      - name: Expo prebuild
+        run: npx expo prebuild --platform android --no-install
+
+      - name: Compilar APK en Release
+        run: cd android && ./gradlew assembleRelease --no-daemon
+
+      - name: Renombrar
+        run: cp android/app/build/outputs/apk/release/app-release.apk "$APK_FILE"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk-${{ matrix.variant }}
+          path: ${{ env.APK_FILE }}

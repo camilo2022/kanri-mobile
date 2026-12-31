@@ -12,8 +12,11 @@ export const moduleOptions = (module) =>
     ? [{ id: module.id, name: module.name, icon: module.icon, url: module.url }]
     : (module.submodules ?? [])
 
-/** Módulo que se muestra como un enlace directo: página directa o carpeta con un solo submódulo (como el menú de la web). */
-export const isSingleOption = (module) => moduleOptions(module).length === 1
+/**
+ * Módulo que se muestra como un enlace directo: solo la página directa. Un módulo con submódulos siempre se
+ * muestra como grupo desplegable, aunque el usuario solo tenga permiso para uno (como el menú de la web).
+ */
+export const isSingleOption = (module) => isDirectModule(module)
 
 export const optionsCount = (navegation = []) =>
   navegation.reduce((sum, module) => sum + moduleOptions(module).length, 0)

@@ -288,8 +288,13 @@ export const withTaps = (work, taps) => {
     left -= take
   })
   const moved = (total - left) * Math.sign(taps)
+  // La tarjeta «Esta referencia» cuenta los +1 del registro: también cambian al instante (solo importa cuántos son)
+  const unitsAt = work.hour?.units_at ?? []
   return {
     ...work,
+    hour: work.hour
+      ? { ...work.hour, units_at: moved > 0 ? [...unitsAt, ...Array(moved).fill(null)] : unitsAt.slice(0, Math.max(unitsAt.length + moved, 0)) }
+      : work.hour,
     produced: Number(work.produced ?? 0) + moved,
     units_limit: work.units_limit ? { ...work.units_limit, available: work.units_limit.available - moved } : work.units_limit,
     counters: {

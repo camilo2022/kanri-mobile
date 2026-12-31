@@ -121,7 +121,8 @@ const MovementTransfer = ({ movement, sizes, saldo, received = {}, holdingProces
   const [chosen, setChosen] = useState(null) // proceso elegido, mientras se confirma
   const [observation, setObservation] = useState('')
   const [saving, setSaving] = useState(false)
-  // Errores 422 del backend (clave quantities.N.quantity: N es la posición de la talla en lo enviado)
+  // Errores 422 del backend (clave quantities.N.quantity: N es la posición de la talla en lo enviado; clave quantities: el
+  // total, p. ej. un proceso que solo traslada lo trabajado)
   const [errors, setErrors] = useState({})
 
   // Referencias donde se puede reasignar (permiso de guardar; sin él no hay nada que cargar)
@@ -284,6 +285,7 @@ const MovementTransfer = ({ movement, sizes, saldo, received = {}, holdingProces
     </Pressable>
   )
 
+  const quantitiesErrors = [].concat(errors.quantities ?? [])
   const targetSize = sizes.find((size) => String(size.id) === String(target))
 
   return (
@@ -351,6 +353,7 @@ const MovementTransfer = ({ movement, sizes, saldo, received = {}, holdingProces
         {pending ? (
           <Text style={styles.warnText}>Hay unidades pendientes de redistribuir: resuélvelas antes de trasladar.</Text>
         ) : null}
+        {quantitiesErrors.length > 0 ? <Text style={styles.errorText}>{quantitiesErrors.join(' ')}</Text> : null}
       </View>
 
       {/* Una fila por talla: disponible, lo que se traslada y de dónde sale o a dónde va */}

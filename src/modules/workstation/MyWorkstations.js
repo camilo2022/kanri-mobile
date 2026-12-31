@@ -27,20 +27,22 @@ const makeStyles = (t) => ({
 })
 
 /**
- * Mis puestos (MyWorkstations.js de la web, `/productivity?station=mine`): los puestos a los que entra el usuario
- * según su programación o su puesto asignado (GET /productivity/details/workstation/mine). Con un solo puesto abre
- * directo su registro de trabajo; con varios, se elige; sin ninguno, avisa que le pidan al líder que lo programe.
+ * Mis puestos (MyWorkstations.js de la web, `/productivity?station=mine`): los puestos del usuario según su
+ * programación o su puesto asignado (GET /productivity/details/workstation/mine), para elegir en cuál trabajar. Nunca
+ * abre uno solo: siempre se entra con un toque. Sin ninguno, avisa que le pidan al líder que lo programe.
  */
 const MyWorkstations = () => {
   const styles = useStyles(makeStyles)
   const { theme } = useTheme()
   const router = useRouter()
-  const { signOut, can } = useAuth()
+  const { can } = useAuth()
   const [workstations, setWorkstations] = useState(null)
   const [error, setError] = useState(null)
 
   usePageAction('Registrar Trabajo')
 
+  // Vuelve a la entrada de Productividad aunque se haya llegado desde la vista de un puesto
+  const back = () => router.dismissTo('/productivity')
   const choose = (token) => router.replace({ pathname: '/productivity/workstation', params: { token } })
 
   useEffect(() => {
@@ -53,10 +55,9 @@ const MyWorkstations = () => {
         setWorkstations([])
         return
       }
-      const list = response.data?.workstations ?? []
-      // Un solo puesto: se abre directo, como la web
-      if (list.length === 1) router.replace({ pathname: '/productivity/workstation', params: { token: list[0].token } })
-      else setWorkstations(list)
+      // Primero los de su programación (traen la hora) y luego los de su puesto fijo que no estén ya
+      const { workstations: scheduled, own } = response.data
+      setWorkstations([...scheduled, ...own.filter((item) => !scheduled.some((row) => row.token === item.token))])
     })
     return () => {
       active = false
@@ -100,7 +101,7 @@ const MyWorkstations = () => {
           text={error ?? 'Pide al líder que te programe o que asocie tu empleado a un puesto de trabajo.'}
         />
       )}
-      <Button variant="outline-danger" icon="log-out" title="Cerrar sesión" onPress={signOut} />
+      <Button variant="light" icon="arrow-left" title="Volver" onPress={back} />
     </ScrollView>
   )
 }

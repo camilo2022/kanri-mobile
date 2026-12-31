@@ -38,8 +38,19 @@ const WorkstationService = {
       ...(references ? {} : { references: 0 }),
     }),
 
-  /** Puestos del usuario (por su programación o su puesto asignado): { workstations: [{ token, name, path, start }] }. */
-  mine: () => request('get', `${BASE}/workstation/mine`),
+  /**
+   * Puestos del usuario, siempre con las tres listas (vacías si el backend no las trae):
+   * - `workstations`: a los que entra a esta hora, por su programación o su puesto asignado: [{ token, name, path, start }]
+   * - `own`: su puesto fijo, esté o no trabajando (mismos campos, `start` en null)
+   * - `running`: trabajos en curso en los que está, en su puesto o prestado en otro (mismos campos, `start` = hora en que
+   *   inició, más `productivity_detail_id` y `production_order`)
+   */
+  mine: async () => {
+    const response = await request('get', `${BASE}/workstation/mine`)
+    if (!response.success) return response
+    const { workstations, own, running } = response.data ?? {}
+    return { ...response, data: { workstations: workstations ?? [], own: own ?? [], running: running ?? [] } }
+  },
 
   /**
    * Ficha técnica escaneada en el puesto: orden, referencia, regla, empleados elegibles, secuencia, etc. Si el lote

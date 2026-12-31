@@ -332,29 +332,35 @@ const useWorkstation = (token, onFinishedElsewhere) => {
   const stopEnd = () =>
     runWork(() => WorkstationService.endStop(token, work?.id), 'Parada terminada', 'No se pudo terminar la parada.')
 
-  // Envía los toques pendientes de a uno y en orden; cada respuesta corrige el contador, con lo que aún falta por enviar
+  // Envía los toques pendientes de a uno y en orden; cada respuesta corrige el contador, con lo que aún falta por enviar.
+  // Devuelve true si con el último toque quedó hecho todo el lote: la pantalla abre Finalizar
   const drainTaps = async () => {
-    if (draining.current) return
+    if (draining.current) return false
     draining.current = true
     setTapping(true)
     const id = work?.id
+    let last = null
     while (taps.current.length) {
       const send = taps.current.shift() > 0 ? WorkstationService.plus : WorkstationService.minus
       const response = await send(token, id)
       if (!response.success) {
         taps.current = []
         setTapError(errorMessage(response.error, 'No se pudo completar la acción.'))
+        last = null
         break
       }
       if (live.current.detailId !== id) {
         taps.current = []
+        last = null
         break
       }
-      setWork(withTaps(response.data?.productivity_detail ?? null, taps.current.reduce((sum, tap) => sum + tap, 0)))
+      last = response.data?.productivity_detail ?? null
+      setWork(withTaps(last, taps.current.reduce((sum, tap) => sum + tap, 0)))
     }
     draining.current = false
     setTapping(false)
     queueSync()
+    return !!last?.counters && !last.counters.current && last.counters.received > 0
   }
 
   // +1 / −1 en procesos medidos por unidades: el contador cambia al instante y el toque queda en la cola. Un toque
@@ -364,7 +370,7 @@ const useWorkstation = (token, onFinishedElsewhere) => {
     if (taps.current.length && taps.current[taps.current.length - 1] === -unit) taps.current.pop()
     else taps.current.push(unit)
     setWork((current) => withTaps(current, unit))
-    drainTaps()
+    return drainTaps()
   }
   const plusUnit = () => tap(1)
   const minusUnit = () => tap(-1)

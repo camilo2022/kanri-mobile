@@ -297,7 +297,9 @@ const ChainSchedule = ({ id, shift, processName }) => {
 
   const status = shiftStatus(shift, now);
   const editable =
-    EDITABLE.includes(status) && !shift.deleted_at && can("productivity.store");
+    EDITABLE.includes(status) &&
+    !shift.deleted_at &&
+    can("productivity.productivity_details.store");
   const workstations = options?.workstations ?? [];
   const shiftEnd = toDate(`${shift.date} ${shift.end_time}`);
 
@@ -306,7 +308,7 @@ const ChainSchedule = ({ id, shift, processName }) => {
     try {
       const [logs, opts] = await Promise.all([
         ProductivityService.workLogs(id),
-        can("productivity.store")
+        can("productivity.productivity_details.store")
           ? ProductivityService.scheduleOptions(id)
           : Promise.resolve(null),
       ]);

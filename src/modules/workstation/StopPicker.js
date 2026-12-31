@@ -25,6 +25,8 @@ const makeStyles = (t) => ({
     alignItems: 'center',
     gap: 12,
   },
+  // Sin flex: dentro de una columna el nombre se pegaba arriba en vez de quedar centrado con su fila
+  optionName: { fontFamily: font.interSemi, fontSize: 15, color: t.text },
   optionText: { flex: 1, fontFamily: font.interSemi, fontSize: 15, color: t.text },
   cancel: { minHeight: 50, borderRadius: radius.button, alignItems: 'center', justifyContent: 'center', backgroundColor: t.tertiaryBg },
   cancelText: { fontFamily: font.poppinsSemi, fontSize: 15, color: t.text },
@@ -83,8 +85,8 @@ const StopPicker = ({ visible, onClose, stops, programmed = [], shiftEnd = null,
                     accessibilityRole="button"
                   >
                     <Feather name="clock" size={20} color="#0934a8" />
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.optionText}>{stop.name}</Text>
+                    <View style={{ flex: 1, justifyContent: 'center' }}>
+                      <Text style={styles.optionName}>{stop.name}</Text>
                       {late ? <Text style={styles.empty}>Terminaría después del fin del turno</Text> : null}
                     </View>
                     <Text style={styles.minutes}>{stop.minutes} min</Text>

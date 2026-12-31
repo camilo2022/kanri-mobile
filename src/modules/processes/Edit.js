@@ -178,7 +178,7 @@ const WorkflowEdit = ({ level, ids }) => {
         next.description = record.description ?? ''
         next.color = settings.color ?? ''
         config.toggles.forEach((toggle) => {
-          next[toggle.key] = !!settings[toggle.key]
+          next[toggle.key] = !!(settings[toggle.key] ?? toggle.unset?.(settings))
         })
         if (config.flowKey) next.flow = settings[config.flowKey] ?? ''
         if (isProcess) {
@@ -228,7 +228,9 @@ const WorkflowEdit = ({ level, ids }) => {
   }, [recordId])
 
   const set = (key, value) => {
-    setValues((current) => ({ ...current, [key]: value }))
+    // Al desmarcar la orden de producción, las casillas que dependen de ella vuelven a apagado
+    const off = key === 'in_production_order' && !value ? Object.fromEntries(config.toggles.filter((toggle) => toggle.resetOff).map((toggle) => [toggle.key, false])) : {}
+    setValues((current) => ({ ...current, ...off, [key]: value }))
     const settingKey = key === 'flow' ? config.flowKey : key
     setErrors((current) => {
       const next = { ...current, [key]: undefined, [`settings.${settingKey}`]: undefined }

@@ -3,17 +3,15 @@ import { Text, View } from 'react-native'
 import Feather from '@expo/vector-icons/Feather'
 import { useStyles, useTheme } from '../../theme/ThemeContext'
 import { font } from '../../theme/fonts'
-import { cardShadow, radius } from '../../theme/layout'
+import { radius } from '../../theme/layout'
 import Avatar from '../../components/Avatar'
 import PressableScale from '../../components/PressableScale'
 import StatusPill from '../../components/StatusPill'
-import ActionSheet from '../../components/ActionSheet'
-import CardHead from './CardHead'
-import SearchInput from '../../components/SearchInput'
-import { busyMembers, matchesWords, replacementOf } from './workstationModel'
+import CollapsibleCard from './CollapsibleCard'
+import SearchResults from './SearchResults'
+import { busyMembers, pendingReplacements, replacementOf } from './workstationModel'
 
 const makeStyles = (t) => ({
-  card: { backgroundColor: t.surface, borderRadius: radius.lg, padding: 16, gap: 14, ...cardShadow },
   label: { fontFamily: font.poppinsSemi, fontSize: 11, letterSpacing: 0.8, color: t.textMuted },
   empty: { fontFamily: font.inter, fontSize: 13, color: t.textMuted, lineHeight: 19 },
   list: { gap: 8 },
@@ -50,27 +48,34 @@ const makeStyles = (t) => ({
   checkOn: { backgroundColor: t.blue, borderColor: t.blue },
 })
 
+const personText = (employee) => `${employee.name} ${employee.workstation ?? ''}`
+
+const CountPill = ({ count }) => <StatusPill label={`${count} ${count === 1 ? 'persona' : 'personas'}`} tone={count ? 'info' : 'danger'} />
+
 /**
  * Grupo de trabajo para iniciar (bloque GRUPO DE TRABAJO de la web): los empleados del puesto van marcados y se pueden
  * retirar con un toque; los ocupados en otro trabajo no se pueden elegir; los de otros puestos del mismo proceso
- * (`borrowable`) se agregan de refuerzo. El backend valida la capacidad de la regla según cuántos son.
+ * (`borrowable`) se buscan por nombre o puesto y se agregan de refuerzo. El backend valida la capacidad de la regla
+ * según cuántos son. Va en acordeón: cerrado, salvo que falte decidir algo del grupo (`attention`, un ocupado por
+ * reemplazar o nadie para trabajar).
  */
-const EmployeePicker = ({ scanned, removed, added, onToggle, replacements = {}, onReplace, busy }) => {
+const EmployeePicker = ({ scanned, removed, added, onToggle, replacements = {}, onReplace, busy, attention = false }) => {
   const styles = useStyles(makeStyles)
   const { theme } = useTheme()
   const own = scanned?.employees ?? []
   const busyOnes = scanned?.busy_employees ?? []
   const borrowable = scanned?.borrowable ?? []
   const programmed = !!scanned?.programmed
-  // Programado: se elige quién reemplaza a cada ocupado; los libres ya elegidos no se repiten
+  // Programado: ocupado (id) al que se le está buscando reemplazo; los libres ya elegidos no se repiten
   const [replacing, setReplacing] = useState(null)
-  // Refuerzo: búsqueda por nombre o puesto (como el selector de la web)
-  const [search, setSearch] = useState('')
   const busyGroup = busyMembers(scanned)
   const chosen = busyGroup.map((employee) => replacementOf(scanned, replacements, employee)).filter(Boolean)
   const count = programmed
     ? own.length - busyGroup.length + chosen.length
     : own.filter((employee) => !removed.includes(employee.id)).length + added.length
+
+  const reinforcements = borrowable.filter((employee) => added.includes(employee.id))
+  const free = (scanned?.replacements ?? []).filter((option) => !chosen.some((item) => item.id === option.id))
 
   const person = (employee, selected, disabled, sub, onPress, key) => (
     <PressableScale
@@ -114,12 +119,45 @@ const EmployeePicker = ({ scanned, removed, added, onToggle, replacements = {}, 
         {replacement ? (
           person(replacement, true, false, `${replacement.workstation ?? ''} · en lugar de ${employee.name} (toca para quitar)`, () => onReplace(employee, null), `rep-${employee.id}`)
         ) : (
-          <PressableScale scaleTo={0.98} style={styles.replaceBtn} disabled={busy} onPress={() => setReplacing(employee)} accessibilityRole="button">
-            <Feather name="user-plus" size={18} color={theme.navyText} />
-            <Text style={styles.replaceText} numberOfLines={1}>
-              {`En lugar de ${employee.name}...`}
-            </Text>
-          </PressableScale>
+          <>
+            <PressableScale
+              scaleTo={0.98}
+              style={styles.replaceBtn}
+              disabled={busy}
+              onPress={() => setReplacing((current) => (current === employee.id ? null : employee.id))}
+              accessibilityRole="button"
+              accessibilityState={{ expanded: replacing === employee.id }}
+            >
+              <Feather name="user-plus" size={18} color={theme.navyText} />
+              <Text style={styles.replaceText} numberOfLines={1}>
+                {`En lugar de ${employee.name}...`}
+              </Text>
+            </PressableScale>
+            {replacing !== employee.id ? null : free.length ? (
+              <SearchResults
+                items={free}
+                textOf={personText}
+                min={3}
+                placeholder="Buscar persona libre..."
+                empty="Ninguna persona libre coincide con la búsqueda."
+                render={(option) =>
+                  person(
+                    option,
+                    false,
+                    false,
+                    option.workstation,
+                    () => {
+                      setReplacing(null)
+                      onReplace(employee, option.id)
+                    },
+                    `free-${option.id}`,
+                  )
+                }
+              />
+            ) : (
+              <Text style={styles.empty}>No hay personas libres en este momento.</Text>
+            )}
+          </>
         )}
       </View>
     )
@@ -128,15 +166,14 @@ const EmployeePicker = ({ scanned, removed, added, onToggle, replacements = {}, 
   const busyText = (employee) => `Ocupado${employee.busy_in ? ` en ${employee.busy_in}` : ''}`
 
   return (
-    <View style={styles.card}>
-      <CardHead
-        icon="users"
-        tint="purple"
-        title="Grupo de trabajo"
-        subtitle={programmed ? 'Grupo programado por el líder' : 'Toca a una persona para retirarla o sumarla'}
-        aside={<StatusPill label={`${count} ${count === 1 ? 'persona' : 'personas'}`} tone={count ? 'info' : 'danger'} />}
-      />
-
+    <CollapsibleCard
+      icon="users"
+      tint="purple"
+      title="Grupo de trabajo"
+      subtitle={programmed ? 'Grupo programado por el líder' : 'Toca a una persona para retirarla o sumarla'}
+      aside={<CountPill count={count} />}
+      startOpen={attention || !count || pendingReplacements(scanned, replacements).length > 0}
+    >
       {!own.length && !busyOnes.length ? (
         <Text style={styles.empty}>No hay empleados asociados a este puesto.</Text>
       ) : (
@@ -153,35 +190,56 @@ const EmployeePicker = ({ scanned, removed, added, onToggle, replacements = {}, 
       {!programmed && borrowable.length ? (
         <>
           <Text style={styles.label}>REFUERZO DE OTROS PUESTOS</Text>
-          {borrowable.length > 5 ? <SearchInput placeholder="Buscar persona de otro puesto..." delay={150} onSearch={setSearch} /> : null}
-          <View style={styles.list}>
-            {borrowable.filter((employee) => matchesWords(`${employee.name} ${employee.workstation ?? ''}`, search)).map((employee) =>
+          {reinforcements.length ? (
+            <View style={styles.list}>
+              {reinforcements.map((employee) => person(employee, true, false, employee.workstation, () => onToggle(employee, true), `added-${employee.id}`))}
+            </View>
+          ) : null}
+          <SearchResults
+            items={borrowable.filter((employee) => !added.includes(employee.id))}
+            textOf={personText}
+            min={3}
+            placeholder="Buscar persona de otro puesto..."
+            empty="Ninguna persona de otro puesto coincide con la búsqueda."
+            render={(employee) =>
               person(
                 employee,
-                added.includes(employee.id),
+                false,
                 !!employee.busy,
                 employee.busy ? busyText(employee) : employee.workstation,
                 () => onToggle(employee, true),
                 `borrow-${employee.id}`,
-              ),
-            )}
-          </View>
+              )
+            }
+          />
         </>
       ) : null}
-      <ActionSheet
-        visible={!!replacing}
-        onClose={() => setReplacing(null)}
-        title={replacing ? `En lugar de ${replacing.name}` : ''}
-        subtitle={(scanned?.replacements ?? []).length ? 'Personas libres del proceso' : 'No hay personas libres en este momento'}
-        actions={(scanned?.replacements ?? [])
-          .filter((option) => !chosen.some((item) => item.id === option.id))
-          .map((option) => ({
-            icon: 'user',
-            label: `${option.name} · ${option.workstation ?? ''}`,
-            onPress: () => onReplace(replacing, option.id),
-          }))}
-      />
-    </View>
+    </CollapsibleCard>
+  )
+}
+
+/** Grupo de trabajo del trabajo en curso (acordeón cerrado): quiénes trabajan y de qué puesto son. */
+export const TeamCard = ({ employees, stationName }) => {
+  const styles = useStyles(makeStyles)
+  if (!employees?.length) return null
+  return (
+    <CollapsibleCard icon="users" tint="purple" title="Grupo de trabajo" aside={<CountPill count={employees.length} />}>
+      <View style={styles.list}>
+        {employees.map((employee) => (
+          <View key={employee.id} style={styles.person}>
+            <Avatar name={employee.name} size={36} />
+            <View style={styles.personBody}>
+              <Text style={styles.personName} numberOfLines={1}>
+                {employee.name}
+              </Text>
+              <Text style={styles.personSub} numberOfLines={1}>
+                {employee.borrowed_from ? `Refuerzo de ${employee.borrowed_from}` : (stationName ?? '')}
+              </Text>
+            </View>
+          </View>
+        ))}
+      </View>
+    </CollapsibleCard>
   )
 }
 

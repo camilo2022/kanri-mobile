@@ -5,6 +5,8 @@ import { font } from '../../theme/fonts'
 import { cardShadow, radius } from '../../theme/layout'
 import HeroCard, { HeroChip, HeroText } from '../../components/HeroCard'
 import IconBadge from '../../components/IconBadge'
+import StatusPill from '../../components/StatusPill'
+import CollapsibleCard from './CollapsibleCard'
 import { CapacityNotice } from './ExtraPanels'
 import { durationParts, personas, stopSecondsOf, unitMinutes } from './workstationMetrics'
 import {
@@ -420,20 +422,13 @@ export const RuleCard = ({ current, info, capacity, work, now, stopSeconds = 0 }
   )
 }
 
-/**
- * Trabajo en curso (Create.js de la web): franja de parada abierta (programada, automática o no programada, con su
- * reloj), tiempo trabajando (sin paradas) y tiempo en paradas, aviso de fin de turno, grupo de trabajo y paradas.
- */
-export const WorkCard = ({ work, shift, now, busy, onEndStop, stationName }) => {
+/** Trabajo en curso: solo el tiempo trabajando (sin paradas) y el tiempo en paradas, con segundos, y el fin de turno. */
+export const WorkCard = ({ work, now }) => {
   const styles = useStyles(makeStyles)
   const openStop = activeOpenStop(work, now)
-  const stops = workStops(shift, work)
-  const elapsed = (now - toDate(work.start)) / 1000
   const stopSeconds = stopSecondsOf(work, now)
-  const worked = Math.max(0, elapsed - stopSeconds)
+  const worked = Math.max(0, (now - toDate(work.start)) / 1000 - stopSeconds)
   const shiftOver = !!work.shift_end && now >= toDate(work.shift_end)
-  const programmed = openStop?.type === 'programmed'
-  const stopTitle = programmed ? 'PARADA PROGRAMADA' : openStop?.automatic ? 'PARADA AUTOMÁTICA' : 'EN PARADA'
 
   return (
     <View style={styles.card}>
@@ -442,88 +437,84 @@ export const WorkCard = ({ work, shift, now, busy, onEndStop, stationName }) => 
         <Text style={styles.section}>TRABAJO EN CURSO</Text>
       </View>
 
-      {openStop ? (
-        <View style={styles.stopBanner}>
-          <View style={styles.row}>
-            <Feather name="pause-circle" size={26} color="#856404" />
-            <View style={{ flex: 1 }}>
-              <Text style={styles.label}>{stopTitle}</Text>
-              <Text style={styles.strong}>{openStop.name}</Text>
-              <Text style={styles.small}>
-                Desde las {formatDateTime(openStop.start)}
-                {programmed ? ` · termina sola a las ${formatDateTime(openStop.end)}` : ''}
-                {openStop.automatic ? ` · se quita sola cuando ${work.units_limit?.from ?? 'el otro puesto'} suelte unidades` : ''}
-                {' · '}No se puede finalizar el trabajo en parada.
-              </Text>
-            </View>
-          </View>
-          <Text style={styles.stopClock}>
-            {programmed && openStop.end ? formatClock(Math.max(0, toDate(openStop.end) - now) / 1000) : formatClock((now - toDate(openStop.start)) / 1000)}
-          </Text>
-          {!programmed && !openStop.automatic ? (
-            <Pressable
-              style={({ pressed }) => [styles.endBtn, (busy || pressed) && { opacity: 0.85 }]}
-              onPress={onEndStop}
-              disabled={busy}
-              accessibilityRole="button"
-            >
-              <Feather name="play" size={16} color="#fff" />
-              <Text style={styles.endBtnText}>Terminar parada</Text>
-            </Pressable>
-          ) : null}
-        </View>
-      ) : null}
-
       {!openStop && shiftOver ? (
         <Notice icon="clock" text={`El turno terminó a las ${formatDateTime(work.shift_end)}. Finaliza el trabajo: el cierre oficial queda a esa hora.`} />
       ) : null}
 
       <View style={styles.grid}>
         <View style={styles.stat}>
-          <Text style={styles.label}>{openStop ? `EN PAUSA · ${String(openStop.name).toUpperCase()}` : 'TIEMPO TRABAJANDO'}</Text>
+          <Text style={styles.label}>{openStop ? 'EN PAUSA' : 'TIEMPO TRABAJANDO'}</Text>
           <Text style={styles.bigValue}>{formatClock(worked)}</Text>
-          <Text style={styles.small}>Desde las {formatDateTime(work.start)}</Text>
         </View>
         <View style={styles.stat}>
           <Text style={styles.label}>TIEMPO EN PARADAS</Text>
-          <Text style={styles.bigValue}>
-            {Math.round(stopSeconds / 60)}
-            <Text style={styles.unit}> min</Text>
-          </Text>
-          <Text style={styles.small}>{openStop ? `En curso: ${openStop.name}` : stops.length ? 'No cuentan como trabajo' : 'Sin paradas'}</Text>
+          <Text style={styles.bigValue}>{formatClock(stopSeconds)}</Text>
         </View>
-      </View>
-
-      {work.employees?.length ? (
-        <View>
-          <Text style={[styles.label, { marginBottom: 4 }]}>GRUPO DE TRABAJO</Text>
-          {work.employees.map((employee) => (
-            <View key={employee.id} style={styles.stopRow}>
-              <Text style={styles.stopName}>{employee.name}</Text>
-              <Text style={styles.small}>
-                {employee.borrowed_from ? `Refuerzo de ${String(employee.borrowed_from).toUpperCase()}` : String(stationName ?? '').toUpperCase()}
-              </Text>
-            </View>
-          ))}
-        </View>
-      ) : null}
-
-      <View>
-        <Text style={[styles.label, { marginBottom: 4 }]}>PARADAS</Text>
-        {stops.length ? (
-          stops.map((stop, index) => (
-            <View key={`${stop.type}-${stop.stop_id}-${index}`} style={styles.stopRow}>
-              <Text style={styles.stopName}>{stop.name}</Text>
-              <Text style={styles.small}>
-                {stop.type === 'programmed' ? 'Programada' : 'No programada'} · {formatDateTime(stop.start)} a{' '}
-                {stop.end ? formatDateTime(stop.end) : 'En curso'}
-              </Text>
-            </View>
-          ))
-        ) : (
-          <Text style={styles.small}>No hay paradas. Si algo detiene el trabajo, toca «Registrar parada».</Text>
-        )}
       </View>
     </View>
+  )
+}
+
+/**
+ * Parada en curso (programada, automática o no programada) con su reloj y «Terminar parada». Va entre «Esta
+ * referencia» y las unidades, donde se está trabajando.
+ */
+export const StopBanner = ({ work, now, busy, onEndStop }) => {
+  const styles = useStyles(makeStyles)
+  const openStop = activeOpenStop(work, now)
+  if (!openStop) return null
+  const programmed = openStop.type === 'programmed'
+  const title = programmed ? 'PARADA PROGRAMADA' : openStop.automatic ? 'PARADA AUTOMÁTICA' : 'EN PARADA'
+  return (
+    <View style={styles.stopBanner}>
+      <View style={styles.row}>
+        <Feather name="pause-circle" size={26} color="#856404" />
+        <View style={{ flex: 1 }}>
+          <Text style={styles.label}>{title}</Text>
+          <Text style={styles.strong}>{openStop.name}</Text>
+          <Text style={styles.small}>
+            Desde las {formatDateTime(openStop.start)}
+            {programmed ? ` · termina sola a las ${formatDateTime(openStop.end)}` : ''}
+            {openStop.automatic ? ` · se quita sola cuando ${work.units_limit?.from ?? 'el otro puesto'} suelte unidades` : ''}
+            {' · '}No se puede finalizar el trabajo en parada.
+          </Text>
+        </View>
+      </View>
+      <Text style={styles.stopClock}>
+        {programmed && openStop.end ? formatClock(Math.max(0, toDate(openStop.end) - now) / 1000) : formatClock((now - toDate(openStop.start)) / 1000)}
+      </Text>
+      {!programmed && !openStop.automatic ? (
+        <Pressable
+          style={({ pressed }) => [styles.endBtn, (busy || pressed) && { opacity: 0.85 }]}
+          onPress={onEndStop}
+          disabled={busy}
+          accessibilityRole="button"
+        >
+          <Feather name="play" size={16} color="#fff" />
+          <Text style={styles.endBtnText}>Terminar parada</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  )
+}
+
+/** Paradas del trabajo en curso (acordeón): cada una con su tipo, inicio y fin. */
+export const StopsCard = ({ work, shift }) => {
+  const styles = useStyles(makeStyles)
+  const stops = workStops(shift, work)
+  if (!stops.length) return null
+  return (
+    <CollapsibleCard icon="pause-circle" tint="amber" title="Paradas" aside={<StatusPill label={String(stops.length)} tone="warning" />}>
+      <View>
+        {stops.map((stop, index) => (
+          <View key={`${stop.type}-${stop.stop_id}-${index}`} style={styles.stopRow}>
+            <Text style={styles.stopName}>{stop.name}</Text>
+            <Text style={styles.small}>
+              {stop.type === 'programmed' ? 'Programada' : 'No programada'} · {formatDateTime(stop.start)} a {stop.end ? formatDateTime(stop.end) : 'En curso'}
+            </Text>
+          </View>
+        ))}
+      </View>
+    </CollapsibleCard>
   )
 }

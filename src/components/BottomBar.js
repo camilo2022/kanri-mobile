@@ -9,6 +9,7 @@ import PressableScale from './PressableScale'
 import useKeyboard from '../hooks/useKeyboard'
 import { confirmLeave } from '../hooks/useDiscardGuard'
 import { useNotifications } from '../context/NotificationsContext'
+import { useChrome } from '../context/ChromeContext'
 import { navInsetOf } from '../theme/layout'
 
 const LOGO = require('../../assets/logo-b.png')
@@ -26,7 +27,8 @@ const PILL_WIDTH = 56 // ancho de la pastilla del acceso activo (solo el icono, 
  * "Neumorphism": una barra del mismo color del fondo que parece levantada de él por dos sombras suaves (una clara
  * arriba a la izquierda y una oscura abajo a la derecha). Solo íconos de contorno, sin nombres; el acceso activo queda
  * dentro de una pastilla hundida con su icono en el azul de la marca, siempre en el centro de su espacio. Va FLOTANDO sobre el contenido (posición absoluta
- * en `(app)/_layout.js`), no le quita espacio a la pantalla. Se oculta mientras el teclado está abierto.
+ * en `(app)/_layout.js`), no le quita espacio a la pantalla. Se oculta mientras el teclado está abierto
+ * y en las pantallas que lo piden con `useHiddenNav` (registrar trabajo y el escáner).
  *
  * Las dos sombras necesitan dos capas (una vista solo dibuja una sombra). En Android solo se ve la oscura (elevation).
  * Notificaciones aún no tiene contenido ni ruta propia (/notifications muestra "Próximamente"). La auditoría ya no tiene acceso aquí:
@@ -122,7 +124,9 @@ const BottomBar = () => {
   const keyboardOpen = useKeyboard().open
   const { unread } = useNotifications()
 
-  if (keyboardOpen) return null
+  const { navHidden } = useChrome()
+
+  if (keyboardOpen || navHidden) return null
 
   // El logo B (Inicio) va en la mitad del menú
   const keys = ['menu', 'dashboard', 'notifications', 'profile']

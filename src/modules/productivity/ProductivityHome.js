@@ -3,6 +3,7 @@ import { RefreshControl, ScrollView, Text, View } from 'react-native'
 import Spinner from '../../components/Spinner'
 import { useFocusEffect, useRouter } from 'expo-router'
 import Feather from '@expo/vector-icons/Feather'
+import Ionicons from '@expo/vector-icons/Ionicons'
 import { useAuth } from '../../context/AuthContext'
 import { useConfirm } from '../../context/ConfirmContext'
 import { useToast } from '../../context/ToastContext'
@@ -10,6 +11,8 @@ import { usePageAction } from '../../context/ChromeContext'
 import ProductivityService from '../../services/productivity.service'
 import { open } from '../../navigation/params'
 import { processesService } from '../../services/processes.service'
+import WorkstationService from '../../services/workstation.service'
+import { MY_WORKSTATIONS_PATH } from '../../utils/homePath'
 import { useStyles, useTheme } from '../../theme/ThemeContext'
 import { font } from '../../theme/fonts'
 import { cardShadow, radius, NAV_SPACE } from '../../theme/layout'
@@ -18,6 +21,7 @@ import Button from '../../components/Button'
 import EmptyState from '../../components/EmptyState'
 import Fab from '../../components/Fab'
 import IconBadge from '../../components/IconBadge'
+import ListRow from '../../components/ListRow'
 import PageCard from '../../components/PageCard'
 import PressableScale from '../../components/PressableScale'
 import Pagination from '../../components/Pagination'
@@ -27,12 +31,33 @@ import { DateField, SelectField } from '../../components/forms'
 import { formatDuration, formatNumber, formatPercent, formatTime, complianceTone, shiftTone } from './format'
 import { withShiftData } from './shiftModel'
 import { errorMessage } from './scheduleModel'
+import { referenceLabel } from '../dashboards/shiftDashboard'
+import WorkstationScanner from '../workstation/WorkstationScanner'
+import { workstationTokenFromText } from '../workstation/workstationModel'
 
 // Los turnos cuelgan de un proceso: así lo espera el backend en model_type
 const MODEL_TYPE = 'App\\Models\\Process'
 
+// Permisos con los que el backend entrega los procesos del usuario en esta pantalla
+const PROCESS_PERMISSIONS = ['productivity.all', 'productivity.store', 'productivity.update']
+
+const SCAN_HELP = 'Escanear otro puesto de trabajo'
+
 const makeStyles = (t) => ({
   scroll: { paddingHorizontal: 12, paddingBottom: 110 + NAV_SPACE, gap: 12 },
+  // Franjas de la entrada: título en mayúsculas pequeñas grises y una línea fina
+  strip: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 6 },
+  stripText: { fontFamily: font.poppinsSemi, fontSize: 11, letterSpacing: 1, color: t.gray500 },
+  stripLine: { flex: 1, height: 1, backgroundColor: t.border },
+  workRow: { flexDirection: 'row', alignItems: 'stretch', gap: 10 },
+  workCard: { flex: 1, minHeight: 76, flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: t.navy, borderRadius: radius.card, padding: 16, ...cardShadow },
+  workBody: { flex: 1, gap: 2 },
+  workLabel: { fontFamily: font.inter, fontSize: 12, color: t.onBrandMuted },
+  workName: { fontFamily: font.montserratBold, fontSize: 16, color: t.onBrand },
+  workPath: { fontFamily: font.inter, fontSize: 13, color: t.onBrandMuted },
+  workLoading: { flex: 1, minHeight: 76, alignItems: 'center', justifyContent: 'center' },
+  scanButton: { width: 76, minHeight: 76, alignItems: 'center', justifyContent: 'center', backgroundColor: t.surface, borderRadius: radius.card, borderWidth: 1, borderColor: t.border, ...cardShadow },
+  runningStart: { fontFamily: font.inter, fontSize: 13, color: t.textMuted },
   intro: { fontFamily: font.inter, fontSize: 13, color: t.textMuted, marginBottom: 14 },
   placeholderBox: { alignItems: 'center', paddingVertical: 36, gap: 10 },
   placeholderTitle: { fontFamily: font.montserratBold, fontSize: 15, color: t.textEmphasis, textAlign: 'center' },
@@ -63,10 +88,26 @@ const makeStyles = (t) => ({
   emptyText: { fontFamily: font.inter, fontSize: 14, color: t.textMuted, textAlign: 'center' },
 })
 
+const Strip = ({ title }) => {
+  const styles = useStyles(makeStyles)
+  return (
+    <View style={styles.strip}>
+      <Text style={styles.stripText} accessibilityRole="header" accessibilityLabel={title}>
+        {title.toUpperCase()}
+      </Text>
+      <View style={styles.stripLine} />
+    </View>
+  )
+}
+
 /**
- * Gestión de productividad (Productivity.js de la web): se elige un proceso, se ven sus turnos y, por cada turno,
- * una hoja de acciones con Ver registros de trabajo, Editar y Desactivar/Activar. El botón "+" programa un turno.
- * El puesto de trabajo con QR es otra pantalla (/productivity/workstation).
+ * Entrada a Productividad (Productivity.js de la web), con hasta tres franjas:
+ * - Registrar mi trabajo (permiso productivity.workstation): su puesto fijo y el lector de QR para entrar a otro.
+ * - Trabajos en curso: los que tiene iniciados, en su puesto o prestado en otro.
+ * - Gestionar un proceso: se elige uno de sus procesos, se ven sus turnos y, por cada turno, una hoja de acciones con Ver
+ *   registros de trabajo, Editar y Desactivar/Activar. El botón "+" programa un turno.
+ * Con un proceso elegido no aparece el puesto. Nunca entra sola a un puesto: la vista del puesto es otra pantalla
+ * (/productivity/workstation) y siempre se abre con un toque.
  */
 const ProductivityHome = () => {
   const router = useRouter()
@@ -76,7 +117,8 @@ const ProductivityHome = () => {
   const { theme } = useTheme()
   const { can } = useAuth()
 
-  const [processes, setProcesses] = useState(null)
+  // null = cargando; sin permiso para gestionarlos no se piden (el backend respondería 403) y la lista queda vacía
+  const [processes, setProcesses] = useState(() => (PROCESS_PERMISSIONS.some(can) ? null : []))
   const [processId, setProcessId] = useState(null)
   const [process, setProcess] = useState(null)
   const [loadingProcess, setLoadingProcess] = useState(false)
@@ -94,7 +136,35 @@ const ProductivityHome = () => {
     setPaging((current) => ({ ...current, page: 1 }))
   }
 
-  usePageAction('Eficiencia')
+  // Puesto fijo (own) y trabajos en curso (running) del usuario; null = todavía cargando
+  const canWork = can('productivity.workstation')
+  const [work, setWork] = useState(null)
+  const [scanning, setScanning] = useState(false)
+
+  usePageAction(scanning ? 'Escanear puesto de trabajo' : 'Eficiencia')
+
+  const workRequest = useRef(0)
+  const loadWork = useCallback(async () => {
+    if (!canWork) return
+    const current = ++workRequest.current
+    const response = await WorkstationService.mine()
+    if (current !== workRequest.current) return
+    if (response.success) {
+      setWork({ own: response.data.own, running: response.data.running })
+      return
+    }
+    setWork((previous) => previous ?? { own: [], running: [] })
+    toast.error(errorMessage(response.error, 'No se pudieron cargar tus puestos'))
+  }, [canWork, toast])
+
+  // Al abrir y al volver de la vista del puesto: pudo iniciar o terminar un trabajo
+  useFocusEffect(
+    useCallback(() => {
+      loadWork()
+    }, [loadWork]),
+  )
+
+  const openWorkstation = (token) => router.push({ pathname: '/productivity/workstation', params: { token } })
 
   // Solo cuenta la última petición: si se cambia de proceso mientras llega otra respuesta, se descarta la vieja
   const request = useRef(0)
@@ -134,10 +204,11 @@ const ProductivityHome = () => {
     [toast, dates, paging],
   )
 
-  // Procesos con orden de producción (los que tienen turnos), una sola vez al abrir la pantalla
+  // Procesos del usuario con orden de producción (los que tienen turnos), una sola vez al abrir la pantalla
   useEffect(() => {
+    if (!PROCESS_PERMISSIONS.some(can)) return
     processesService
-      .all({ in_production_order: true })
+      .all({ in_production_order: 1, assigned: 1 })
       .then((response) => setProcesses((response.data?.processes ?? []).map((item) => ({ label: item.name, value: item.id }))))
       .catch((error) => {
         setProcesses([])
@@ -219,7 +290,7 @@ const ProductivityHome = () => {
             {
               icon: 'layout',
               label: 'Tablero del turno',
-              disabled: !can('productivity.find'),
+              disabled: !can('productivity.productivity_details.all'),
               onPress: () => open(router, '/productivity/board', { id: row.id, processName: process?.name }),
             },
           ]
@@ -227,7 +298,7 @@ const ProductivityHome = () => {
       {
         icon: 'eye',
         label: 'Ver registros de trabajo',
-        disabled: !can('productivity.find'),
+        disabled: !can('productivity.productivity_details.all'),
         onPress: () => open(router, '/productivity/work-logs/view', { id: row.id }),
       },
       // Programación: procesos por unidades o por lotes (Corte se programa en cadena), turno activo y no terminado
@@ -237,7 +308,7 @@ const ProductivityHome = () => {
             {
               icon: 'calendar',
               label: 'Programación del turno',
-              disabled: !can('productivity.store'),
+              disabled: !can('productivity.productivity_details.store'),
               onPress: () => open(router, '/productivity/schedule', { id: row.id, shift: row, processName: process?.name }),
             },
           ]
@@ -312,6 +383,26 @@ const ProductivityHome = () => {
     )
   }
 
+  const own = work?.own ?? []
+  const running = work?.running ?? []
+  const single = own.length === 1 ? own[0] : null
+  // Quien registra trabajo y no tiene procesos solo ve las franjas de trabajo
+  const showProcesses = !canWork || (processes ?? []).length > 0
+
+  if (scanning) {
+    return (
+      <WorkstationScanner
+        target="el puesto"
+        accept={(text) => (workstationTokenFromText(text).token ? null : 'Ese código no es de un puesto de trabajo.')}
+        onScan={(text) => {
+          setScanning(false)
+          openWorkstation(workstationTokenFromText(text).token)
+        }}
+        onCancel={() => setScanning(false)}
+      />
+    )
+  }
+
   return (
     <View style={{ flex: 1 }}>
       <ScrollView
@@ -321,33 +412,89 @@ const ProductivityHome = () => {
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
-            onRefresh={() => {
+            onRefresh={async () => {
+              setRefreshing(true)
               if (!processId) {
+                await loadWork()
                 setRefreshing(false)
                 return
               }
-              setRefreshing(true)
               loadShifts(processId, { silent: true })
             }}
           />
         }
       >
-        <PageCard>
-          <Text style={styles.intro}>Selecciona el proceso del que deseas consultar sus registros de eficiencia.</Text>
-          <SelectField
-            icon="folder"
-            label="Proceso"
-            options={processes ?? []}
-            value={processId}
-            onChange={chooseProcess}
-            placeholder={processes === null ? 'Cargando procesos...' : 'Seleccionar proceso...'}
-          />
-          {can('productivity.workstation') ? (
-            <Button variant="primary" icon="camera" title="Escanear QR del puesto" onPress={() => router.push('/productivity/workstation')} />
-          ) : null}
-        </PageCard>
+        {canWork && !processId ? (
+          <>
+            <Strip title="Registrar mi trabajo" />
+            <View style={styles.workRow}>
+              {work === null ? (
+                <View style={styles.workLoading}>
+                  <Spinner />
+                </View>
+              ) : own.length ? (
+                <PressableScale
+                  style={styles.workCard}
+                  onPress={() => (single ? openWorkstation(single.token) : router.push(MY_WORKSTATIONS_PATH))}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Mi puesto de trabajo: ${single ? single.name : 'elegir puesto'}`}
+                >
+                  <Feather name="tool" size={24} color={theme.onBrand} />
+                  <View style={styles.workBody}>
+                    <Text style={styles.workLabel}>Mi puesto de trabajo</Text>
+                    <Text style={styles.workName}>{single ? single.name : 'Elegir puesto'}</Text>
+                    {single?.path ? <Text style={styles.workPath}>{single.path}</Text> : null}
+                  </View>
+                </PressableScale>
+              ) : null}
+              {/* Solo ícono: la ayuda se lee con el lector de pantalla o dejando el dedo sobre el botón */}
+              <PressableScale
+                style={styles.scanButton}
+                onPress={() => setScanning(true)}
+                onLongPress={() => toast.info(SCAN_HELP)}
+                accessibilityRole="button"
+                accessibilityLabel={SCAN_HELP}
+              >
+                <Ionicons name="qr-code-outline" size={30} color={theme.navyText} />
+              </PressableScale>
+            </View>
 
-        {!processId ? (
+            {running.length ? <Strip title="Trabajos en curso" /> : null}
+            {running.map((item) => (
+              <ListRow
+                key={item.productivity_detail_id}
+                icon="play-circle"
+                tint="green"
+                title={referenceLabel(item.production_order)}
+                subtitle={[item.path, item.name].filter(Boolean).join(' › ')}
+                right={<Button variant="success" size="sm" title="Continuar" onPress={() => openWorkstation(item.token)} />}
+              >
+                <Text style={styles.runningStart}>Desde las {item.start}</Text>
+              </ListRow>
+            ))}
+          </>
+        ) : null}
+
+        {showProcesses ? (
+          <>
+            {canWork && !processId ? <Strip title="Gestionar un proceso" /> : null}
+            <PageCard>
+              <Text style={styles.intro}>Selecciona el proceso del que deseas consultar sus registros de eficiencia.</Text>
+              {/* Con la X se quita el proceso y se vuelve a la entrada */}
+              <SelectField
+                icon="folder"
+                label="Proceso"
+                options={processes ?? []}
+                value={processId}
+                onChange={chooseProcess}
+                clearable
+                placeholder={processes === null ? 'Cargando procesos...' : 'Seleccionar proceso...'}
+              />
+            </PageCard>
+          </>
+        ) : null}
+
+        {!showProcesses ? null : !processId ? (
           <EmptyState icon="folder" title="Ningún proceso seleccionado" text="Elige un proceso para comenzar la gestión." />
         ) : loadingProcess || !process ? (
           <View style={styles.center}>

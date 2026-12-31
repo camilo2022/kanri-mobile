@@ -15,6 +15,8 @@ let sequence = 0
 
 export const ChromeProvider = ({ children }) => {
   const [entries, setEntries] = useState([])
+  // Pantallas enfocadas que piden ocultar el menú de abajo
+  const [navHiders, setNavHiders] = useState([])
   const api = useMemo(
     () => ({
       put: (id, action) =>
@@ -25,6 +27,8 @@ export const ChromeProvider = ({ children }) => {
         }),
       update: (id, action) =>
         setEntries((list) => (list.some((entry) => entry.id === id && entry.action !== action) ? list.map((entry) => (entry.id === id ? { id, action } : entry)) : list)),
+      hideNav: (id) => setNavHiders((list) => (list.includes(id) ? list : [...list, id])),
+      showNav: (id) => setNavHiders((list) => (list.includes(id) ? list.filter((item) => item !== id) : list)),
       remove: (id) => setEntries((list) => (list.some((entry) => entry.id === id) ? list.filter((entry) => entry.id !== id) : list)),
     }),
     [],
@@ -36,11 +40,24 @@ export const ChromeProvider = ({ children }) => {
     })
     return top?.action ?? null
   }, [entries])
-  const value = useMemo(() => ({ action, ...api }), [action, api])
+  const navHidden = navHiders.length > 0
+  const value = useMemo(() => ({ action, navHidden, ...api }), [action, navHidden, api])
   return <ChromeContext.Provider value={value}>{children}</ChromeContext.Provider>
 }
 
 export const useChrome = () => useContext(ChromeContext)
+
+/** Oculta el menú fijo de abajo mientras la pantalla que lo usa está montada y enfocada (escáner, registrar trabajo). */
+export const useHiddenNav = () => {
+  const { hideNav, showNav } = useChrome()
+  const [id] = useState(() => ++sequence)
+  useFocusEffect(
+    useCallback(() => {
+      hideNav(id)
+      return () => showNav(id)
+    }, [id, hideNav, showNav]),
+  )
+}
 
 /** Fija la acción de la página mientras la pantalla está enfocada: `usePageAction('Listar Bancos')`. */
 export const usePageAction = (action) => {

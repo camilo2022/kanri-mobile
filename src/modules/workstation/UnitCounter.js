@@ -11,17 +11,16 @@ import { activeOpenStop, formatNumber, toDate } from './workstationModel'
 
 const makeStyles = (t) => ({
   card: { backgroundColor: t.surface, borderRadius: radius.lg, padding: 16, gap: 14, ...cardShadow },
-  counter: { alignItems: 'center', gap: 2, paddingVertical: 4 },
-  produced: { fontFamily: font.montserratXBold, fontSize: 48, color: t.textEmphasis, letterSpacing: -1 },
   producedLabel: { fontFamily: font.inter, fontSize: 13, color: t.textMuted },
-  buttons: { flexDirection: 'row', gap: 12 },
-  plusWrap: { flex: 2, borderRadius: radius.lg, ...brandShadow },
-  plus: { minHeight: 76, borderRadius: radius.lg, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8, overflow: 'hidden' },
-  plusText: { fontFamily: font.montserratXBold, fontSize: 30, color: t.onBrand },
+  buttons: { gap: 12 },
+  plusWrap: { borderRadius: radius.lg, ...brandShadow },
+  plus: { minHeight: 140, borderRadius: radius.lg, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8, overflow: 'hidden' },
+  plusText: { fontFamily: font.montserratXBold, fontSize: 56, color: t.onBrand },
   minus: {
-    flex: 1,
-    minHeight: 76,
-    borderRadius: radius.lg,
+    alignSelf: 'flex-end',
+    minWidth: 96,
+    minHeight: 48,
+    borderRadius: radius.button,
     borderWidth: 1.5,
     borderColor: t.borderStrong,
     backgroundColor: t.surfaceAlt,
@@ -52,7 +51,7 @@ const makeStyles = (t) => ({
 /**
  * Contador de unidades del trabajo en curso en procesos medidos por unidades (panel de +1 de la web): +1 suma en el
  * contador del lote y en el registro; −1 quita la última unidad de este registro. Los puestos que digitan el total al
- * finalizar (total_at_finish) solo ven el aviso. Abajo, el avance de cada destino del lote (el que se está llenando
+ * finalizar (total_at_finish) solo ven el aviso. Cuántas llevan se ve arriba, en «Esta referencia» (HourCard). Abajo, el avance de cada destino del lote (el que se está llenando
  * va marcado). Se puede tocar +1 varias veces seguidas: los toques se envían en cola; si uno falla, `tapError` lo dice.
  */
 // Un puesto del +1 todavía suma si su lote no está completo y el puesto anterior le ha soltado unidades
@@ -115,11 +114,6 @@ const UnitCounter = ({ work, now, busy, onPlus, onMinus, tapError, quota: quotaP
         </Text>
       ) : null}
 
-      <View style={styles.counter}>
-        <Text style={styles.produced}>{formatNumber(work.produced)}</Text>
-        <Text style={styles.producedLabel}>{Number(work.produced) === 1 ? 'unidad hecha' : 'unidades hechas'}</Text>
-      </View>
-
       {work.total_at_finish ? (
         <View style={styles.notice}>
           <Feather name="info" size={16} color={theme.warningDark} style={{ marginTop: 2 }} />
@@ -135,7 +129,7 @@ const UnitCounter = ({ work, now, busy, onPlus, onMinus, tapError, quota: quotaP
             accessibilityLabel="Sumar una unidad"
           >
             <Gradient colors={theme.gradients.brand} direction="horizontal" style={styles.plus}>
-              <Feather name="plus" size={28} color={theme.onBrand} />
+              <Feather name="plus" size={48} color={theme.onBrand} />
               <Text style={styles.plusText}>1</Text>
             </Gradient>
           </PressableScale>

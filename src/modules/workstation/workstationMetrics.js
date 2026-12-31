@@ -1,4 +1,4 @@
-// Capacidad de la regla, tiempo por persona, meta y estado de la hora de un puesto (cálculos de
+// Capacidad de la regla, tiempo por persona y meta de la referencia en curso de un puesto (cálculos de
 // kanri-frontend/src/views/pages/productivity/productivityDetails/Create.js). Lógica pura, sin React.
 // Si cambian allá, cámbialos aquí.
 
@@ -103,15 +103,13 @@ export const stopSecondsOf = (work, now) =>
     return from ? total + Math.max(0, (to - from) / 1000) : total
   }, 0)
 
-const HOUR_MS = 3600000
-
 export const HOUR_MESSAGES = {
-  done: '¡Meta de la hora cumplida!',
+  done: '¡Meta cumplida!',
   super: '¡Wow! Van por encima de la meta',
   high: '¡Ya casi! Están muy cerca',
   medium: '¡Van cerca, sigan así!',
   low: '¡Vamos, aún se puede!',
-  zero: 'Arrancó la hora: ¡a sumar!',
+  zero: 'Arrancó el trabajo: ¡a sumar!',
 }
 
 // Nivel de la carita según el avance: zero (sin datos), low (<70), medium (70-89), high (90-100), super (>100)
@@ -125,9 +123,11 @@ export const levelOf = (value) => {
 }
 
 /**
- * Meta por horas en punto (7:00 a 8:00, 8:00 a 9:00…): minutos de la hora que caen dentro del trabajo y del turno ×
- * personas ÷ minutos por unidad, menos lo que duren las paradas (una parada puede ser de parte de las personas, `people`).
- * Devuelve la hora en curso y la anterior, o null si el trabajo no trae `hour` (solo los procesos con +1).
+ * Meta de la referencia en curso: lo que ya debería llevar desde su inicio oficial hasta ahora (o hasta el fin del
+ * turno): tiempo trabajado × personas ÷ minutos por unidad, sin el tiempo de las paradas (una parada puede ser de parte
+ * de las personas, `people`). Crece con el reloj y es un entero: con decimal mayor que 0,5 sube y con 0,5 o menos baja.
+ * `percent` es lo hecho sobre esa meta, con hasta dos decimales (null mientras la meta sea 0); `progress`, lo mismo
+ * hasta 100 para la barra. Devuelve null si el trabajo no trae `hour` (solo los procesos con +1).
  */
 export const hourStatus = (work, stops, now) => {
   const hour = work?.hour
@@ -136,7 +136,6 @@ export const hourStatus = (work, stops, now) => {
   const shiftEnd = toDate(work.shift_end)?.getTime() ?? Infinity
   const standard = Number(hour.standard_minutes) || 0
   const people = Number(hour.people) || 1
-  const unitsAt = (hour.units_at ?? []).map((at) => toDate(at).getTime())
   const ranges = (stops ?? [])
     .filter((stop) => stop.start)
     .map((stop) => ({
@@ -144,26 +143,20 @@ export const hourStatus = (work, stops, now) => {
       to: stop.end ? toDate(stop.end).getTime() : now.getTime(),
       people: Number(stop.people) || null,
     }))
-  const block = (hourFrom) => {
-    const from = Math.max(hourFrom, start)
-    const to = Math.min(hourFrom + HOUR_MS, shiftEnd)
-    const minutes = Math.max(0, (to - from) / 60000 - deadPersonMinutes(ranges, people, from, to) / people)
-    return {
-      from: new Date(hourFrom),
-      to: new Date(hourFrom + HOUR_MS),
-      goal: standard > 0 ? Math.round((minutes * people) / standard) : 0,
-      units: unitsAt.filter((at) => at >= hourFrom && at < hourFrom + HOUR_MS).length,
-    }
-  }
-  const hourFrom = new Date(now).setMinutes(0, 0, 0)
-  const current = block(hourFrom)
-  const progress = current.goal > 0 ? Math.round((current.units / current.goal) * 100) : 0
+  const until = Math.max(start, Math.min(now.getTime(), shiftEnd))
+  const minutes = Math.max(0, (until - start) / 60000 - deadPersonMinutes(ranges, people, start, until) / people)
+  const goal = standard > 0 ? Math.max(0, Math.ceil((minutes * people) / standard - 0.5)) : 0
+  const units = (hour.units_at ?? []).length
+  const percent = goal > 0 ? Math.round((units / goal) * 10000) / 100 : null
+  const level = levelOf(percent)
   return {
-    ...current,
-    progress: Math.min(progress, 100),
-    missing: Math.max(current.goal - current.units, 0),
-    level: levelOf(progress),
-    message: HOUR_MESSAGES[progress >= 100 ? 'done' : levelOf(progress)],
-    previous: hourFrom > start ? block(hourFrom - HOUR_MS) : null,
+    from: new Date(start),
+    goal,
+    units,
+    percent,
+    progress: Math.min(percent ?? 0, 100),
+    missing: Math.max(goal - units, 0),
+    level,
+    message: HOUR_MESSAGES[(percent ?? 0) >= 100 ? 'done' : level],
   }
 }

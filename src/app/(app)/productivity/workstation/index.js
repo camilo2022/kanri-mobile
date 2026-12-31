@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, ScrollView, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useLocalSearchParams, useRouter } from 'expo-router'
@@ -6,16 +6,18 @@ import Feather from '@expo/vector-icons/Feather'
 import { useAuth } from '../../../../context/AuthContext'
 import WorkstationService from '../../../../services/workstation.service'
 import { useToast } from '../../../../context/ToastContext'
-import { usePageAction } from '../../../../context/ChromeContext'
+import { useHiddenNav, usePageAction } from '../../../../context/ChromeContext'
 import { useStyles } from '../../../../theme/ThemeContext'
 import { font } from '../../../../theme/fonts'
-import { cardShadow, radius, NAV_SPACE, navInsetOf } from '../../../../theme/layout'
+import { cardShadow, radius, navInsetOf } from '../../../../theme/layout'
+import useKeyboard from '../../../../hooks/useKeyboard'
 import Button from '../../../../components/Button'
+import FormScreen, { FormScroll } from '../../../../components/FormScreen'
 import useWorkstation from '../../../../modules/workstation/useWorkstation'
 import WorkstationScanner from '../../../../modules/workstation/WorkstationScanner'
 import StopPicker from '../../../../modules/workstation/StopPicker'
 import FinishModal from '../../../../modules/workstation/FinishModal'
-import EmployeePicker from '../../../../modules/workstation/EmployeePicker'
+import EmployeePicker, { TeamCard } from '../../../../modules/workstation/EmployeePicker'
 import GroupPicker from '../../../../modules/workstation/GroupPicker'
 import { HourCard, ScheduledReferences, SiblingsCard, WorksInProgress } from '../../../../modules/workstation/ExtraPanels'
 import { capacityNotice, hourStatus, ruleInfo, stopSecondsOf } from '../../../../modules/workstation/workstationMetrics'
@@ -28,6 +30,8 @@ import {
   ResultCard,
   RuleCard,
   StationHero,
+  StopBanner,
+  StopsCard,
   WorkCard,
 } from '../../../../modules/workstation/WorkstationPanels'
 import {
@@ -45,7 +49,7 @@ import {
  *
  * 1. Sin `token`: se escanea el QR del puesto (la URL …/productivity?qr=<uuid> de la web trae el mismo uuid).
  * 2. Con el puesto abierto: se escanea la ficha técnica, se ve la regla estándar y se inicia el trabajo.
- * 3. Durante el trabajo: paradas no programadas y finalizar con las unidades por destino y talla.
+ * 3. Durante el trabajo: unidades y meta de la referencia, paradas y finalizar con las unidades por destino y talla.
  *
  * Toda la lógica del flujo (estados, permisos, mensajes del backend) está en modules/workstation.
  */
@@ -72,11 +76,11 @@ const makeStyles = (t) => ({
   loadingText: { fontFamily: font.interSemi, fontSize: 14, color: t.gray500 },
 })
 
-// Operario: acceso a «Mi puesto» (elegir otro) y a cerrar sesión, como los botones del encabezado de la web
-const OperatorBar = ({ onChange, onLogout }) => (
+// «Volver» a la entrada de Productividad y, si la persona tiene más de un puesto, «Mi puesto» para elegir otro
+const StationBar = ({ onBack, onChange }) => (
   <View style={{ flexDirection: 'row', gap: 10 }}>
-    <Button title="Mi puesto" icon="repeat" variant="light" size="sm" onPress={onChange} style={{ flex: 1 }} />
-    <Button title="Cerrar sesión" icon="log-out" variant="outline-danger" size="sm" onPress={onLogout} style={{ flex: 1 }} />
+    <Button title="Volver" icon="arrow-left" variant="back" size="sm" onPress={onBack} style={{ flex: 1 }} />
+    {onChange ? <Button title="Mi puesto" icon="repeat" variant="light" size="sm" onPress={onChange} style={{ flex: 1 }} /> : null}
   </View>
 )
 
@@ -85,10 +89,40 @@ const WorkstationView = ({ token }) => {
   const insets = useSafeAreaInsets()
   const router = useRouter()
   const toast = useToast()
-  const { can, permissions, signOut } = useAuth()
+  const { can, permissions } = useAuth()
+  const canWork = can('productivity.workstation')
+  const keyboardOpen = useKeyboard().open
   const operator = isOperator(permissions)
 
   usePageAction('Registrar Trabajo')
+  // Toda la pantalla va sin el menú de abajo: tapaba los botones del pie y el «Cancelar» del escáner
+  useHiddenNav()
+
+  // ¿Tiene más de un puesto? (los de su programación y los fijos, sin repetir, como la lista de Mis puestos)
+  const [severalWorkstations, setSeveralWorkstations] = useState(false)
+  useEffect(() => {
+    if (!canWork) return undefined
+    let active = true
+    WorkstationService.mine().then((response) => {
+      if (!active || !response.success) return
+      const list = [...(response.data?.workstations ?? []), ...(response.data?.own ?? [])]
+      setSeveralWorkstations(new Set(list.map((item) => item.token)).size > 1)
+    })
+    return () => {
+      active = false
+    }
+  }, [canWork])
+
+  // Paso al siguiente puesto después de finalizar: se cancela al salir de la pantalla o al seguir trabajando en ella
+  const nextTimer = useRef(null)
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+      clearTimeout(nextTimer.current)
+    }
+  }, [])
 
   // Qué se está escaneando ahora: el puesto ('station') o la ficha técnica ('reference'); null = la pantalla
   const [scanMode, setScanMode] = useState(null)
@@ -162,6 +196,7 @@ const WorkstationView = ({ token }) => {
   }
 
   const startScan = (mode) => {
+    clearTimeout(nextTimer.current)
     ws.setReferenceError(null)
     ws.clearResult()
     setScanMode(mode)
@@ -189,21 +224,22 @@ const WorkstationView = ({ token }) => {
     setFinishOpen(true)
   }
 
-  const handlePlus = () => {
-    ws.plusUnit()
+  // Al marcar la última unidad del lote se abre solo el formulario de finalizar
+  const handlePlus = async () => {
     setFaceBump((current) => current + 1)
+    if (await ws.plusUnit()) openFinish()
   }
 
   // Operario: al terminar, la web lo lleva a su siguiente puesto o lo deja elegir entre varios (después de 2,5 s)
   const goToNextWorkstation = async () => {
     if (!operator) return
     const response = await WorkstationService.mine()
-    if (!response.success) return
+    if (!response.success || !mounted.current) return
     const list = response.data?.workstations ?? []
     if (list.length > 1) {
-      setTimeout(() => router.replace(MY_WORKSTATIONS_PATH), 2500)
+      nextTimer.current = setTimeout(() => router.replace(MY_WORKSTATIONS_PATH), 2500)
     } else if (list.length === 1 && list[0].token !== token) {
-      setTimeout(() => {
+      nextTimer.current = setTimeout(() => {
         toast.info(list[0].start ? `Tu siguiente trabajo es ${list[0].name} a las ${list[0].start}` : `Vuelves a tu puesto: ${list[0].name}`)
         router.replace({ pathname: '/productivity/workstation', params: { token: list[0].token } })
       }, 2500)
@@ -211,11 +247,13 @@ const WorkstationView = ({ token }) => {
   }
 
   const openWork = async (id) => {
+    clearTimeout(nextTimer.current)
     const outcome = await ws.openWork(id)
     if (!outcome.ok) notify(outcome)
   }
 
   const pickReference = (uuid) => {
+    clearTimeout(nextTimer.current)
     ws.setReferenceError(null)
     ws.clearResult()
     ws.scanReference(uuid)
@@ -238,7 +276,7 @@ const WorkstationView = ({ token }) => {
   }
 
   // Sin permiso no hay nada que registrar (la API también lo rechaza con 403)
-  if (!can('productivity.workstation')) {
+  if (!canWork) {
     return (
       <View style={styles.center}>
         <View style={styles.centerCard}>
@@ -274,6 +312,10 @@ const WorkstationView = ({ token }) => {
     )
   }
 
+  const bar = (
+    <StationBar onBack={() => router.dismissTo('/productivity')} onChange={severalWorkstations ? () => router.replace(MY_WORKSTATIONS_PATH) : null} />
+  )
+
   // Sin puesto: primero se escanea su QR
   if (!token) {
     return (
@@ -286,6 +328,7 @@ const WorkstationView = ({ token }) => {
           <Text style={styles.text}>Escanea el QR del puesto para registrar trabajo.</Text>
           <Button title="Escanear QR del puesto" icon="camera" variant="save" onPress={() => startScan('station')} />
         </View>
+        {bar}
       </View>
     )
   }
@@ -302,7 +345,8 @@ const WorkstationView = ({ token }) => {
   // Sin turno abierto: el puesto con la tarjeta del próximo turno (la web hace lo mismo), no un error de texto
   if (ws.closed && !station) {
     return (
-      <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom: 40 + navInsetOf(insets) + NAV_SPACE }]}>
+      <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom: 40 + navInsetOf(insets) }]}>
+        {bar}
         <StationHero closed={ws.closed} now={now} />
         <NextShiftCard closed={ws.closed} now={now} />
         <Button title="Actualizar" icon="refresh-cw" variant="save" onPress={ws.load} />
@@ -323,17 +367,18 @@ const WorkstationView = ({ token }) => {
           <Button title="Reintentar" icon="refresh-cw" variant="save" onPress={ws.load} />
           <Button title="Escanear otro QR" icon="camera" variant="light" onPress={() => startScan('station')} />
         </View>
+        {bar}
       </View>
     )
   }
 
-  const footerPadding = { paddingBottom: navInsetOf(insets) + NAV_SPACE + 12 }
+  const footerPadding = { paddingBottom: navInsetOf(insets) + 12 }
   const catalog = station.stops ?? { programmed: [], unprogrammed: [] }
 
   return (
-    <View style={{ flex: 1 }}>
-      <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom: 150 + navInsetOf(insets) + NAV_SPACE }]}>
-        {operator ? <OperatorBar onChange={() => router.replace(MY_WORKSTATIONS_PATH)} onLogout={signOut} /> : null}
+    <FormScreen sheet>
+      <FormScroll contentContainerStyle={[styles.scroll, { paddingBottom: keyboardOpen ? 24 : 100 + navInsetOf(insets) }]}>
+        {bar}
 
         <StationHero station={station} now={now} title={workstationNames} />
 
@@ -349,14 +394,26 @@ const WorkstationView = ({ token }) => {
           onScan={() => startScan('reference')}
         />
 
-        {/* Puestos programados: trabajos en curso de otros grupos y referencias programadas, sin escanear */}
+        {/* Puestos programados: trabajos en curso de otros grupos */}
         {!hasWork && !scanned ? <WorksInProgress works={ws.works} busy={busy} onOpen={openWork} /> : null}
-        {!hasWork && !ws.referenceLoading ? <ScheduledReferences options={ws.referenceOptions} loading={ws.referenceLoading} onPick={pickReference} /> : null}
 
         <RuleCard current={current} info={info} capacity={capacity} work={work} now={now} stopSeconds={stopSecondsOf(work, now)} />
+        {block && (rule || scanned?.sequence?.ready === false) ? (
+          <Notice text={block} error={!!scanned?.registered || scanned?.sequence?.ready === false} />
+        ) : null}
+        {scanned && !work && rule && !block && !ws.pickingGroup ? <Notice icon="clock" text={`El registro de trabajo iniciará a las ${formatDateTime(scanned.start)}.`} /> : null}
+
+        {/* Durante el trabajo: tiempos, meta de la referencia, parada en curso y +1 / −1, todo junto */}
+        {work ? <WorkCard work={work} now={now} /> : null}
+        {hour ? <HourCard hour={hour} bump={faceBump} /> : null}
+        {work ? <StopBanner work={work} now={now} busy={busy} onEndStop={handleEndStop} /> : null}
+        {work?.counters ? <UnitCounter work={work} now={now} busy={ws.acting} onPlus={handlePlus} onMinus={ws.minusUnit} tapError={ws.tapError} quota={info.quota} stationName={station.workstation?.name} /> : null}
+        {work ? <StopsCard work={work} shift={station.shift} /> : null}
+
+        {!hasWork && !ws.referenceLoading ? <ScheduledReferences options={ws.referenceOptions} loading={ws.referenceLoading} onPick={pickReference} /> : null}
         <SiblingsCard siblings={siblings} />
 
-        {/* Antes de iniciar: quiénes trabajan (el backend valida la capacidad según cuántos son) */}
+        {/* Grupo de trabajo, al final. Antes de iniciar se elige (el backend valida la capacidad según cuántos son) */}
         {/* Lote programado para varios grupos: primero "¿Qué grupo eres?"; luego se puede volver a elegir */}
         {scanned && !work && ws.pickingGroup ? (
           <GroupPicker groups={scanned.groups} busy={busy || ws.referenceLoading} onPick={ws.pickGroup} />
@@ -366,6 +423,7 @@ const WorkstationView = ({ token }) => {
         ) : null}
         {scanned && !work && !ws.pickingGroup ? (
           <EmployeePicker
+            key={`${scanned.production_order?.uuid}-${scanned.group?.id ?? scanned.group ?? ''}`}
             scanned={scanned}
             removed={ws.removedEmployees}
             added={ws.addedEmployees}
@@ -373,53 +431,47 @@ const WorkstationView = ({ token }) => {
             replacements={ws.replacements}
             onReplace={ws.setReplacement}
             busy={busy}
+            attention={!!capacity}
           />
         ) : null}
-        {block && (rule || scanned?.sequence?.ready === false) ? (
-          <Notice text={block} error={!!scanned?.registered || scanned?.sequence?.ready === false} />
-        ) : null}
-        {scanned && !work && rule && !block && !ws.pickingGroup ? <Notice icon="clock" text={`El registro de trabajo iniciará a las ${formatDateTime(scanned.start)}.`} /> : null}
+        {work ? <TeamCard employees={work.employees} stationName={station.workstation?.name} /> : null}
+      </FormScroll>
 
-        {work ? <WorkCard work={work} shift={station.shift} now={now} busy={busy} onEndStop={handleEndStop} stationName={station.workstation?.name} /> : null}
-
-        {hour ? <HourCard hour={hour} bump={faceBump} /> : null}
-
-        {/* Procesos por unidades: contadores del lote y +1 / −1 */}
-        {work?.counters ? <UnitCounter work={work} now={now} busy={ws.acting} onPlus={handlePlus} onMinus={ws.minusUnit} tapError={ws.tapError} quota={info.quota} stationName={station.workstation?.name} /> : null}
-      </ScrollView>
-
-      <View style={[styles.footer, footerPadding]}>
-        {hasWork ? (
-          <>
+      {/* Con el teclado abierto (buscadores) el pie se quita para dejar ver las coincidencias */}
+      {keyboardOpen ? null : (
+        <View style={[styles.footer, footerPadding]}>
+          {hasWork ? (
+            <>
+              <Button
+                title="Registrar parada"
+                icon="pause-circle"
+                variant="light"
+                disabled={busy || !!openStop || shiftOver}
+                onPress={() => setStopOpen(true)}
+                style={{ flex: 1 }}
+              />
+              <Button
+                title="Finalizar"
+                icon="check-circle"
+                variant="success"
+                disabled={busy || (!!openStop && !openStop.automatic)}
+                onPress={openFinish}
+                style={{ flex: 1 }}
+              />
+            </>
+          ) : (
             <Button
-              title="Registrar parada"
-              icon="pause-circle"
-              variant="light"
-              disabled={busy || !!openStop || shiftOver}
-              onPress={() => setStopOpen(true)}
+              title="Iniciar trabajo"
+              icon="play"
+              variant="save"
+              loading={busy}
+              disabled={!canStart}
+              onPress={handleStart}
               style={{ flex: 1 }}
             />
-            <Button
-              title="Finalizar"
-              icon="check-circle"
-              variant="success"
-              disabled={busy || (!!openStop && !openStop.automatic)}
-              onPress={openFinish}
-              style={{ flex: 1 }}
-            />
-          </>
-        ) : (
-          <Button
-            title="Iniciar trabajo"
-            icon="play"
-            variant="save"
-            loading={busy}
-            disabled={!canStart}
-            onPress={handleStart}
-            style={{ flex: 1 }}
-          />
-        )}
-      </View>
+          )}
+        </View>
+      )}
 
       <StopPicker
         visible={stopOpen}
@@ -442,7 +494,7 @@ const WorkstationView = ({ token }) => {
           onConfirm={handleFinish}
         />
       ) : null}
-    </View>
+    </FormScreen>
   )
 }
 

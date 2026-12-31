@@ -330,7 +330,7 @@ const ShiftSchedule = ({ id, shift: initialShift, processName, readOnly = false 
   }
 
   // Selector de puestos: al marcar uno se agrega; al desmarcarlo se avisa si tenía referencias programadas. No se
-  // puede retirar uno que la estación ya inició ni, sin permiso productivity.delete, uno con filas guardadas
+  // puede retirar uno que la estación ya inició ni, sin permiso productivity.productivity_details.delete, uno con filas guardadas
   const changeWorkstations = async (keys) => {
     const added = keys.find((key) => !visible(key))
     if (added) {
@@ -339,7 +339,7 @@ const ShiftSchedule = ({ id, shift: initialShift, processName, readOnly = false 
     }
     const retired = workstations.map((item) => workstationKey(item.model_type, item.model_id)).find((key) => visible(key) && !keys.includes(key))
     if (!retired) return
-    if (hasStarted(retired) || (hasSaved(retired) && !can('productivity.delete'))) {
+    if (hasStarted(retired) || (hasSaved(retired) && !can('productivity.productivity_details.delete'))) {
       toast.error('No se puede retirar: ya se empezó a trabajar o no tienes permiso')
       return
     }
@@ -643,14 +643,14 @@ const ShiftSchedule = ({ id, shift: initialShift, processName, readOnly = false 
               icon="users"
               variant="add"
               size="sm"
-              disabled={busy || (!!item.id && !can('productivity.update'))}
+              disabled={busy || (!!item.id && !can('productivity.productivity_details.update'))}
               onPress={() => setStaffing({ key: item.key, employees: item.employees })}
               style={{ flex: 1 }}
             />
             <PressableScale
               scaleTo={0.9}
-              style={[styles.remove, (busy || (!!item.id && !can('productivity.delete'))) && { opacity: 0.45 }]}
-              disabled={busy || (!!item.id && !can('productivity.delete'))}
+              style={[styles.remove, (busy || (!!item.id && !can('productivity.productivity_details.delete'))) && { opacity: 0.45 }]}
+              disabled={busy || (!!item.id && !can('productivity.productivity_details.delete'))}
               onPress={() => removeItem(item)}
               accessibilityRole="button"
               accessibilityLabel="Quitar referencia"
@@ -716,7 +716,7 @@ const ShiftSchedule = ({ id, shift: initialShift, processName, readOnly = false 
         ) : null}
 
         {planning ? (
-          <View pointerEvents={busy || !can('productivity.store') ? 'none' : 'auto'} style={(busy || !can('productivity.store')) && { opacity: 0.6 }}>
+          <View pointerEvents={busy || !can('productivity.productivity_details.store') ? 'none' : 'auto'} style={(busy || !can('productivity.productivity_details.store')) && { opacity: 0.6 }}>
             <MultiSelectField
               icon="grid"
               label={`Puestos de trabajo (${modules.length})`}
@@ -756,7 +756,7 @@ const ShiftSchedule = ({ id, shift: initialShift, processName, readOnly = false 
                   icon="plus"
                   variant="add"
                   size="sm"
-                  disabled={busy || !can('productivity.store')}
+                  disabled={busy || !can('productivity.productivity_details.store')}
                   onPress={() => addItem(module.key)}
                 />
               ) : null}

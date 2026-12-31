@@ -1,4 +1,3 @@
-import { useEffect, useRef } from 'react'
 import { ScrollView, Text, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import Feather from '@expo/vector-icons/Feather'
@@ -18,7 +17,6 @@ import TabHeader from '../../../components/TabHeader'
 import { fileUrl } from '../../../modules/trademarks/fileUrl'
 import { moduleOptions, optionsCount } from '../../../navigation/entries'
 import { open } from '../../../navigation/params'
-import { homePath } from '../../../utils/homePath'
 import { NAV_SPACE } from '../../../theme/layout'
 
 /**
@@ -47,16 +45,7 @@ const Home = () => {
   const toast = useToast()
   const styles = useStyles(makeStyles)
   const { theme } = useTheme()
-  const { user, navegation, reload, permissions } = useAuth()
-
-  // Inicio por rol (homePath de la web): el operario entra directo a «Mis puestos»
-  const redirected = useRef(false)
-  useEffect(() => {
-    if (!user || redirected.current) return
-    redirected.current = true
-    const path = homePath(permissions)
-    if (path !== '/') router.replace(path)
-  }, [user, permissions, router])
+  const { user, navegation, reload } = useAuth()
 
   const person = user?.employee?.person
   const fullName = [person?.names, person?.last_names].filter(Boolean).join(' ') || user?.username

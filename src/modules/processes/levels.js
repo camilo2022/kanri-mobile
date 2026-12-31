@@ -12,7 +12,8 @@ import { operationsService, processesService, subprocessesService } from '../../
  *  flagLabel   etiqueta de la tarjeta cuando el interruptor está activo
  *  icon        ícono (Feather) de la tarjeta
  *  schema      tablas que se pueden configurar: la operación solo tiene tabla estática
- *  toggles     interruptores del formulario (se guardan dentro de `settings`); `inOrder`: solo si pertenece a la orden de producción
+ *  toggles     interruptores del formulario (se guardan dentro de `settings`); `inOrder`: solo si pertenece a la orden de producción;
+ *              `resetOff`: vuelve a apagado al desmarcar la orden de producción; `unset`: valor al editar si el registro no trae la clave
  *  afterKey    lista de "siguientes" del payload y del resource (after_processes…); el resource trae también before_*
  *  flowKey     setting del nivel que dice si sus hijos van en secuencia o en paralelo (subprocess_flow, operation_flow)
  *  parentFlow  setting del padre que habilita elegir siguientes entre hermanos (solo si vale 'sequence')
@@ -45,6 +46,12 @@ export const LEVELS = {
       { key: 'in_technical_sheet', label: '¿Pertenece a la ficha técnica?', hint: 'Se mostrará como etapa de la ficha técnica del producto', icon: 'file-text' },
       { key: 'subprocesses', label: '¿Tiene subprocesos?', hint: 'Permite gestionar subprocesos dentro del proceso', icon: 'git-merge' },
       { key: 'in_production_order', label: '¿Pertenece a la orden de producción?', hint: 'Se usará en el flujo de la orden de producción', icon: 'clipboard' },
+      // Continuo, traslado de lo trabajado y cambio de lo programado: siempre viajan (al editar, `settings` se reemplaza completo y
+      // la clave que falte queda apagada)
+      { key: 'continuous', label: '¿Es un proceso continuo?', hint: 'Nunca se deja de trabajar: cada referencia inicia con el turno o apenas termina la anterior', icon: 'repeat', inOrder: true, resetOff: true },
+      { key: 'transfer_worked_only', label: '¿Traslada solo lo trabajado?', hint: 'Solo se puede trasladar al siguiente proceso lo registrado en Productividad', icon: 'arrow-right-circle', inOrder: true, resetOff: true },
+      // Sin definir en el registro, vale lo mismo que en el backend: encendido si el proceso se mide por unidades
+      { key: 'change_schedule', label: '¿El puesto puede cambiar lo programado?', hint: 'El puesto puede trabajar una referencia distinta de la que programó el líder', icon: 'edit-3', inOrder: true, resetOff: true, unset: (settings) => settings.productivity_measurement === 'units' },
       // ProcessStoreRequest: settings.any_workstation (nullable boolean); la web lo envía siempre
       { key: 'any_workstation', label: '¿Cualquier puesto trabaja la referencia?', hint: 'Los puestos del proceso se reparten el lote sin marcarlo en la ficha técnica (como los módulos)', icon: 'shuffle', inOrder: true },
       // ProcessStoreRequest: settings.reprocesses (nullable boolean); la web lo envía siempre

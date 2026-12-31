@@ -2,8 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, View } from 'react-native'
 import { CameraView, useCameraPermissions } from 'expo-camera'
 import Feather from '@expo/vector-icons/Feather'
+import { usePreventRemove } from 'expo-router'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useHiddenNav } from '../../context/ChromeContext'
 import { useStyles } from '../../theme/ThemeContext'
 import { font } from '../../theme/fonts'
+import { navInsetOf } from '../../theme/layout'
 import Button from '../../components/Button'
 
 // Consejos que aparecen si no se logra leer (segundos desde que se abrió la cámara)
@@ -75,6 +79,7 @@ const makeStyles = (t) => ({
  *
  * - `accept(text)` decide si el código sirve: si devuelve un mensaje, se muestra y se sigue escaneando (como la web).
  * - Al aceptar un código se llama a `onScan(text)` una sola vez: la cámara deja de leer mientras la pantalla cambia.
+ * - Mientras está abierto no se ve el menú de abajo, y volver (flecha, gesto o Atrás de Android) solo cierra el lector.
  * - Pide el permiso con un mensaje claro; si ya se negó y no se puede volver a preguntar, lleva a los ajustes.
  *
  * @param {Object} props
@@ -89,6 +94,12 @@ const WorkstationScanner = ({ target, onScan, accept, onCancel }) => {
   const [torch, setTorch] = useState(false)
   const [seconds, setSeconds] = useState(0)
   const [rejected, setRejected] = useState(null)
+  const [accepted, setAccepted] = useState(false)
+  const inset = navInsetOf(useSafeAreaInsets())
+
+  useHiddenNav()
+  // Con un código aceptado ya no se retiene: la pantalla puede cambiar de ruta
+  const releaseBack = usePreventRemove(!accepted, () => onCancel())
 
   // Siempre la última versión de los callbacks sin reiniciar la cámara
   const callbacks = useRef({ onScan, accept })
@@ -124,6 +135,8 @@ const WorkstationScanner = ({ target, onScan, accept, onCancel }) => {
       return
     }
     done.current = true
+    setAccepted(true)
+    releaseBack()
     callbacks.current.onScan?.(data)
   }
 
@@ -177,10 +190,10 @@ const WorkstationScanner = ({ target, onScan, accept, onCancel }) => {
       >
         <Feather name={torch ? 'zap-off' : 'zap'} size={20} color={torch ? '#24247f' : '#fff'} />
       </Pressable>
-      <View style={[styles.hint, rejected && styles.hintError]} accessibilityLiveRegion="polite">
+      <View style={[styles.hint, { bottom: 110 + inset }, rejected && styles.hintError]} accessibilityLiveRegion="polite">
         <Text style={styles.hintText}>{rejected || hint}</Text>
       </View>
-      <View style={styles.footer}>
+      <View style={[styles.footer, { bottom: 30 + inset }]}>
         <Pressable style={styles.cancel} onPress={onCancel} accessibilityRole="button">
           <Text style={styles.cancelText}>Cancelar</Text>
         </Pressable>

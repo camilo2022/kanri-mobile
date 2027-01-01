@@ -55,7 +55,8 @@ export const capacityNotice = (scanned, people) => {
 
 /**
  * Lo que muestra la tarjeta de la regla: regla con las personas y el tiempo que aplican, tiempo por persona (con el
- * multiplicador, por ejemplo botones), meta de unidades y tiempo total estimado. `work` es el trabajo en curso;
+ * multiplicador, por ejemplo botones), meta de unidades y tiempo total estimado. Por unidades y sin meta (`perUnit`),
+ * `groupPace` es cada cuánto sale una prenda con las `groupPeople` que trabajan a la vez (null si es una). `work` es el trabajo en curso;
  * `scanned`, la ficha escaneada; `people`, cuántas personas van a trabajar.
  */
 export const ruleInfo = (work, scanned, people) => {
@@ -92,7 +93,10 @@ export const ruleInfo = (work, scanned, people) => {
   const hasQuota = quota !== null && quota !== undefined
   const quotaMinutes =
     byUnits && hasQuota && perPerson?.time && shown?.people ? (unitMinutes(perPerson.time, perPerson.time_unit) * quota) / shown.people : null
-  return { rule, shown, byUnits, multiplier, factor, perPerson, quota: hasQuota ? quota : null, quotaMinutes }
+  const perUnit = byUnits && quotaMinutes === null
+  const groupPeople = work ? Number(work.hour?.people) || (work.employees ?? []).length : people
+  const groupPace = perUnit && perPerson?.time && groupPeople > 1 ? Math.round((perPerson.time / groupPeople) * 10) / 10 : null
+  return { rule, shown, byUnits, multiplier, factor, perPerson, quota: hasQuota ? quota : null, quotaMinutes, perUnit, groupPeople, groupPace }
 }
 
 // Segundos que el trabajo estuvo detenido (paradas con su fin, o hasta ahora si siguen abiertas)

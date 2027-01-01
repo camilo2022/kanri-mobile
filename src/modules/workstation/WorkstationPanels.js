@@ -321,7 +321,8 @@ export const ReferenceCard = ({ current, hasWork, scanning, loading, error, hasR
 /**
  * Regla estándar que aplica a la referencia en este puesto. Antes de iniciar muestra el tiempo por persona (con su
  * multiplicador, por ejemplo botones) y el tiempo total para las personas elegidas; con el trabajo en curso, el tiempo
- * total y la hora a la que deberían terminar (Create.js de la web).
+ * total y la hora a la que deberían terminar (Create.js de la web). Por unidades y sin meta, solo el tiempo por persona y,
+ * si son varias, cada cuánto sale una prenda.
  *
  * @param {Object} info - ruleInfo(work, scanned, people)
  * @param {Object} [capacity] - capacityNotice(scanned, people): aviso cuando la regla no tiene tiempo para las personas
@@ -338,8 +339,8 @@ export const RuleCard = ({ current, info, capacity, work, now, stopSeconds = 0 }
   // Con el trabajo en curso, el cuadro de tiempo solo sale si la regla lo da
   const showTotal = !!shown?.people
   const estimateMinutes = quotaMinutes ?? (shown?.time ? unitMinutes(shown.time, shown.time_unit) : null)
-  // Por unidades y sin meta, el tiempo es el de una sola unidad: no dice a qué hora terminan
-  const perUnit = !!info?.byUnits && (quotaMinutes === null || quotaMinutes === undefined)
+  // Por unidades y sin meta, el tiempo es el de una persona en una prenda: no dice a qué hora terminan
+  const perUnit = !!info?.perUnit
   const finishAt = work && estimateMinutes !== null && !perUnit ? new Date(toDate(work.start).getTime() + (estimateMinutes * 60 + stopSeconds) * 1000) : null
   const parts = quotaMinutes !== null && quotaMinutes !== undefined ? durationParts(quotaMinutes) : null
 
@@ -355,7 +356,7 @@ export const RuleCard = ({ current, info, capacity, work, now, stopSeconds = 0 }
         <Notice text="No hay una regla estándar para esta referencia en este puesto. Pide que la configuren antes de iniciar." />
       ) : (
         <>
-          {!work && perPerson?.time !== null && perPerson?.time !== undefined ? (
+          {!work && !perUnit && perPerson?.time !== null && perPerson?.time !== undefined ? (
             <View style={styles.grid}>
               <View style={styles.stat}>
                 <Text style={styles.label}>PERSONA</Text>
@@ -377,7 +378,7 @@ export const RuleCard = ({ current, info, capacity, work, now, stopSeconds = 0 }
           ) : null}
           {showTotal ? (
             <View style={styles.stat}>
-              <Text style={styles.label}>{perUnit ? 'TIEMPO POR UNIDAD' : info.byUnits ? 'TIEMPO TOTAL' : 'TIEMPO ESTIMADO'}</Text>
+              <Text style={styles.label}>{perUnit ? 'TIEMPO POR PERSONA' : info.byUnits ? 'TIEMPO TOTAL' : 'TIEMPO ESTIMADO'}</Text>
               {parts ? (
                 <Text style={styles.bigValue}>
                   {parts.hours > 0 ? (
@@ -391,15 +392,24 @@ export const RuleCard = ({ current, info, capacity, work, now, stopSeconds = 0 }
                 </Text>
               ) : (
                 <Text style={styles.bigValue}>
-                  {formatNumber(shown.time)}
-                  <Text style={styles.unit}> {timeUnit(shown.time_unit)}</Text>
+                  {formatNumber(perUnit ? perPerson.time : shown.time)}
+                  <Text style={styles.unit}> {timeUnit(perUnit ? perPerson.time_unit : shown.time_unit)}</Text>
                 </Text>
               )}
               <Text style={styles.small}>
-                {parts
-                  ? `${formatNumber(info.quota)} unidades × ${formatNumber(perPerson.time)} ${timeUnit(perPerson.time_unit)} ÷ ${personas(shown.people)}`
-                  : `Para ${personas(shown.people)}`}
+                {perUnit
+                  ? info.factor !== 1
+                    ? `Una prenda por persona: ${formatNumber(perPerson.rule_time)} × ${formatNumber(info.factor)} ${String(info.multiplier?.label ?? '').toLowerCase()}`
+                    : 'Lo que tarda una persona en una prenda'
+                  : parts
+                    ? `${formatNumber(info.quota)} unidades × ${formatNumber(perPerson.time)} ${timeUnit(perPerson.time_unit)} ÷ ${personas(shown.people)}`
+                    : `Para ${personas(shown.people)}`}
               </Text>
+              {perUnit && info.groupPace !== null ? (
+                <Text style={[styles.small, { fontFamily: font.interSemi }]}>
+                  Con {info.groupPeople} personas trabajando a la vez sale una prenda cada {formatNumber(info.groupPace)} {timeUnit(perPerson.time_unit)}
+                </Text>
+              ) : null}
               {finishAt ? (
                 <Text style={[styles.small, { fontFamily: font.interSemi }]}>
                   Deberían terminar a las {formatTime(`${String(finishAt.getHours()).padStart(2, '0')}:${String(finishAt.getMinutes()).padStart(2, '0')}`)}

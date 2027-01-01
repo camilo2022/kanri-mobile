@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { RefreshControl, ScrollView, Text, View } from 'react-native'
 import Spinner from '../../components/Spinner'
 import { useFocusEffect, useRouter } from 'expo-router'
@@ -38,7 +38,7 @@ import { workstationTokenFromText } from '../workstation/workstationModel'
 // Los turnos cuelgan de un proceso: así lo espera el backend en model_type
 const MODEL_TYPE = 'App\\Models\\Process'
 
-// Permisos con los que el backend entrega los procesos del usuario en esta pantalla
+// Permisos con los que se gestionan los procesos del usuario en esta pantalla
 const PROCESS_PERMISSIONS = ['productivity.all', 'productivity.store', 'productivity.update']
 
 const SCAN_HELP = 'Escanear otro puesto de trabajo'
@@ -57,6 +57,11 @@ const makeStyles = (t) => ({
   workPath: { fontFamily: font.inter, fontSize: 13, color: t.onBrandMuted },
   workLoading: { flex: 1, minHeight: 76, alignItems: 'center', justifyContent: 'center' },
   scanButton: { width: 76, minHeight: 76, alignItems: 'center', justifyContent: 'center', backgroundColor: t.surface, borderRadius: radius.card, borderWidth: 1, borderColor: t.border, ...cardShadow },
+  // Sin puesto propio, escanear ocupa el lugar de la tarjeta del puesto: ancho completo con ícono y texto
+  scanWide: { flex: 1, minHeight: 76, flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: t.surface, borderRadius: radius.card, borderWidth: 1.5, borderStyle: 'dashed', borderColor: t.navyText, padding: 16 },
+  scanWideIcon: { width: 48, height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: t.navy },
+  scanWideTitle: { fontFamily: font.montserratBold, fontSize: 16, color: t.navyText },
+  scanWideText: { fontFamily: font.inter, fontSize: 13, color: t.textMuted },
   runningStart: { fontFamily: font.inter, fontSize: 13, color: t.textMuted },
   intro: { fontFamily: font.inter, fontSize: 13, color: t.textMuted, marginBottom: 14 },
   placeholderBox: { alignItems: 'center', paddingVertical: 36, gap: 10 },
@@ -102,7 +107,8 @@ const Strip = ({ title }) => {
 
 /**
  * Entrada a Productividad (Productivity.js de la web), con hasta tres franjas:
- * - Registrar mi trabajo (permiso productivity.workstation): su puesto fijo y el lector de QR para entrar a otro.
+ * - Registrar mi trabajo (permiso productivity.workstation): su puesto fijo y el lector de QR para entrar a otro. Con
+ *   un trabajo en curso no aparece: solo se puede continuar.
  * - Trabajos en curso: los que tiene iniciados, en su puesto o prestado en otro.
  * - Gestionar un proceso: se elige uno de sus procesos, se ven sus turnos y, por cada turno, una hoja de acciones con Ver
  *   registros de trabajo, Editar y Desactivar/Activar. El botón "+" programa un turno.
@@ -115,11 +121,20 @@ const ProductivityHome = () => {
   const confirm = useConfirm()
   const styles = useStyles(makeStyles)
   const { theme } = useTheme()
-  const { can } = useAuth()
+  const { user, can } = useAuth()
 
-  // null = cargando; sin permiso para gestionarlos no se piden (el backend respondería 403) y la lista queda vacía
-  const [processes, setProcesses] = useState(() => (PROCESS_PERMISSIONS.some(can) ? null : []))
-  const [processId, setProcessId] = useState(null)
+  // Procesos del usuario con orden de producción (los que tienen turnos): vienen en auth/user, así que cambian con
+  // «Actualizar permisos». Sin permiso para gestionarlos, la lista queda vacía
+  const processes = useMemo(
+    () =>
+      PROCESS_PERMISSIONS.some(can)
+        ? (user?.processes ?? []).filter((item) => item.settings?.in_production_order).map((item) => ({ value: item.id, label: item.name }))
+        : [],
+    [user, can],
+  )
+  const [chosenId, setChosenId] = useState(null)
+  // Si el proceso elegido ya no está en la lista, es como no haber elegido ninguno
+  const processId = processes.some((item) => item.value === chosenId) ? chosenId : null
   const [process, setProcess] = useState(null)
   const [loadingProcess, setLoadingProcess] = useState(false)
   const [shifts, setShifts] = useState([])
@@ -204,19 +219,6 @@ const ProductivityHome = () => {
     [toast, dates, paging],
   )
 
-  // Procesos del usuario con orden de producción (los que tienen turnos), una sola vez al abrir la pantalla
-  useEffect(() => {
-    if (!PROCESS_PERMISSIONS.some(can)) return
-    processesService
-      .all({ in_production_order: 1, assigned: 1 })
-      .then((response) => setProcesses((response.data?.processes ?? []).map((item) => ({ label: item.name, value: item.id }))))
-      .catch((error) => {
-        setProcesses([])
-        toast.error(error?.error?.message ?? 'No se pudieron cargar los procesos')
-      })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
   // Al volver a la pantalla (por ejemplo, después de programar o editar un turno) se vuelve a pedir el listado
   useFocusEffect(
     useCallback(() => {
@@ -225,7 +227,7 @@ const ProductivityHome = () => {
   )
 
   const chooseProcess = async (id) => {
-    setProcessId(id)
+    setChosenId(id)
     setProcess(null)
     setShifts([])
     setPaging((current) => ({ ...current, page: 1 }))
@@ -238,7 +240,7 @@ const ProductivityHome = () => {
       setProcess(response.data?.process ?? null)
     } catch (error) {
       toast.error(error?.error?.message ?? 'No se pudo cargar el proceso')
-      setProcessId(null)
+      setChosenId(null)
     } finally {
       setLoadingProcess(false)
     }
@@ -387,7 +389,7 @@ const ProductivityHome = () => {
   const running = work?.running ?? []
   const single = own.length === 1 ? own[0] : null
   // Quien registra trabajo y no tiene procesos solo ve las franjas de trabajo
-  const showProcesses = !canWork || (processes ?? []).length > 0
+  const showProcesses = !canWork || processes.length > 0
 
   if (scanning) {
     return (
@@ -426,38 +428,54 @@ const ProductivityHome = () => {
       >
         {canWork && !processId ? (
           <>
-            <Strip title="Registrar mi trabajo" />
-            <View style={styles.workRow}>
-              {work === null ? (
-                <View style={styles.workLoading}>
-                  <Spinner />
+            {!running.length ? (
+              <>
+                <Strip title="Registrar mi trabajo" />
+                <View style={styles.workRow}>
+                  {work === null ? (
+                    <View style={styles.workLoading}>
+                      <Spinner />
+                    </View>
+                  ) : own.length ? (
+                    <PressableScale
+                      style={styles.workCard}
+                      onPress={() => (single ? openWorkstation(single.token) : router.push(MY_WORKSTATIONS_PATH))}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Mi puesto de trabajo: ${single ? single.name : 'elegir puesto'}`}
+                    >
+                      <Feather name="tool" size={24} color={theme.onBrand} />
+                      <View style={styles.workBody}>
+                        <Text style={styles.workLabel}>Mi puesto de trabajo</Text>
+                        <Text style={styles.workName}>{single ? single.name : 'Elegir puesto'}</Text>
+                        {single?.path ? <Text style={styles.workPath}>{single.path}</Text> : null}
+                      </View>
+                    </PressableScale>
+                  ) : null}
+                  {/* Con puesto propio, solo ícono: la ayuda se lee con el lector de pantalla o dejando el dedo sobre el botón */}
+                  {work === null ? null : own.length ? (
+                    <PressableScale
+                      style={styles.scanButton}
+                      onPress={() => setScanning(true)}
+                      onLongPress={() => toast.info(SCAN_HELP)}
+                      accessibilityRole="button"
+                      accessibilityLabel={SCAN_HELP}
+                    >
+                      <Ionicons name="qr-code-outline" size={30} color={theme.navyText} />
+                    </PressableScale>
+                  ) : (
+                    <PressableScale style={styles.scanWide} onPress={() => setScanning(true)} accessibilityRole="button" accessibilityLabel="Escanear puesto de trabajo">
+                      <View style={styles.scanWideIcon}>
+                        <Ionicons name="qr-code-outline" size={26} color={theme.onBrand} />
+                      </View>
+                      <View style={styles.workBody}>
+                        <Text style={styles.scanWideTitle}>Escanear puesto de trabajo</Text>
+                        <Text style={styles.scanWideText}>No tienes un puesto asignado: escanea el QR del puesto donde vas a trabajar</Text>
+                      </View>
+                    </PressableScale>
+                  )}
                 </View>
-              ) : own.length ? (
-                <PressableScale
-                  style={styles.workCard}
-                  onPress={() => (single ? openWorkstation(single.token) : router.push(MY_WORKSTATIONS_PATH))}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Mi puesto de trabajo: ${single ? single.name : 'elegir puesto'}`}
-                >
-                  <Feather name="tool" size={24} color={theme.onBrand} />
-                  <View style={styles.workBody}>
-                    <Text style={styles.workLabel}>Mi puesto de trabajo</Text>
-                    <Text style={styles.workName}>{single ? single.name : 'Elegir puesto'}</Text>
-                    {single?.path ? <Text style={styles.workPath}>{single.path}</Text> : null}
-                  </View>
-                </PressableScale>
-              ) : null}
-              {/* Solo ícono: la ayuda se lee con el lector de pantalla o dejando el dedo sobre el botón */}
-              <PressableScale
-                style={styles.scanButton}
-                onPress={() => setScanning(true)}
-                onLongPress={() => toast.info(SCAN_HELP)}
-                accessibilityRole="button"
-                accessibilityLabel={SCAN_HELP}
-              >
-                <Ionicons name="qr-code-outline" size={30} color={theme.navyText} />
-              </PressableScale>
-            </View>
+              </>
+            ) : null}
 
             {running.length ? <Strip title="Trabajos en curso" /> : null}
             {running.map((item) => (
@@ -484,11 +502,11 @@ const ProductivityHome = () => {
               <SelectField
                 icon="folder"
                 label="Proceso"
-                options={processes ?? []}
+                options={processes}
                 value={processId}
                 onChange={chooseProcess}
                 clearable
-                placeholder={processes === null ? 'Cargando procesos...' : 'Seleccionar proceso...'}
+                placeholder="Seleccionar proceso..."
               />
             </PageCard>
           </>

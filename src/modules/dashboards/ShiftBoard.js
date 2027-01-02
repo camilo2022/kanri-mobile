@@ -613,13 +613,13 @@ const ComplianceCards = ({ shift }) => {
     <View>
       <SectionTitle
         title="Cumplimiento de lo programado"
-        subtitle="Referencias de Gestión de Producción"
+        subtitle="Referencias programadas del día"
       />
       {plan.total === 0 ? (
         <EmptyState
           icon="calendar"
-          title="Sin referencias programadas"
-          text={`Gestión de Producción no programó referencias para ${day}.`}
+          title="No se programaron referencias"
+          text={`No hay referencias programadas para ${day}.`}
           compact
         />
       ) : null}

@@ -156,8 +156,8 @@ export const stopsOf = (detail, now = new Date()) => {
       return {
         id: stop.id,
         stop_id: stop.model_id,
-        name: settings.name ?? 'PARADA',
-        type: settings.type ?? 'unprogrammed',
+        name: stop.stop?.name ?? 'PARADA',
+        type: stop.stop?.stop_type?.[0]?.settings?.has_defined_time_range ? 'programmed' : 'unprogrammed',
         people: Number(settings.people) || null,
         start: stamp(clippedFrom),
         end: open && !detail.end ? null : stamp(clippedTo),

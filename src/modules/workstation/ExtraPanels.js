@@ -37,10 +37,6 @@ const makeStyles = (t) => ({
   hourOf: { fontFamily: font.inter, fontSize: 15, color: t.textMuted },
   track: { height: 10, borderRadius: 5, backgroundColor: t.gray200, overflow: 'hidden' },
   fill: { height: 10, borderRadius: 5 },
-  hourStats: { flexDirection: 'row', gap: 10 },
-  hourStat: { flex: 1, backgroundColor: t.surfaceAlt, borderRadius: 12, padding: 10, gap: 2 },
-  statLabel: { fontFamily: font.interSemi, fontSize: 11, letterSpacing: 0.6, color: t.gray500 },
-  statValue: { fontFamily: font.montserratBold, fontSize: 18, color: t.textEmphasis },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   warn: { backgroundColor: t.warningSoft, borderRadius: radius.card, padding: 14, gap: 8 },
   warnTitle: { fontFamily: font.montserratBold, fontSize: 14, color: t.warningDark },
@@ -175,16 +171,6 @@ export const HourCard = ({ hour, bump }) => {
       </View>
       <View style={styles.track}>
         <View style={[styles.fill, { width: `${hour.progress}%`, backgroundColor: colors.fg }]} />
-      </View>
-      <View style={styles.hourStats}>
-        <View style={styles.hourStat}>
-          <Text style={styles.statLabel}>META HASTA AHORA</Text>
-          <Text style={styles.statValue}>{formatNumber(hour.goal)}</Text>
-        </View>
-        <View style={styles.hourStat}>
-          <Text style={styles.statLabel}>FALTAN</Text>
-          <Text style={styles.statValue}>{formatNumber(hour.missing)}</Text>
-        </View>
       </View>
     </View>
   )

@@ -240,11 +240,10 @@ export const chainMinimum = (item, anchors, calcs) =>
  * dependen de nadie en la cadena; una fila con anteriores de la cadena (`chainAnchors`) arranca a la vez que su anterior
  * si es el mismo grupo o cuando termina si es otro; las demás arrancan con su pareja (mismo grupo en un puesto
  * paralelo, o la tanda del mismo paso) o, si no, cuando termina la fila que la cruzaría con otro grupo.
- * `isTyped(workstation)`: puestos por tandas o por lote (no se acomodan); `isSameStep(item, other)`; `floor`: "HH:MM"
- * mínimo para filas libres (la hora actual si el turno está en curso, o ''); `changed`: { key, values } de la fila que
- * se acaba de cambiar.
+ * `isTyped(workstation)`: puestos por tandas o por lote (no se acomodan); `isSameStep(item, other)`; `changed`:
+ * { key, values } de la fila que se acaba de cambiar.
  */
-export const alignStarts = (list, calcs, isTyped, isSameStep, floor, isAncestor = noRelation, isShared = noRelation, changed = null) => {
+export const alignStarts = (list, calcs, isTyped, isSameStep, isAncestor = noRelation, isShared = noRelation, changed = null) => {
   const fixed = (item) => item.startEdited || (item.id && !item.touched)
   const chained = (item) => chainAnchors(item, list, isAncestor, isShared).length > 0
   const depth = (item) =>
@@ -282,7 +281,7 @@ export const alignStarts = (list, calcs, isTyped, isSameStep, floor, isAncestor 
       return [...aligned, { ...item, start }]
     }
     if (fixed(item)) return [...aligned, item]
-    const free = (other) => !other.locked && other.start >= floor
+    const free = (other) => !other.locked
     const sameStep = others.filter((other) => isSameStep(item, other) && free(other))
     const shared = others.filter((other) => !isSameStep(item, other) && isShared(item, other))
     const partner =

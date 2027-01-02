@@ -710,7 +710,10 @@ const HourGoal = ({ label, item, units = false }) => {
       <View style={styles.hourGoalHead}>
         <Text style={styles.lineText}>{label}</Text>
         <Text style={styles.produced}>
-          {formatNumber(Math.round(item.goalUnits ?? item.units))} de{" "}
+          {formatNumber(
+            item.shown ?? Math.round(item.goalUnits ?? item.units),
+          )}{" "}
+          de{" "}
           {formatNumber(Math.round(item.goal))}
           {units ? "" : ` · ${percent(item.goalCompliance)}`}
         </Text>
@@ -758,7 +761,9 @@ const HourCard = ({ hour, current, rowGoals }) => {
       {hour.rows.map((row) => (
         <View key={`${hour.from}-${row.record.id}`} style={styles.row}>
           <View style={styles.rowHead}>
-            <Text style={styles.rowTitle}>{row.record.workstation}</Text>
+            <Text style={styles.rowTitle} numberOfLines={1}>
+              {row.record.workstation}
+            </Text>
             <Efficiency
               value={row.efficiency}
               inProgress={row.record.inProgress}
@@ -806,11 +811,11 @@ const HourCard = ({ hour, current, rowGoals }) => {
           ) : null}
           <Line icon="package">
             <Text style={styles.produced}>
-              {formatNumber(Math.round(row.units))} producidas
+              {formatNumber(row.shown)} producidas
             </Text>
             <Text style={styles.dot}>·</Text>
             <Text style={styles.lineText}>
-              Cumplimiento del lote {percent(row.compliance)}
+              Cumplimiento {percent(row.compliance)}
             </Text>
           </Line>
           {rowGoals && row.goal ? (

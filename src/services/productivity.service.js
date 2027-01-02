@@ -16,7 +16,7 @@ const call = async (request) => {
 
 // Filtros que acepta GET /productivity/all (ProductivityAllRequest). `with_trashed` no está en el Request, pero el
 // controlador lo lee ($request->boolean('with_trashed')) para incluir los turnos desactivados
-const ALL_PARAMS = ['model_type', 'model_id', 'per_page', 'page', 'date', 'date_from', 'date_to', 'column', 'dir', 'with_trashed']
+const ALL_PARAMS = ['model_type', 'model_id', 'search', 'per_page', 'page', 'date', 'date_from', 'date_to', 'column', 'dir', 'with_trashed']
 
 const ProductivityService = {
   /**

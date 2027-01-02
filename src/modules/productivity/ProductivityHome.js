@@ -26,8 +26,9 @@ import PageCard from '../../components/PageCard'
 import PressableScale from '../../components/PressableScale'
 import Pagination from '../../components/Pagination'
 import Reveal from '../../components/Reveal'
+import SearchInput from '../../components/SearchInput'
 import StatusPill from '../../components/StatusPill'
-import { DateField, SelectField } from '../../components/forms'
+import { SelectField } from '../../components/forms'
 import { formatDuration, formatNumber, formatPercent, formatTime, complianceTone, shiftTone } from './format'
 import { withShiftData } from './shiftModel'
 import { errorMessage } from './scheduleModel'
@@ -75,9 +76,7 @@ const makeStyles = (t) => ({
   processDescription: { fontFamily: font.inter, fontSize: 13, color: t.gray600 },
   sectionTitle: { fontFamily: font.montserratBold, fontSize: 12, letterSpacing: 1.5, color: t.gray500, marginTop: 6 },
   count: { fontFamily: font.inter, fontSize: 12, color: t.textMuted },
-  dates: { flexDirection: 'row', gap: 10 },
-  dateCol: { flex: 1 },
-  clearDates: { alignSelf: 'flex-start', marginTop: -6 },
+  search: { marginBottom: 12 },
   card: { backgroundColor: t.surface, borderRadius: radius.card, padding: 14, gap: 10, ...cardShadow },
   cardHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   cardInactive: { opacity: 0.6 },
@@ -140,14 +139,14 @@ const ProductivityHome = () => {
   const [shifts, setShifts] = useState([])
   const [loadingShifts, setLoadingShifts] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
-  // Rango de fechas del listado (date_from / date_to de la web)
-  const [dates, setDates] = useState({ from: '', to: '' })
+  // Buscador del listado (`search` de la web): fecha, hora de inicio o fin y estado del turno
+  const [search, setSearch] = useState('')
   const [selected, setSelected] = useState(null)
   // Paginado como la web: página y registros por página; la respuesta trae meta.pagination
   const [paging, setPaging] = useState({ page: 1, per_page: 10 })
   const [pagination, setPagination] = useState({ total: 0, current_page: 1, total_pages: 1 })
-  const changeDates = (next) => {
-    setDates(next)
+  const changeSearch = (next) => {
+    setSearch(next)
     setPaging((current) => ({ ...current, page: 1 }))
   }
 
@@ -188,7 +187,7 @@ const ProductivityHome = () => {
       const current = ++request.current
       if (!silent) setLoadingShifts(true)
       try {
-        // Igual que la web: más recientes primero y, si hay, el rango de fechas. with_trashed trae los desactivados
+        // Igual que la web: más recientes primero y, si hay, lo que se busca. with_trashed trae los desactivados
         // para el filtro "Inactivos" y la acción Activar
         const response = await ProductivityService.all({
           model_type: MODEL_TYPE,
@@ -197,8 +196,7 @@ const ProductivityHome = () => {
           per_page: paging.per_page,
           column: 'date',
           dir: 'desc',
-          date_from: dates.from,
-          date_to: dates.to,
+          search,
           with_trashed: 1,
         })
         if (current !== request.current) return
@@ -216,7 +214,7 @@ const ProductivityHome = () => {
         }
       }
     },
-    [toast, dates, paging],
+    [toast, search, paging],
   )
 
   // Al volver a la pantalla (por ejemplo, después de programar o editar un turno) se vuelve a pedir el listado
@@ -230,6 +228,8 @@ const ProductivityHome = () => {
     setChosenId(id)
     setProcess(null)
     setShifts([])
+    // El buscador se vuelve a montar vacío con el proceso nuevo
+    setSearch('')
     setPaging((current) => ({ ...current, page: 1 }))
     if (!id) return
     // Los turnos los pide el efecto de la pantalla al cambiar el proceso (un solo pedido); aquí solo se marca la carga
@@ -534,27 +534,9 @@ const ProductivityHome = () => {
             </View>
 
             <Text style={styles.sectionTitle}>TURNOS</Text>
-            <View style={styles.dates}>
-              <View style={styles.dateCol}>
-                <DateField
-                  label="Desde"
-                  value={dates.from}
-                  onChange={(value) => changeDates({ ...dates, from: value })}
-                  maximumDate={dates.to ? new Date(`${dates.to}T12:00:00`) : undefined}
-                />
-              </View>
-              <View style={styles.dateCol}>
-                <DateField
-                  label="Hasta"
-                  value={dates.to}
-                  onChange={(value) => changeDates({ ...dates, to: value })}
-                  minimumDate={dates.from ? new Date(`${dates.from}T12:00:00`) : undefined}
-                />
-              </View>
+            <View style={styles.search}>
+              <SearchInput placeholder="Buscar turno..." onSearch={changeSearch} />
             </View>
-            {dates.from || dates.to ? (
-              <Button variant="ghost" size="sm" icon="x" title="Limpiar fechas" onPress={() => changeDates({ from: '', to: '' })} style={styles.clearDates} />
-            ) : null}
             {!loadingShifts ? (
               <Text style={styles.count}>
                 {pagination.total} {pagination.total === 1 ? 'turno' : 'turnos'}
@@ -570,7 +552,7 @@ const ProductivityHome = () => {
               <EmptyState
                 icon="inbox"
                 title="Sin turnos"
-                text={dates.from || dates.to ? 'No hay turnos en el rango de fechas elegido.' : `No se han registrado turnos para el proceso "${process.name}".`}
+                text={search ? `Ningún turno del proceso "${process.name}" coincide con "${search}".` : `No se han registrado turnos para el proceso "${process.name}".`}
                 compact
               />
             ) : (

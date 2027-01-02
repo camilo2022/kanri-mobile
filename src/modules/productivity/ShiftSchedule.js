@@ -70,8 +70,6 @@ const makeStyles = (t) => ({
   stat: { flexGrow: 1, flexBasis: '30%', backgroundColor: t.surface, borderRadius: radius.sm, paddingVertical: 8, paddingHorizontal: 10, gap: 2 },
   statLabel: { fontFamily: font.poppinsSemi, fontSize: 10, letterSpacing: 0.6, color: t.textMuted },
   statValue: { fontFamily: font.montserratBold, fontSize: 14, color: t.textEmphasis },
-  statDanger: { color: t.danger },
-  statHint: { fontFamily: font.inter, fontSize: 11, color: t.danger },
   calcError: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, backgroundColor: t.dangerSoft, borderRadius: radius.sm, padding: 10 },
   calcErrorText: { flex: 1, fontFamily: font.inter, fontSize: 12, color: t.dangerDark, lineHeight: 17 },
   people: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
@@ -157,10 +155,8 @@ const ShiftSchedule = ({ id, shift: initialShift, processName, readOnly = false 
   }, [id])
 
   const status = shift ? shiftStatus(shift, now) : null
-  const running = status === 'En curso'
   const editable = !readOnly && !!shift && EDITABLE.includes(status) && !shift.deleted_at
   const shiftStart = shift ? toDate(`${shift.date} ${shift.start_time}`) : null
-  const shiftEnd = shift ? toDate(`${shift.date} ${shift.end_time}`) : null
 
   // Filas guardadas y, si se puede programar, las opciones (referencias, puestos, estimados y ocupados)
   const fetchSchedule = (canEdit) => Promise.all([ProductivityService.workLogs(id), canEdit ? fetchOptions() : Promise.resolve(null)])
@@ -268,24 +264,18 @@ const ShiftSchedule = ({ id, shift: initialShift, processName, readOnly = false 
         computeRows(next.filter((item) => !item.removed).sort((a, b) => a.seq - b.seq), options, shift, now),
         (workstation) => !!options?.by_lot || typedOf(options, workstation),
         (item, other) => other.workstation === item.workstation || estimateOf(options, item.production_order_id, item.workstation)?.step === estimateOf(options, other.production_order_id, other.workstation)?.step,
-        running ? clock(new Date()) : '',
         relations.isAncestor,
         relations.isShared,
         { key, values },
       )
     })
 
-  // Nueva fila en el puesto: empieza cuando termina la última del puesto (o al inicio del turno / en un minuto si ya
-  // está en curso) y con el mismo grupo de la fila anterior o los empleados del puesto
+  // Nueva fila en el puesto: empieza cuando termina la última del puesto (o al inicio del turno) y con las personas
+  // del puesto ya marcadas; quien programa solo desmarca a quien no va (addItem de la web)
   const addItem = (key) => {
     const module = active.filter((item) => item.workstation === key)
     const ends = module.map((item) => calcs[item.key]?.end).filter(Boolean)
-    const next = new Date()
-    next.setSeconds(0, 0)
-    next.setMinutes(next.getMinutes() + 1)
-    const floor = running && next > shiftStart ? next : shiftStart
-    const last = ends.length ? new Date(Math.max(floor, ...ends)) : floor
-    const previous = module[module.length - 1]
+    const start = clock(ends.length ? new Date(Math.max(shiftStart, ...ends)) : shiftStart)
     sequence.current += 1
     setItems((current) => [
       ...current,
@@ -295,11 +285,11 @@ const ShiftSchedule = ({ id, shift: initialShift, processName, readOnly = false 
         id: null,
         workstation: key,
         production_order_id: null,
-        start: clock(last > shiftStart ? last : shiftStart),
-        defaultStart: clock(last > shiftStart ? last : shiftStart),
+        start,
+        defaultStart: start,
         units: '',
         end: '',
-        employees: previous ? previous.employees : (workstationOf(options, key)?.employees ?? []).map((employee) => employee.id),
+        employees: (workstationOf(options, key)?.employees ?? []).map((employee) => employee.id),
         multiplier: '',
         removed: false,
         errors: {},
@@ -455,12 +445,11 @@ const ShiftSchedule = ({ id, shift: initialShift, processName, readOnly = false 
     return multiplier?.mode === 'manual' ? multiplier : null
   }
 
-  // Fin calculado: en rojo con aviso si se pasa del fin del turno
+  // Fin de la fila (puede pasar del fin del turno: ya no se avisa ni se bloquea)
   const endStat = (end) => (
     <View style={styles.stat}>
       <Text style={styles.statLabel}>FIN</Text>
-      <Text style={[styles.statValue, end && end > shiftEnd && styles.statDanger]}>{end ? formatClock(end) : '—'}</Text>
-      {end && end > shiftEnd ? <Text style={styles.statHint}>Fuera del turno</Text> : null}
+      <Text style={styles.statValue}>{end ? formatClock(end) : '—'}</Text>
     </View>
   )
 
@@ -492,7 +481,8 @@ const ShiftSchedule = ({ id, shift: initialShift, processName, readOnly = false 
     )
   }
 
-  // Fila guardada que no se edita (ya iniciada en la estación, o turno sin edición)
+  // Fila guardada que no se edita (ya iniciada en la estación, o turno sin edición). Ya iniciada: inicio real y, si
+  // terminó, fin real (si sigue en curso, el fin estimado); sin iniciar: lo programado (rowCells de la web)
   const lockedCard = (row, index) => (
     <Reveal key={`row-${row.id}`} index={index}>
       <View style={styles.item}>
@@ -509,9 +499,9 @@ const ShiftSchedule = ({ id, shift: initialShift, processName, readOnly = false 
           </View>
           <View style={styles.stat}>
             <Text style={styles.statLabel}>INICIO</Text>
-            <Text style={styles.statValue}>{formatClock(toDate(row.scheduled?.start ?? row.start)) || '—'}</Text>
+            <Text style={styles.statValue}>{formatClock(toDate(row.scanned_at ? row.start : (row.scheduled?.start ?? row.start))) || '—'}</Text>
           </View>
-          {endStat(toDate(row.scheduled?.end))}
+          {endStat(toDate(row.scanned_at ? (row.end ?? row.scheduled?.end) : row.scheduled?.end))}
           <View style={styles.stat}>
             <Text style={styles.statLabel}>TIEMPO</Text>
             <Text style={styles.statValue}>{formatHours(row.scheduled?.minutes) || '—'}</Text>

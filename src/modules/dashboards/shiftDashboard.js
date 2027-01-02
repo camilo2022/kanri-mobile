@@ -4,13 +4,16 @@
  * EfficiencyFace.js): si cambia allá, cámbialo aquí. Devuelve tres vistas: hora a hora (cada registro en las franjas de hora que tocó),
  * por referencia y por tipo de prenda, con sus totales.
  *
- * - Producido: con +1, los toques de cada hora (settings.units_at, exacto). Si no, el total del registro repartido
- *   por los minutos trabajados en cada franja: lo digitado al finalizar, lo que registró ETIQUETADO o, en un puesto
- *   por lote, el lote completo cuando terminó.
+ * - Producido: el total del registro (los +1, lo digitado al finalizar, lo que registró ETIQUETADO o, en un puesto por
+ *   lote, el lote completo cuando terminó) repartido entre las franjas que tocó en proporción a los minutos trabajados
+ *   en cada una (sin paradas), no por la hora de cada +1: 50 unidades de 10:30 a 11:15 son 33,3 y 16,7. `shown` es
+ *   ese reparto en prendas enteras que suman el total (33 y 17). Si no trabajó ni un minuto, todo va a la franja en
+ *   que empezó.
  * - Producido de una referencia: el del paso que menos lleva; los puestos de un proceso de «cualquier puesto» (módulos)
  *   suman entre sí. En un proceso por lote en secuencia (cadena) solo cuenta lo entregado (ingresos creados y lo digitado), como el
  *   listado de turnos: lo que no ha llegado al final de la cadena no suma, aunque se haya trabajado.
- * - Cumplimiento = producido ÷ unidades del lote.
+ * - Cumplimiento = producido ÷ unidades del lote. En la fila de cada franja, producido de la franja ÷ unidades
+ *   programadas del registro (settings.scheduled.units); sin programación, ÷ el lote.
  * - Eficiencia = minutos estándar ganados ÷ minutos trabajados (personas × minutos, sin paradas) × 100. En un registro
  *   por unidades con regla es lo producido ÷ la meta entera de cada hora (así la calcula el Siver): en cada segmento
  *   `earned` son las unidades y `worked` la meta, y todo total suma esas dos.
@@ -78,8 +81,8 @@ const record = (detail, process, hours, now, shiftEnd, rest) => {
     .map((stop) => ({
       from: toDate(stop.settings?.start)?.getTime(),
       to: Math.min((toDate(stop.settings?.end) ?? now).getTime(), now.getTime()),
-      name: stop.settings?.name ?? 'PARADA',
-      programmed: stop.settings?.type === 'programmed',
+      name: stop.stop?.name ?? 'PARADA',
+      programmed: !!stop.stop?.stop_type?.[0]?.settings?.has_defined_time_range,
       people: Number(stop.settings?.people) || null,
       open: !stop.settings?.end || toDate(stop.settings.end) > now,
     }))
@@ -134,22 +137,21 @@ const record = (detail, process, hours, now, shiftEnd, rest) => {
         partRatio(detail)
     : unitStandard * produced
 
-  const unitsAt = (detail.settings?.units_at ?? []).map((value) => toDate(value).getTime())
   const clockTotal = clockIn(start, end)
 
   const segments = hours
     .map((hour, index) => {
       const clock = clockIn(hour.from, hour.to)
-      const touches = unitsAt.filter((at) => at >= hour.from && at < hour.to).length
       const hourStops = stops
         .map((stop) => ({
           ...stop,
           minutes: overlap(Math.max(stop.from, start), Math.min(stop.to, end), hour.from, hour.to),
         }))
         .filter((stop) => stop.minutes > 0)
-      if (clock <= 0 && !touches && !hourStops.length) return null
-      const share = clockTotal > 0 ? clock / clockTotal : 0
-      const units = unitsAt.length ? touches : produced * share
+      const opens = start >= hour.from && start < hour.to
+      const share = clockTotal > 0 ? clock / clockTotal : opens ? 1 : 0
+      if (clock <= 0 && !hourStops.length && !share) return null
+      const units = produced * share
       const from = Math.max(start, hour.from)
       const to = Math.min(end, hour.to)
       const goal = !byLots && unitStandard > 0 ? Math.round((clock * people) / unitStandard) : null
@@ -161,12 +163,17 @@ const record = (detail, process, hours, now, shiftEnd, rest) => {
         clock,
         worked: closesLot(detail) ? 0 : goal === null ? clock * people : goal,
         units,
-        earned: goal !== null ? units : unitsAt.length ? units * unitStandard : standard * share,
+        earned: goal !== null ? units : standard * share,
         stops: hourStops,
         stopMinutes: hourStops.reduce((total, stop) => total + stop.minutes, 0),
       }
     })
     .filter(Boolean)
+
+  segments.reduce((sum, segment) => {
+    segment.shown = Math.round(sum + segment.units) - Math.round(sum)
+    return sum + segment.units
+  }, 0)
 
   return {
     id: detail.id,
@@ -178,6 +185,7 @@ const record = (detail, process, hours, now, shiftEnd, rest) => {
     people,
     employees: (detail.employees ?? []).map((employee) => employee.id),
     lot,
+    programmed: Number(detail.settings?.scheduled?.units) || null,
     start,
     end,
     inProgress,
@@ -317,7 +325,7 @@ export const buildDashboard = (shift, process, now = new Date()) => {
             part: item.segments.indexOf(segment) + 1,
             parts: item.segments.length,
             tone: splitTone[item.id] ?? null,
-            compliance: ratio(segment.units, item.lot),
+            compliance: ratio(segment.units, item.programmed ?? item.lot),
             goalCompliance: segment.goal ? ratio(segment.units, segment.goal) : null,
             efficiency:
               item.byLots && item.inProgress ? null : ratio(segment.earned, segment.worked),

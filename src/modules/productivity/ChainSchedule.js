@@ -127,7 +127,6 @@ const makeStyles = (t) => ({
     color: t.textEmphasis,
   },
   statDanger: { color: t.danger },
-  statHint: { fontFamily: font.inter, fontSize: 11, color: t.danger },
   calcError: {
     flexDirection: "row",
     alignItems: "flex-start",
@@ -301,7 +300,6 @@ const ChainSchedule = ({ id, shift, processName }) => {
     !shift.deleted_at &&
     can("productivity.productivity_details.store");
   const workstations = options?.workstations ?? [];
-  const shiftEnd = toDate(`${shift.date} ${shift.end_time}`);
 
   // Filas guardadas y, si se puede programar, los puestos de la cadena con sus empleados y los ocupados en otros turnos
   const load = async () => {
@@ -784,13 +782,12 @@ const ChainSchedule = ({ id, shift, processName }) => {
     }))
     .filter((module) => module.list.length);
 
-  const stat = (label, value, danger = false, hint = null) => (
+  const stat = (label, value, danger = false) => (
     <View style={styles.stat}>
       <Text style={styles.statLabel}>{label}</Text>
       <Text style={[styles.statValue, danger && styles.statDanger]}>
         {value}
       </Text>
-      {hint ? <Text style={styles.statHint}>{hint}</Text> : null}
     </View>
   );
 
@@ -890,8 +887,8 @@ const ChainSchedule = ({ id, shift, processName }) => {
   );
 
   const rowCard = (row, index) => {
+    // El fin puede pasar del fin del turno: ya no se avisa ni se bloquea
     const end = toDate(row.end);
-    const late = !!end && end > shiftEnd;
     return (
       <Reveal key={`${keyOf(row)}-${row.production_order?.id}`} index={index}>
         <View style={[styles.item, !!row.error && styles.itemError]}>
@@ -909,12 +906,7 @@ const ChainSchedule = ({ id, shift, processName }) => {
           <View style={styles.stats}>
             {stat("UNIDADES", formatNumber(row.units))}
             {stat("INICIO", row.start ? formatClock(toDate(row.start)) : "—")}
-            {stat(
-              "FIN",
-              end ? formatClock(end) : "—",
-              late,
-              late ? "Fuera del turno" : null,
-            )}
+            {stat("FIN", end ? formatClock(end) : "—")}
             {stat(
               "PERSONAS",
               String(row.employees.length),
